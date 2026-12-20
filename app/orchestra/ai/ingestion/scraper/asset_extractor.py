@@ -219,6 +219,20 @@ def extract_page_assets(raw_html: bytes | str, base_url: str) -> Dict[str, Any]:
         if tw_image and tw_image.get("content"):
             results["preview_image_url"] = _safe_resolve_url(base_url, tw_image["content"])
 
+    # Prefer the page's declared film over incidental videos in navigation or related stories.
+    og_video = soup.find("meta", property=re.compile(r"^og:video(:secure_url|:url)?$", re.I))
+    player = (soup.find("main") or soup).find("video")
+    candidates = [(og_video.get("content"), "")] if og_video else []
+    if player:
+        candidates.append((player.get("src"), player.get("type", "")))
+        candidates.extend((tag.get("src"), tag.get("type", "")) for tag in player.find_all("source"))
+    for raw_url, mime in candidates:
+        url = _safe_resolve_url(base_url, raw_url) if raw_url else None
+        if url and (urlparse(url).path.lower().endswith((".mp4", ".webm", ".m4v", ".ogv"))
+                    or mime in ("video/mp4", "video/webm", "video/ogg")):
+            results["primary_video_url"] = url
+            break
+
     # Meta description
     og_desc = soup.find("meta", property="og:description")
     if og_desc and og_desc.get("content"):
@@ -527,5 +541,7 @@ def merge_page_assets(quick, deep):
                 if not current.get(key) and value:
                     current[key] = value
         merged[kind] = list(by_url.values())
+    if deep.get("primary_video_url") and not merged.get("primary_video_url"):
+        merged["primary_video_url"] = deep["primary_video_url"]
     merged["link_categories"] = _build_link_categories(merged["links"])
     return merged

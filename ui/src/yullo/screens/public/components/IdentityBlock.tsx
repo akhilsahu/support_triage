@@ -4,27 +4,26 @@ import { PublicSpace } from '../../../services/aura/types'
 import type { SpacePresentationConfig } from '../../appearance/presentation/schema'
 
 export function IdentityBlock({ space, align = 'center', density = 'balanced', emphasis = 'balanced' }: { space: PublicSpace; align?: 'center' | 'start' | 'end'; density?: SpacePresentationConfig['visualDensity']; emphasis?: SpacePresentationConfig['landingEmphasis'] }) {
-  const titleSize = density === 'expressive' ? 'text-[clamp(34px,5vw,56px)]' : density === 'minimal' ? 'text-[clamp(26px,3.5vw,38px)]' : 'text-[clamp(28px,4vw,44px)]'
+  const titleSize = density === 'expressive' ? 'text-[calc(clamp(34px,5vw,56px)*var(--presentation-hero-scale))]' : density === 'minimal' ? 'text-[calc(clamp(26px,3.5vw,38px)*var(--presentation-hero-scale))]' : 'text-[calc(clamp(28px,4vw,44px)*var(--presentation-hero-scale))]'
   const isEnd = align === 'end'
   const isStart = align === 'start'
   return (
     <motion.div
-      className={`flex max-w-2xl flex-col space-y-4 ${isStart ? 'items-start text-left' : isEnd ? 'items-end text-right' : 'items-center text-center'}`}
-      style={{ scale: 'var(--presentation-hero-scale)', transformOrigin: isStart ? 'left center' : isEnd ? 'right center' : 'center' }}
+      className={`flex min-w-0 max-w-full flex-col gap-3 [overflow-wrap:anywhere] ${isStart ? 'items-start text-left' : isEnd ? 'items-end text-right' : 'items-center text-center'}`}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -18 }}
       transition={{ duration: 0.3 }}
     >
-      <div className="relative">
+      <div className="aura-identity-avatar relative">
         <div className="absolute inset-0 scale-110 rounded-full bg-[var(--presentation-accent-soft)] blur-xl" />
         <div className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-[var(--presentation-border)] bg-[var(--presentation-accent-soft)] text-2xl font-bold text-[var(--presentation-accent-ink)]">
           {space.avatarUrl ? <img src={space.avatarUrl} alt="" className="h-full w-full object-cover" /> : space.displayName.charAt(0).toUpperCase()}
         </div>
       </div>
 
-      <div className="space-y-1">
-        <h1 className={`${titleSize} text-[var(--presentation-text)] ${emphasis === 'visual' ? 'max-w-[12ch]' : ''}`} style={{ fontFamily: 'var(--presentation-heading-font)', fontWeight: 'var(--presentation-heading-weight)', letterSpacing: 'var(--presentation-heading-tracking)' }}>{space.displayName}</h1>
+      <div className="min-w-0 max-w-2xl space-y-2">
+        <h1 className={`${titleSize} leading-[1.1] text-[var(--presentation-text)] ${emphasis === 'visual' ? 'max-w-[18ch]' : ''}`} style={{ fontFamily: 'var(--presentation-heading-font)', fontWeight: 'var(--presentation-heading-weight)', letterSpacing: 'var(--presentation-heading-tracking)' }}>{space.displayName}</h1>
         <p className={`${align === 'center' ? 'mx-auto' : isEnd ? 'ml-auto' : 'mr-auto'} max-w-xl text-[clamp(15px,2vw,18px)] leading-relaxed text-[var(--presentation-muted)]`}>
           {space.description}
         </p>

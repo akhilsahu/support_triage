@@ -782,3 +782,42 @@ Public Yullo Link contains no example/editor preview content.
 - [x] Empty public sections no longer render sample skeletons or example labels.
 - [x] Removed automatic session-cached AI generation; **Refresh live content** now reloads canonical data.
 - Verification: focused backend schema/service/API tests passed; frontend preview tests, TypeScript and production build passed after the final test update. Live browser/database interaction remains unverified in this environment.
+
+## Voyager publication and responsive Featured
+
+- The shared AuraIntro and IdentityBlock use a compact mobile opening, wrapping identity text and a shrinkable hero grid. Theme emphasis scales the heading within the layout.
+- AuraIntro, SectionItemImage and aura-intro.css render every Featured item in order, retaining per-item editing. The collage adapts to its container in Studio and on the visitor page.
+- Regenerated Voyager Featured through Studio, reviewed and applied four grounded items. Reloaded the local public link and verified all four photos decoded. Browser checks passed at 320, 390 and 1440 CSS pixels. At 390 the visitor scroll area now measures 385/385 pixels and the heading begins 16 pixels below the header. Frontend TypeScript passed. No backend or migration changes.
+
+## Portfolio film playback and publishable photo selection
+
+- The shared scraper recognizes a page’s primary native video or Open Graph film. The owner preview and public Space responses now return galleryVideos for explicitly shared, current source links. Direct HTTPS video links also work. Older film pages can be refreshed through Re-extract.
+- GalleryFilm and AuraIntro render an inline player, duration from media metadata, native controls and a source fallback. The portfolio uses full captions in a single column on narrow screens.
+- The appearance asset picker and image suggestion service use the same hydrated, authorized Space sources as the publication validator. Suggestions prefer available evidence and avoid repeating automatic selections.
+- Re-extracted the shared Everest film, regenerated its portfolio, reviewed its captions, picked two photos and the matching film still, and published the result locally. Compared all 42 picker IDs against the validator with zero mismatches. Actual playback advanced on 390 × 844 and 1440 × 900 with a 2:00 duration. At 320 and 390 pixels all four mobile captions fit and the scrolling region had zero horizontal overflow.
+
+## Automatic portfolio media, multiple sections and owner colors
+
+- The existing appearance rebuild endpoint now retrieves visitor-eligible passages for full layouts. The appearance generator can produce separate portfolio and featured sections from those passages. The media resolver ranks approved Space photos and shared films against each item's subject and evidence. Automatic photos can be reconsidered, while explicit picks, removals and legacy selections are preserved.
+- Appearance schemas, Studio inspector, theme tokens and public gallery now support an optional portfolio film selection, custom canvas and halo colors, palette presets and the existing intensity and section controls. The appearance save and section apply endpoints validate selected films against shared films in the same Space. No migration.
+- Published Moon Atlas on localhost from two NASA sources through Studio without picking media. The gallery paired the lunar-phase visualization (4:52, verified playing) with the Tycho crater photo (1024 px). A section refresh replaced an illustrative Moon picture under a specific dataset with text-only Credits and Datasets. The public configuration retained automatic film selection and a mint canvas / teal halo. One eligible film was available in the browser. A separate resolver check with two eligible films sharing a title word selected only the film about the requested subject.
+- Verified the published gallery and highlights at 390 × 844 and 1440 × 900. Scroll and client widths matched (385 px and 1435 px). Frontend type-check and Python compilation passed.
+
+## Night Exposure photographer demo
+
+- Published the local creator Space `night-exposure-photo-demo` from three NASA still-photo pages and two time-lapse pages. All five sources were ready before generation. The existing gallery service returned both films and the appearance resolver returned five eligible images.
+- The full layout and the portfolio-only refresh each selected the Türkiye lightning photograph as the sole card. Neither selected a film. The published portfolio contained an empty galleryVideoIds array and there was no owner override. Neither film source was cited by the card. No photos or films were picked by hand.
+- Confirmed a decoded 720 px photo and zero gallery players on 390 × 844 and 1440 × 900. Neither viewport had horizontal overflow. Mobile showed the full caption. Desktop left one grid column empty. Next improvement: give the portfolio-writing step a compact catalog of eligible photos and films, with provenance, before it decides which works to feature.
+
+## Creator portfolio planning and visual references
+
+- The existing appearance preview/rebuild pipeline now includes a bounded catalog of visitor-eligible photos and shared films before composing portfolio cards. Each catalog entry carries a verified, current Space source/chunk reference. Existing retrieval, media matching, owner overrides, validation and review remain in use.
+- Creator appearance recommendations sample pixels from eligible Instagram posts, uploaded artwork and portfolio images. The sampler measures tonal range, color saturation, contrast and image proportions. Studio retains custom colors and can refresh generated colors on later rebuilds. The appearance schema records the previously sampled colors and the inspector explains how to supply Instagram visual references. No migration.
+- Night Exposure originally produced one lightning photo and no film with two films available. After rebuilding it published three distinct NASA photographs and the Expedition 42 film. The published film card cited the film's source. At 390 × 844 and 1440 × 900 all three photos decoded, the 6.4-second player worked and the scroll area fit. Five source images yielded canvas #1B1E1C and halo #81A98F.
+- Tested a separate unpublished creator draft with NASA Earth's Instagram. The public browser displayed 12 thumbnails, but a profile-link import returned only a cover/avatar and no usable posts. Three public post links yielded three readable portrait images and Studio recommended a visual theme, canvas #111D16 and accent #089E45. A profile URL alone remains dependent on which post images the site exposes to ingestion. Source ingestion now uses a declared Open Graph title when a page only supplies a hostname for its title.
+
+## Owner controls for generated appearances
+
+- The appearance schema, suggestions service and Studio inspector now support artwork reference selection, full theme selection, heading font, card corners, gallery layout, and separate rebuild protection for design and individual sections. Editing design or card content in the inspector enables its protection. Owners can remove or reorder cards and control section order independently of landing emphasis.
+- AppearanceScreen retains protected section edits when applying a rebuild. The confirmation dialog reports the actual portfolio layout. Theme tokens and the public AuraIntro renderer apply the controls on the existing preview, save and publish paths. No migration.
+- Verified in the local browser that Earth Color Study retained serif headings, square corners and a two-column gallery after saving, reloading and rebuilding. In Night Exposure, moving the film and removing a photograph survived applying a full rebuild. Reset that preview after checking it. No public portfolio was republished for this check.

@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
+import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from urllib.parse import unquote, urlsplit
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import HTTPException
@@ -14,7 +17,7 @@ from app.models.kb_fact import KBFact
 from app.models.space import Space
 from app.models.yullo_space_entity import YulloSpaceEntityEvidence
 from app.orchestra.ai.db_utils.source_loader import active_chunk_doc_id
-from app.orchestra.ai.knowledge.retrieval.images_retrieval import safe_image_url, select_chat_images
+from app.orchestra.ai.knowledge.retrieval.images_retrieval import query_terms, safe_image_url, select_chat_images
 from app.orchestra.ai.appearance_preview.asset_persistence import list_source_extracted_assets
 from app.yullo.config.inference import get_chat_image_config
 from app.yullo.models.appearance_asset import YulloAppearanceAsset
@@ -35,6 +38,21 @@ def _reference(item):
     )
 
 
+_MEDIA_STOP = set("the and from this that with are was were has have for via about into its how our your one over through used image images photo photos preview pictures picture photographs photography video film source website page official featured selected introduction overview description work works cover file jpg jpeg png webp svg www https com org".split())
+
+
+def _terms(text):
+    clean = unquote(text or '').replace('_', ' ')
+    words = query_terms(clean) - _MEDIA_STOP
+    words.update(word for word in re.findall(r'[^\W_]+', clean.casefold())
+                 if any(c.isdigit() for c in word) and any(c.isalpha() for c in word))
+    return {word[:-1] if len(word) > 4 and word.endswith("s") else word for word in words}
+
+
+def _media_label(url):
+    return re.sub(r"\.[a-zA-Z0-9]+$", "", urlsplit(url).path.rsplit("/", 1)[-1])
+
+
 @dataclass
 class AppearanceImages:
     assets: dict
@@ -44,6 +62,8 @@ class AppearanceImages:
     source_images: dict
     references: dict
     chunks: dict
+    films: list = field(default_factory=list)
+    labels: dict = field(default_factory=dict)
 
     def resolve(self, content, *, public=False, strict=False):
         """Resolve URLs from eligible IDs; supplied URLs never establish permission."""
@@ -67,24 +87,67 @@ class AppearanceImages:
             for item in section.items:
                 previous_items[(section.type, _reference(item))].append(item)
         counts = Counter((section.type, _reference(item)) for section in content.sections for item in section.items)
+        candidates = dict(self.labels)
+        source_for = defaultdict(set)
+        for source_id, source in self.sources.items():
+            meta = source.source_metadata or {}
+            cover = meta.get('preview_image_url')
+            if cover in self.aliases:
+                candidates[cover] = ' '.join([candidates.get(cover, ''), source.title or '', _media_label(source.source_locator or ''), meta.get('description') or ''])
+                source_for[cover].add(source_id)
+            for image in self.source_images[source_id]:
+                url = image['url']
+                candidates[url] = ' '.join([candidates.get(url, ''), image.get('matchText') or '', _media_label(url)])
+                source_for[url].add(source_id)
+        labels = {url: _terms(label) for url, label in candidates.items() if url in self.aliases}
+        frequencies = Counter(term for words in labels.values() for term in words)
+        weights = {term: 1 + math.log((len(labels) + 1) / (count + 1)) for term, count in frequencies.items()}
         image_config = get_chat_image_config()
         for section in content.sections:
+            used_urls = set()
+            film_scores = {}
+            if section.type.value == 'portfolio':
+                section.gallery_video_ids = []
             for item in section.items:
                 # Image fields from text generation are proposals, never trusted URLs.
-                item.image_url, item.asset_id = None, None
+                item.image_url, item.asset_id, item.automatic_image = None, None, True
                 key = (section.type, _reference(item))
+                refs = [('entity', item.source_entity_id)] if item.source_entity_id else []
+                refs.extend(('fact', str(value)) for value in item.source_fact_ids)
+                refs.extend(('chunk', value.chunk_id) for value in item.source_chunks)
+                support = {sid for ref in refs for sid, _ in self.references.get(ref, [])}
+                title_terms = _terms(item.title)
+                terms = title_terms | _terms(item.description)
+                identifiers = {term for term in title_terms if any(c.isdigit() for c in term)}
+                def relevance(words):
+                    return sum(weights.get(term, 1) * (2 if term in title_terms else 1)
+                               for term in terms.intersection(words))
+                if section.type.value == 'portfolio':
+                    film_matches = []
+                    for film in self.films:
+                        words = _terms(film.title + ' ' + _media_label(film.url)) | labels.get(film.poster, set())
+                        score = relevance(words)
+                        overlap = terms & words
+                        cited = film.id in support
+                        if identifiers.issubset(words) and ((title_terms & words and len(overlap) >= 2) or (cited and overlap)):
+                            film_matches.append((score + 4 * cited, film.id))
+                    if film_matches:
+                        score, fid = max(film_matches)
+                        film_scores[fid] = max(film_scores.get(fid, 0), score)
                 matches = previous_items[key]
                 if len(matches) != 1 or counts[key] != 1:
                     matches = [old for old in matches if old.title.casefold() == item.title.casefold()]
-                if len(matches) == 1 and (matches[0].image_url is not None or matches[0].asset_id):
+                if len(matches) == 1 and not matches[0].automatic_image and (matches[0].image_url is not None or matches[0].asset_id):
                     # Empty imageUrl is the existing explicit Remove marker.
-                    item.image_url, item.asset_id = matches[0].image_url, matches[0].asset_id
-                    continue
+                    old = matches[0]
+                    asset = self.assets.get(old.asset_id) if old.asset_id else self.aliases.get(old.image_url)
+                    if old.image_url == '' or asset:
+                        item.image_url, item.asset_id, item.automatic_image = old.image_url, old.asset_id, False
+                        if asset:
+                            used_urls.add(asset['url'])
+                        continue
                 urls = self.media.get(item.source_entity_id, [])
                 if not urls:
-                    refs = [('entity', item.source_entity_id)] if item.source_entity_id else []
-                    refs.extend(('fact', str(value)) for value in item.source_fact_ids)
-                    refs.extend(('chunk', value.chunk_id) for value in item.source_chunks)
                     source_ids, passages = set(), []
                     for ref in refs:
                         for source_id, chunk_id in self.references.get(ref, []):
@@ -100,11 +163,23 @@ class AppearanceImages:
                         images_for_source=lambda source: self.source_images[str(source.id)],
                         doc_id_for_source=active_chunk_doc_id,
                     )
-                    urls = [image['url'] for image in images]
-                if urls:
-                    asset = self.aliases.get(urls[0])
-                    if asset:
-                        item.asset_id, item.image_url = asset['id'], asset['preview_url']
+                    linked = {image['url'] for image in images}
+                    ranked = []
+                    for url, words in labels.items():
+                        score = relevance(words)
+                        same_source = bool(support & source_for[url])
+                        # Avoid matching an unrelated navigation thumbnail solely by page membership.
+                        title_hits = title_terms & words
+                        if title_hits and identifiers.issubset(words) and (score >= 4 or same_source or url in linked):
+                            ranked.append((score + 2 * same_source + 3 * (url in linked), url))
+                    urls = [url for _, url in sorted(ranked, key=lambda row: (-row[0], row[1]))]
+                eligible = [self.aliases[url] for url in urls if url in self.aliases]
+                asset = next((candidate for candidate in eligible if candidate['url'] not in used_urls), None)
+                if asset:
+                    item.asset_id, item.image_url = asset['id'], asset['preview_url']
+                    used_urls.add(asset['url'])
+            if section.type.value == 'portfolio':
+                section.gallery_video_ids = [UUID(fid) for fid in sorted(film_scores, key=film_scores.get, reverse=True)[:len(section.items)]]
         return self.resolve(content)
 
 
@@ -124,9 +199,11 @@ async def load_appearance_images(db, *, space_id: UUID, content: AppearancePrevi
     uploads = (await db.scalars(select(YulloAppearanceAsset).join(
         Space, Space.id == YulloAppearanceAsset.space_id,
     ).where(YulloAppearanceAsset.space_id == space_id, YulloAppearanceAsset.status == 'active', Space.product == 'yullo'))).all()
+    labels = {}
     for asset in uploads:
         register(f'/api/v1/yullo/public/assets/{asset.id}', asset_id=asset.id,
                  preview_url=f'/api/v1/yullo/spaces/{space_id}/appearance/assets/{asset.id}/content')
+        labels[f'/api/v1/yullo/public/assets/{asset.id}'] = f'{asset.alt_text or ""} {_media_label(asset.filename)}'
     for entity in await get_public_entities(db, space_id):
         payload = project_public_entity_payload(entity)
         urls = payload.get('media_urls') or []
@@ -142,6 +219,8 @@ async def load_appearance_images(db, *, space_id: UUID, content: AppearancePrevi
     for asset in await list_source_extracted_assets(db, space_id=space_id, source_items=list(sources.values()), public_only=True):
         if safe_image_url(asset.url):
             register(asset.url)
+    images = {key: [image for image in values if image.get('url') in aliases]
+              for key, values in images.items()}
     if not suggest:
         return AppearanceImages(assets, aliases, media, sources, images, {}, {})
 
@@ -152,7 +231,7 @@ async def load_appearance_images(db, *, space_id: UUID, content: AppearancePrevi
     def reference(kind, identifier, source_id, version, chunk_id):
         source_id = str(source_id)
         source = sources.get(source_id)
-        if source and images[source_id] and (version is None or version == (source.source_version or 1)):
+        if source and (version is None or version == (source.source_version or 1)):
             references[(kind, str(identifier))].append((source_id, chunk_id))
 
     if entity_ids:
@@ -195,7 +274,9 @@ async def load_appearance_images(db, *, space_id: UUID, content: AppearancePrevi
                         chunks[row['id']] = passage['meta']
         except Exception as error:
             logger.warning('yullo.appearance.image_metadata_unavailable', extra={'space_id': str(space_id), 'error_type': type(error).__name__})
-    return AppearanceImages(assets, aliases, media, sources, images, references, chunks)
+    from app.yullo.services.sources.resources import gallery_videos
+    films = await gallery_videos(db, space_id)
+    return AppearanceImages(assets, aliases, media, sources, images, references, chunks, films, labels)
 
 
 def applied_preview(settings: dict) -> AppearancePreviewContent:

@@ -13,6 +13,7 @@ import {
 
 export interface AppearanceSpaceSummary {
   previewPageDetails?: PublicSpace['pageDetails']
+  galleryVideos?: PublicSpace['galleryVideos']
   upcomingEvents?: PublicSpace['upcomingEvents']
   previewBookingLinks?: { id: string; label: string; url: string; visibleOnPage: boolean }[]
   promptStarters?: string[]

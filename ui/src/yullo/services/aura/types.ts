@@ -7,7 +7,16 @@ export interface UpcomingEvent {
   is_remote?: boolean | null
 }
 
+export interface GalleryVideo {
+  id: string
+  title: string
+  url: string
+  poster?: string | null
+  sourceUrl: string
+}
+
 export interface PublicSpace {
+  galleryVideos?: GalleryVideo[]
   upcomingEvents?: UpcomingEvent[]
   pageDetails?: { spaceType: string; typeLabel?: string | null; startsAt?: string | null; endsAt?: string | null; locationLabel?: string | null; locationUrl?: string | null; latitude?: number | null; longitude?: number | null; isRemote?: boolean } | null
   subspaceFields?: import('../../api/spaces').SubspaceFields | null

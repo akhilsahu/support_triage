@@ -136,6 +136,47 @@ def _source_query(space_id):
     )
 
 
+async def gallery_videos(db, space_id):
+    """Caller has authorized the visitor or owner. Only explicitly shared current links qualify."""
+    from app.orchestra.ai.knowledge.retrieval.images_retrieval import safe_image_url
+    from app.yullo.services.sources.service import public_source_asset
+    from app.yullo.schemas.appearance import GalleryVideo
+
+    query = _source_query(space_id).join(YulloSourceResource, YulloSourceResource.source_id == KnowledgeBaseItem.id).where(
+        YulloSourceResource.space_id == space_id, KnowledgeBaseItem.item_type == "url",
+        YulloSourceResource.shared_source_version == KnowledgeBaseItem.source_version,
+    ).order_by(KnowledgeBaseItem.created_at, KnowledgeBaseItem.id)
+    try:
+        async with db.begin_nested():
+            sources = (await db.scalars(query)).all()
+    except ProgrammingError as error:
+        if missing_resource_table(error):
+            return []
+        raise
+
+    videos = {}
+    for source in sources:
+        meta = source.source_metadata or {}
+        original = safe_image_url(source.source_locator)
+        if not original or not public_source_asset(meta):
+            continue
+        direct = urlsplit(original).path.lower().endswith((".mp4", ".webm", ".m4v", ".ogv"))
+        assets = meta.get("assets") or {}
+        current = meta.get("source_version") == (source.source_version or 1)
+        url = original if direct else None
+        if not direct and current:
+            url = safe_image_url(assets.get("primary_video_url"))
+        if not url or urlsplit(url).scheme != "https" or url in videos:
+            continue
+        poster = safe_image_url(meta.get("preview_image_url")) if current else None
+        if poster and any(image.get("url") == poster and not public_source_asset(image)
+                          for image in assets.get("images") or [] if isinstance(image, dict)):
+            poster = None
+        videos[url] = GalleryVideo(id=str(source.id), title=source.title or "Film", url=url,
+                                   sourceUrl=original, poster=poster)
+    return list(videos.values())
+
+
 async def list_public_resources(db, space_id):
     await require_public_resource_space(db, space_id)
     settings = await resource_settings(db, space_id)

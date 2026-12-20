@@ -104,6 +104,17 @@ class SpacePresentationConfig(StrictModel):
     landing_emphasis: LandingEmphasis = Field(alias="landingEmphasis")
     accent: Accent
     accent_color: str | None = Field(default=None, alias="accentColor", pattern=r"^#[0-9a-fA-F]{6}$")
+    background_color: str | None = Field(default=None, alias="backgroundColor", pattern=r"^#[0-9a-fA-F]{6}$")
+    halo_color: str | None = Field(default=None, alias="haloColor", pattern=r"^#[0-9a-fA-F]{6}$")
+    artwork_source: Literal["auto", "instagram", "uploads", "links", "none"] = Field(default="auto", alias="artworkSource")
+    keep_design: bool = Field(default=False, alias="keepDesign")
+    keep_sections: list[SectionType] = Field(default_factory=list, alias="keepSections", max_length=8)
+    manual_section_order: bool = Field(default=False, alias="manualSectionOrder")
+    heading_font: Literal["theme", "sans", "serif", "mono"] = Field(default="theme", alias="headingFont")
+    card_corners: Literal["theme", "square", "soft", "round"] = Field(default="theme", alias="cardCorners")
+    gallery_layout: Literal["collage", "pairs", "stack"] = Field(default="collage", alias="galleryLayout")
+    sampled_colors: dict[Literal['background_color', 'halo_color', 'accent_color'], Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]] = Field(default_factory=dict, alias="sampledColors")
+    gallery_video_ids: list[UUID] | None = Field(default=None, alias="galleryVideoIds", max_length=32)
     background_treatment: BackgroundTreatment = Field(alias="backgroundTreatment")
     hero: HeroConfig = Field(default_factory=HeroConfig)
     sections: list[PresentationSection]
@@ -181,7 +192,16 @@ class UpcomingEvent(StrictModel):
     is_remote: bool | None = None
 
 
+class GalleryVideo(StrictModel):
+    id: str
+    title: str
+    url: str
+    poster: str | None = None
+    source_url: str = Field(alias="sourceUrl")
+
+
 class AppearanceSpaceSummary(StrictModel):
+    gallery_videos: list[GalleryVideo] = Field(default_factory=list, alias="galleryVideos")
     preview_page_details: SpacePageDetails | None = Field(default=None, alias="previewPageDetails")
     upcoming_events: list[UpcomingEvent] = Field(default_factory=list, alias="upcomingEvents")
     preview_booking_links: list[PreviewPageAction] = Field(default_factory=list, alias="previewBookingLinks")

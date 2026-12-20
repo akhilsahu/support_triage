@@ -137,7 +137,7 @@ export function LayoutConfirmModal({
               </div>
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--surface)] border border-[var(--border)] font-medium text-[var(--text-primary)]">
                 <LayoutGrid size={13} className="text-[var(--text-muted)]" />
-                <span>Services Grid: <strong>2-Column Cards</strong></span>
+                <span>Portfolio layout <strong>{{ collage: 'Collage', pairs: 'Two columns', stack: 'Single column' }[config.galleryLayout || 'collage']}</strong></span>
               </div>
             </div>
 
@@ -179,7 +179,7 @@ export function LayoutConfirmModal({
               </div>
             ) : (
               <div className="p-4 rounded-xl bg-[var(--surface-soft)] text-center text-xs text-[var(--text-secondary)]">
-                No custom section items found. Default placeholders will be displayed.
+                {config.keepSections?.length ? 'Your protected sections will keep their current cards.' : 'No new section cards were proposed.'}
               </div>
             )}
           </div>

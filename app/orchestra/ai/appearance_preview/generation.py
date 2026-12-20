@@ -77,9 +77,10 @@ async def generate_preview(
     fingerprint = build_preview_fingerprint(context, prompt_version=config.preview_prompt_version)
     passages = list(passages or [])
     existing_sections = existing_sections or []
+    visible_sections = [s.type.value for s in request.current_config.sections if s.visible]
     fingerprint = hashlib.sha256((fingerprint + json.dumps({
         'facts': facts, 'passages': passages, 'existingSections': existing_sections,
-        'requestedSection': request.section_type,
+        'requestedSection': request.section_type, 'visibleSections': visible_sections,
     }, sort_keys=True)).encode()).hexdigest()
     if request.section_type:
         supported = policy["build_content"](context.entities)
@@ -136,6 +137,21 @@ async def generate_preview(
             "Do not infer current commercial availability from a future plan, specification or ambition. "
             "If no distinct evidence supports the requested section, return an empty sections array."
         )
+    elif policy.get("require_grounded"):
+        prompt_payload["visibleSections"] = visible_sections
+        prompt_payload["instruction"] = (
+            "Compose distinct visible sections when supported. Use portfolio for specific creative works, "
+            "visual studies or films, and featured for distinct highlights or explanatory details. "
+            "Use actual names and subjects of the work in headings. Cite supplied passage references "
+            "in sourceChunks or supplied fact/entity IDs for every item. Never invent media URLs."
+        )
+    if any(p.get('workType') for p in passages):
+        prompt_payload["instruction"] += (
+            " Plan the portfolio from the workType/workTitle catalog first. Choose up to four distinct "
+            "works suited to the Space brief. Represent different photographic subjects and a relevant film "
+            "when both are supplied. Use each work's real title and supplied reference. Keep other sections "
+            "distinct. Describe credited work without implying the Space owner created it."
+        )
     # Keep every existing item title for exclusion, trimming summaries before evidence.
     prompt_json = json.dumps(prompt_payload, separators=(",", ":"))
     if len(prompt_json) > config.preview_max_context_characters:
@@ -169,7 +185,7 @@ async def generate_preview(
 
     # An owner-requested rebuild must be immediate and dependable. Recompose the
     # preview from the latest confirmed public entities without relying on an LLM.
-    if request.force and not request.section_type:
+    if request.force and not request.section_type and not passages and not facts:
         forced_preview = build_deterministic_preview_response(
             prompt_payload["entities"], fingerprint=fingerprint, policy=policy
         )
@@ -223,6 +239,8 @@ async def generate_preview(
             duplicates_skipped = 0
 
             for section in content.sections:
+                if not request.section_type and "visibleSections" in prompt_payload and section.type.value not in prompt_payload["visibleSections"]:
+                    continue
                 if request.section_type and section.type != request.section_type:
                     raise ValueError("Provider returned an unrequested section")
                 validated_items = []

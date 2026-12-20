@@ -85,6 +85,12 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
         </div>
       )}
       <div className={`${preview ? 'absolute' : 'fixed'} inset-0 z-0 pointer-events-none`}>
+        {presentation.haloColor && presentation.networkIntensity !== 'none' && (
+          <div aria-hidden="true" className="absolute inset-0" style={{
+            opacity: presentation.networkIntensity === 'very_low' ? .12 : .24,
+            background: 'radial-gradient(ellipse at 80% 14%, var(--presentation-halo), transparent 55%), radial-gradient(ellipse at 8% 85%, var(--presentation-halo), transparent 45%)',
+          }} />
+        )}
         <PublicNetworkBackground
           state={viewState === 'conversation' ? 'conversation' : 'empty'}
           pulseKey={networkPulse}

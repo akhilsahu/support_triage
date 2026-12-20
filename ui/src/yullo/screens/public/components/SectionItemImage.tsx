@@ -3,9 +3,10 @@ import { ImagePlus } from 'lucide-react'
 import { useSectionEditor } from '../../appearance/preview/SectionEditorContext'
 import type { AppearancePreviewItem, PreviewSectionType } from '../../appearance/preview/types'
 
-export function SectionItemImage({ item, sectionType, compact = false }: {
+export function SectionItemImage({ item, sectionType, compact = false, imageFrame }: {
   item: AppearancePreviewItem
   sectionType: PreviewSectionType
+  imageFrame?: string
   compact?: boolean
 }) {
   const sectionEditor = useSectionEditor()
@@ -15,7 +16,7 @@ export function SectionItemImage({ item, sectionType, compact = false }: {
   if (failed && !sectionEditor?.openImagePicker) return null
 
   return (
-    <div className={`relative overflow-hidden rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] bg-[var(--presentation-surface)] ${compact ? 'h-20 w-20 shrink-0' : 'mb-4 aspect-[16/10] w-full'}`}>
+    <div className={`relative overflow-hidden rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] bg-[var(--presentation-surface)] ${imageFrame ?? (compact ? 'h-20 w-20 shrink-0' : 'mb-4 aspect-[16/10] w-full')}`}>
       {failed ? <span role="status" className="block p-3 text-xs text-[var(--presentation-muted)]">Image unavailable</span> : (
         <img src={item.imageUrl} alt={item.title} loading="lazy" decoding="async"
           onError={() => setFailedUrl(item.imageUrl || null)}

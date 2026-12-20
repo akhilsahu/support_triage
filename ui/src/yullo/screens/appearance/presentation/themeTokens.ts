@@ -67,24 +67,47 @@ export function presentationAccent(config: SpacePresentationConfig, dark = confi
   }
 }
 
+export function eventArtworkThemeStyle(config: SpacePresentationConfig, artworkColor?: string): Partial<PresentationStyle> {
+  const tone = artworkColor || config.accentColor || accents[config.accent]
+  const mix = (foreground: string, background: string, ratio: number) => '#' + [0, 1, 2].map(index => {
+    const start = 1 + index * 2
+    return Math.round(Number.parseInt(foreground.slice(start, start + 2), 16) * ratio +
+      Number.parseInt(background.slice(start, start + 2), 16) * (1 - ratio)).toString(16).padStart(2, '0')
+  }).join('')
+  // Bounded tint keeps text readable even for white or very bright artwork.
+  const canvas = mix(tone, '#090e1b', 0.24)
+  const surface = mix('#FFFFFF', canvas, 0.06)
+  return {
+    '--presentation-canvas': canvas,
+    '--presentation-surface': surface,
+    '--presentation-text': '#F5F7FA',
+    '--presentation-muted': '#CBD2DC',
+    '--presentation-border': 'rgba(245,247,250,.18)',
+    '--presentation-accent-ink': readableAccent(config.accentColor || accents[config.accent], surface),
+  }
+}
+
 export function presentationThemeStyle(config: SpacePresentationConfig): PresentationStyle {
   const accent = presentationAccent(config)
-  const background = backgrounds[config.backgroundTreatment]
+  const background = config.backgroundColor
+    ? backgrounds[luminance(config.backgroundColor) < 0.179 ? 'dark' : 'light']
+    : backgrounds[config.backgroundTreatment]
   const preset = presets[config.themePreset]
   const isStretch = config.contentLayout === 'stretch'
   return {
-    '--presentation-canvas': config.accentColor && config.presentationSource === 'default'
-      ? `color-mix(in srgb, ${accent.solid} 5%, ${background.canvas})` : background.canvas,
+    '--presentation-halo': config.haloColor || accent.solid,
+    '--presentation-canvas': config.backgroundColor || (config.accentColor && config.presentationSource === 'default'
+      ? `color-mix(in srgb, ${accent.solid} 5%, ${background.canvas})` : background.canvas),
     '--presentation-surface': background.surface,
-    '--presentation-text': background.text,
-    '--presentation-muted': background.muted,
+    '--presentation-text': config.backgroundColor ? readableAccent(background.text, config.backgroundColor) : background.text,
+    '--presentation-muted': config.backgroundColor ? readableAccent(background.muted, config.backgroundColor) : background.muted,
     '--presentation-border': background.border,
     '--presentation-accent': accent.solid,
     '--presentation-accent-soft': accent.soft,
-    '--presentation-accent-ink': accent.ink,
+    '--presentation-accent-ink': config.backgroundColor ? readableAccent(accent.solid, config.backgroundColor) : accent.ink,
     '--presentation-accent-contrast': accent.contrast,
-    '--presentation-heading-font': preset.heading,
-    '--presentation-radius': preset.radius,
+    '--presentation-heading-font': { theme: preset.heading, sans: 'Instrument Sans, sans-serif', serif: 'Georgia, serif', mono: 'ui-monospace, monospace' }[config.headingFont || 'theme'],
+    '--presentation-radius': { theme: preset.radius, square: '0px', soft: '12px', round: '28px' }[config.cardCorners || 'theme'],
     '--presentation-heading-weight': preset.weight,
     '--presentation-heading-tracking': preset.tracking,
     '--presentation-content-width': isStretch ? '100%' : `${Math.min(1440, Number.parseFloat(preset.width) * 1.25)}px`,

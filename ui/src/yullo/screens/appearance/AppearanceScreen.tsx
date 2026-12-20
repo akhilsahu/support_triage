@@ -182,12 +182,42 @@ export function AppearanceScreen() {
     setActiveModalSection(null)
   }, [activeModalSection, clearSectionDraft])
 
+  const keepSection = useCallback((type: PreviewSectionType) => {
+    if (!history.draft.keepSections?.includes(type)) {
+      history.apply({ ...history.draft, keepSections: [...(history.draft.keepSections || []), type] })
+    }
+  }, [history])
+
+  const handleCardAction = (type: PreviewSectionType, key: string, action: -1 | 1 | 'remove') => {
+    const section = previewContent?.sections.find(s => s.type === type)
+    if (!section) return
+    const items = [...section.items]
+    const index = items.findIndex(item => item.key === key)
+    if (index < 0) return
+    let galleryVideoIds = section.galleryVideoIds
+    if (action === 'remove') {
+      if (items.length === 1) return
+      const [removed] = items.splice(index, 1)
+      const film = query.data?.space.galleryVideos?.find(video => video.poster && video.poster === removed.imageUrl)
+      if (film && galleryVideoIds) galleryVideoIds = galleryVideoIds.filter(id => id !== film.id)
+    } else {
+      const target = index + action
+      if (target < 0 || target >= items.length) return
+      ;[items[index], items[target]] = [items[target], items[index]]
+    }
+    const sections = (previewState.content?.sections || []).filter(s => s.type !== type)
+    setPreviewContent({ schemaVersion: 1, sections: [...sections, { ...section, items, galleryVideoIds }] })
+    keepSection(type)
+    setModifiedSectionTypes(prev => new Set(prev).add(type))
+  }
+
   const handleUploadItemImage = useCallback(
     async (sectionType: PreviewSectionType, itemKey: string, file: File, review = false) => {
       try {
         const asset = await appearanceApi.uploadAsset(spaceId, file)
         if (asset?.url) {
           const currentSection = previewContent?.sections.find((s) => s.type === sectionType)
+          if (!review) keepSection(sectionType)
           updateItemImage(sectionType, itemKey, asset.url, asset.id, currentSection)
           if (!review) setModifiedSectionTypes((prev) => new Set(prev).add(sectionType))
           queryClient.invalidateQueries({ queryKey: ['yullo', 'appearance', spaceId] })
@@ -196,16 +226,17 @@ export function AppearanceScreen() {
         throw new Error('Could not upload this image. Please try again.')
       }
     },
-    [spaceId, updateItemImage, queryClient, previewContent],
+    [spaceId, updateItemImage, queryClient, previewContent, keepSection],
   )
 
   const handleUpdateSectionHeading = useCallback(
     (sectionType: PreviewSectionType, newHeading: string) => {
       const currentSection = previewContent?.sections.find((s) => s.type === sectionType)
+      keepSection(sectionType)
       updateSectionHeading(sectionType, newHeading, currentSection)
       setModifiedSectionTypes((prev) => new Set(prev).add(sectionType))
     },
-    [previewContent, updateSectionHeading],
+    [previewContent, keepSection, updateSectionHeading],
   )
 
   const handleUpdateSectionItem = useCallback(
@@ -215,10 +246,11 @@ export function AppearanceScreen() {
       updates: Partial<Pick<AppearancePreviewItem, 'title' | 'description' | 'meta'>>,
     ) => {
       const currentSection = previewContent?.sections.find((s) => s.type === sectionType)
+      keepSection(sectionType)
       updateSectionItem(sectionType, itemKey, updates, currentSection)
       setModifiedSectionTypes((prev) => new Set(prev).add(sectionType))
     },
-    [previewContent, updateSectionItem],
+    [previewContent, keepSection, updateSectionItem],
   )
 
   const modalSectionData = useMemo(() => {
@@ -264,14 +296,16 @@ export function AppearanceScreen() {
     setDiscardSavedDraft(Boolean(query.data?.editorDraft))
     history.apply(layoutModalData.config)
     if (layoutModalData.previewContent) {
-      setPreviewContent(layoutModalData.previewContent, layoutModalData.explanation)
+      const kept = (previewContent?.sections || []).filter(section =>
+        layoutModalData.config.keepSections?.includes(section.type) && section.items.every(item => item.source === 'grounded'))
+      setPreviewContent({ ...layoutModalData.previewContent, sections: [...layoutModalData.previewContent.sections, ...kept] }, layoutModalData.explanation)
       setModifiedSectionTypes(
-        (prev) => new Set([...prev, ...layoutModalData.previewContent.sections.map((s) => s.type)]),
+        (prev) => new Set([...prev, ...layoutModalData.previewContent.sections.map((s) => s.type), ...kept.filter(s => query.data?.editorDraft?.previewContent.sections.some(d => d.type === s.type)).map(s => s.type)]),
       )
     }
     setIsLayoutModalOpen(false)
     setLayoutModalData(null)
-  }, [layoutModalData, history, setPreviewContent, query.data?.editorDraft])
+  }, [layoutModalData, history, previewContent, setPreviewContent, query.data?.editorDraft])
 
   const handleCancelRebuiltLayout = useCallback(() => {
     setIsLayoutModalOpen(false)
@@ -377,7 +411,7 @@ export function AppearanceScreen() {
     mutationFn: async (files: File[]) => Promise.all(files.map((file) => appearanceApi.uploadAsset(spaceId, file))),
     onSuccess: (assets) => {
       queryClient.setQueryData<AppearanceResponse>(['yullo', 'appearance', spaceId], (current) => current ? { ...current, assets: [...assets, ...current.assets] } : current)
-      if (assets[0]) history.apply({ ...history.draft, hero: { ...history.draft.hero, assetId: assets[0].id, visible: true } })
+      if (assets[0]) history.apply({ ...history.draft, keepDesign: true, hero: { ...history.draft.hero, assetId: assets[0].id, visible: true } })
       setAssetError('')
       setAssetNotice('Image uploaded. Save appearance to publish its placement.')
     },
@@ -388,7 +422,7 @@ export function AppearanceScreen() {
     mutationFn: (asset: AppearanceAsset) => appearanceApi.removeAsset(spaceId, asset.id).then(() => asset),
     onSuccess: (asset) => {
       queryClient.setQueryData<AppearanceResponse>(['yullo', 'appearance', spaceId], (current) => current ? { ...current, assets: current.assets.filter((item) => item.id !== asset.id) } : current)
-      if (history.draft.hero.assetId === asset.id) history.apply({ ...history.draft, hero: { ...history.draft.hero, assetId: null, visible: false }, backgroundTreatment: history.draft.backgroundTreatment === 'image' ? 'soft' : history.draft.backgroundTreatment })
+      if (history.draft.hero.assetId === asset.id) history.apply({ ...history.draft, keepDesign: true, hero: { ...history.draft.hero, assetId: null, visible: false }, backgroundTreatment: history.draft.backgroundTreatment === 'image' ? 'soft' : history.draft.backgroundTreatment })
       setAssetError('')
       setAssetNotice('Image deleted.')
     },
@@ -409,7 +443,7 @@ export function AppearanceScreen() {
       if (!imagePickerTarget) return
       if (imagePickerTarget.itemKey === 'hero') {
         history.apply({
-          ...history.draft,
+          ...history.draft, keepDesign: true,
           hero: {
             ...history.draft.hero,
             assetId: asset.id,
@@ -420,12 +454,13 @@ export function AppearanceScreen() {
         })
       } else {
         const currentSection = previewContent?.sections.find((s) => s.type === imagePickerTarget.sectionType)
+        if (!imagePickerTarget.review) keepSection(imagePickerTarget.sectionType)
         updateItemImage(imagePickerTarget.sectionType, imagePickerTarget.itemKey, asset.url, asset.id, currentSection)
         if (!imagePickerTarget.review) setModifiedSectionTypes((prev) => new Set(prev).add(imagePickerTarget.sectionType))
       }
       setImagePickerTarget(null)
     },
-    [imagePickerTarget, history, updateItemImage, previewContent, query.data?.space.isSubspace],
+    [imagePickerTarget, history, keepSection, updateItemImage, previewContent, query.data?.space.isSubspace],
   )
 
   const handleUploadModalFile = useCallback(
@@ -449,17 +484,18 @@ export function AppearanceScreen() {
     if (!imagePickerTarget) return
     if (imagePickerTarget.itemKey === 'hero') {
       history.apply({
-        ...history.draft,
+        ...history.draft, keepDesign: true,
         hero: { ...history.draft.hero, assetId: null, visible: false },
         backgroundTreatment: history.draft.backgroundTreatment === 'image' ? 'soft' : history.draft.backgroundTreatment,
       })
     } else {
       const currentSection = previewContent?.sections.find((s) => s.type === imagePickerTarget.sectionType)
+      if (!imagePickerTarget.review) keepSection(imagePickerTarget.sectionType)
       updateItemImage(imagePickerTarget.sectionType, imagePickerTarget.itemKey, '', undefined, currentSection)
       if (!imagePickerTarget.review) setModifiedSectionTypes((prev) => new Set(prev).add(imagePickerTarget.sectionType))
     }
     setImagePickerTarget(null)
-  }, [imagePickerTarget, history, updateItemImage, previewContent])
+  }, [imagePickerTarget, history, keepSection, updateItemImage, previewContent])
 
   if (query.isLoading) return <div className="yullo-app min-h-screen bg-[var(--canvas)]"><YulloAppHeader spaceId={spaceId} /><div className="p-8 text-sm text-[var(--text-secondary)]">Loading appearance…</div></div>
   if (query.isError || !query.data) return <div className="yullo-app min-h-screen bg-[var(--canvas)]"><YulloAppHeader spaceId={spaceId} /><div className="p-8"><p>Could not load appearance.</p><button className="mt-4 underline" onClick={() => navigate(-1)}>Go back</button></div></div>
@@ -470,7 +506,7 @@ export function AppearanceScreen() {
 
   const handleRemoveAsset = (asset: AppearanceAsset) => {
     if (history.draft.hero.assetId === asset.id) {
-      history.apply({ ...history.draft, hero: { ...history.draft.hero, assetId: null, visible: false }, backgroundTreatment: history.draft.backgroundTreatment === 'image' ? 'soft' : history.draft.backgroundTreatment })
+      history.apply({ ...history.draft, keepDesign: true, hero: { ...history.draft.hero, assetId: null, visible: false }, backgroundTreatment: history.draft.backgroundTreatment === 'image' ? 'soft' : history.draft.backgroundTreatment })
       setAssetNotice('Removed from this draft. Save appearance before deleting the image.')
       return
     }
@@ -513,7 +549,7 @@ export function AppearanceScreen() {
             bookingPreview: query.data.space.previewBookingLinks,
             pageDetailsPreview: query.data.space.previewPageDetails,
             generating: previewState.isGenerating || isInitializing,
-            toggle: (type) => history.apply({ ...history.draft, sections: history.draft.sections.map((section) => section.type === type ? { ...section, visible: !section.visible } : section) }),
+            toggle: (type) => history.apply({ ...history.draft, keepDesign: true, sections: history.draft.sections.map((section) => section.type === type ? { ...section, visible: !section.visible } : section) }),
             build: handlePullSectionData,
             uploadItemImage: handleUploadItemImage,
             openImagePicker: (target) => setImagePickerTarget(target),
@@ -525,7 +561,7 @@ export function AppearanceScreen() {
           </SectionEditorContext.Provider>
         </div>
         <div className={`appearance-mode appearance-customize-mode ${mobileMode === 'customize' ? 'is-active' : ''}`} aria-hidden={isCompactLayout && mobileMode !== 'customize'} {...inactive('customize')}>
-          <AppearanceInspector 
+          <AppearanceInspector films={query.data.space.galleryVideos}
             spaceId={spaceId} 
             coverUrl={query.data.space.logoUrl}
             isSubspace={query.data.space.isSubspace}
@@ -556,6 +592,7 @@ export function AppearanceScreen() {
               else clearPreview()
             }}
             onReviewDraftSection={handleReviewDraft}
+            onCardAction={handleCardAction}
             onChange={config => history.apply({ ...config, presentationSource: 'owner' })}
             onAuraApply={applyAura} 
             onUpload={(files) => upload.mutate(files)} 

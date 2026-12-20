@@ -165,7 +165,7 @@ export function useAppearancePreview(
             sections[existingIdx] = {
               ...sections[existingIdx],
               items: sections[existingIdx].items.map((item) =>
-                item.key === itemKey ? { ...item, imageUrl, assetId } : item,
+                item.key === itemKey ? { ...item, imageUrl, assetId, automaticImage: false } : item,
               ),
             }
           } else if (fallbackSection) {
@@ -173,7 +173,7 @@ export function useAppearancePreview(
             if (fallbackItem) {
               sections[existingIdx] = {
                 ...sections[existingIdx],
-                items: [...sections[existingIdx].items, { ...fallbackItem, imageUrl, assetId }],
+                items: [...sections[existingIdx].items, { ...fallbackItem, imageUrl, assetId, automaticImage: false }],
               }
             }
           }
@@ -181,7 +181,7 @@ export function useAppearancePreview(
           sections.push({
             ...fallbackSection,
             items: fallbackSection.items.map((item) =>
-              item.key === itemKey ? { ...item, imageUrl, assetId } : item,
+              item.key === itemKey ? { ...item, imageUrl, assetId, automaticImage: false } : item,
             ),
           })
         }

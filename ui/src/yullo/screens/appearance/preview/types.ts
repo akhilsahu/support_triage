@@ -30,6 +30,7 @@ export const AppearancePreviewItemSchema = z
     }).strict()).max(8).optional(),
     imageUrl: z.string().nullable().optional(),
     assetId: z.string().nullable().optional(),
+    automaticImage: z.boolean().optional(),
   })
   .strict()
   .refine((data) => !(data.source === 'grounded' && !data.sourceEntityId && !data.sourceFactIds?.length && !data.sourceChunks?.length), {
@@ -42,6 +43,7 @@ export type AppearancePreviewItem = z.infer<typeof AppearancePreviewItemSchema>;
 export const AppearancePreviewSectionSchema = z
   .object({
     type: PreviewSectionTypeSchema,
+    galleryVideoIds: z.array(z.string().uuid()).max(32).nullable().optional(),
     eyebrow: z.string().max(60).nullable().optional(),
     heading: z.string().min(1).max(100),
     items: z.array(AppearancePreviewItemSchema).max(4),

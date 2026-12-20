@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.yullo.services.sources.resources import gallery_videos
 from app.yullo.services.spaces.hierarchy import upcoming_public_child_events
 from app.yullo.schemas.spaces import saved_type_label
 from app.models.space import Space
@@ -162,6 +163,7 @@ async def get_appearance(
     summary = _space_summary(space, yullo_space, yullo_config, await get_public_entities(db, space_id, entity_types=("action", "event", "location")), owner_entities)
     if summary.page_details:
         summary.page_details.type_label = saved_type_label(yullo_space.space_type, yullo_config.settings if yullo_config else None)
+    summary.gallery_videos = await gallery_videos(db, space_id)
     summary.upcoming_events = await upcoming_public_child_events(
         db, space_id, parent_slug=space.slug, is_subspace=yullo_space.parent_space_id is not None,
     )
@@ -262,6 +264,10 @@ async def update_appearance(
     config = request.config.model_copy(
         update={"presentation_source": PresentationSource.owner}
     )
+    if config.gallery_video_ids:
+        eligible_films = {film.id for film in await gallery_videos(db, space_id)}
+        if any(str(fid) not in eligible_films for fid in config.gallery_video_ids):
+            raise HTTPException(status_code=422, detail="Selected portfolio film is unavailable")
     if config.hero.asset_id:
         asset_exists = await db.scalar(
             select(YulloAppearanceAsset.id).where(
@@ -466,6 +472,10 @@ async def apply_appearance_preview_section(
     ):
         raise HTTPException(status_code=422, detail="This draft uses details that are no longer public.")
 
+    if section.gallery_video_ids:
+        eligible_films = {film.id for film in await gallery_videos(db, space_id)}
+        if section.type.value != "portfolio" or any(str(fid) not in eligible_films for fid in section.gallery_video_ids):
+            raise HTTPException(status_code=422, detail="Selected portfolio film is unavailable")
     images = await load_appearance_images(db, space_id=space_id, content=AppearancePreviewContent(sections=[section]))
     images.resolve(AppearancePreviewContent(sections=[section]), public=True, strict=True)
 
@@ -535,7 +545,7 @@ async def generate_appearance_preview(
 
     config = get_appearance_runtime_config()
     context = await collect_preview_context(db, user_id=user_id, space_id=space_id)
-    facts = await collect_preview_facts(db, space_id) if request.section_type else []
+    facts = await collect_preview_facts(db, space_id)
     settings = await db.scalar(select(YulloConfig.settings).where(YulloConfig.space_id == space_id)) or {}
     by_type = {section.type: section for section in build_deterministic_landing_content(context.entities).sections}
     by_type.update({section.type: section for section in applied_preview(settings).sections})
@@ -551,12 +561,23 @@ async def generate_appearance_preview(
     ])
     other_items = [item for section in other_sections.sections for item in section.items]
     passages = []
-    if request.section_type and config.preview_generation_enabled:
+    if config.preview_generation_enabled:
         from app.config import settings as app_settings
-        query = f'{context.space_name} {request.section_type.value} {context.space_description or ""}'
+        topic = request.section_type.value if request.section_type else 'portfolio featured work highlights'
+        query = f'{context.space_name} {topic} {context.space_description or ""}'
         passages = await retrieve_preview_passages(db, space_id=space_id, query=query,
                                                    limit=app_settings.RAG_TOP_K,
                                                    max_characters=config.preview_max_context_characters // 2)
+        if (request.section_type == 'portfolio' or (not request.section_type and 'portfolio' in visible)):
+            from app.yullo.services.persistence.appearance_catalog import portfolio_passages, visual_works
+            try:
+                works = await visual_works(db, space_id)
+                if works:
+                    catalog = await portfolio_passages(works, space_id, query)
+                    # Keep the catalog first when the model context budget trims long retrieved passages.
+                    passages = catalog + passages
+            except Exception as exc:
+                logger.warning('yullo.appearance.catalog_unavailable', extra={'space_id': str(space_id), 'error_type': type(exc).__name__})
     result = await generate_preview(
         context, space_id=space_id, request=request, config=config, facts=facts,
         passages=passages,

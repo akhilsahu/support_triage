@@ -41,8 +41,8 @@ export function PublicNetworkBackground({
       <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <radialGradient id="node-glow-cyan" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#00E5FF" stopOpacity="0.8" />
-            <stop offset="100%" stopColor="#00E5FF" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--presentation-halo, #00E5FF)" stopOpacity="0.8" />
+            <stop offset="100%" stopColor="var(--presentation-halo, #00E5FF)" stopOpacity="0" />
           </radialGradient>
           <radialGradient id="node-glow-yellow" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#FFFC00" stopOpacity="0.8" />
@@ -77,7 +77,7 @@ export function PublicNetworkBackground({
               />
               <motion.path 
                 d="M 0 100 L 250 100" 
-                stroke="#00E5FF" 
+                stroke="var(--presentation-halo, #00E5FF)"
                 strokeWidth="1.5"
                 fill="none"
                 initial={{ pathLength: 0, opacity: 0 }}

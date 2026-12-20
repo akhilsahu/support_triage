@@ -212,6 +212,11 @@ async def smart_scrape_url(
                 if (not title or title == domain) and soup.title and soup.title.string:
                     title = soup.title.string.strip()
 
+                if not title or title in {domain, urlparse(final_url).hostname}:
+                    og_title = soup.find("meta", property="og:title")
+                    if og_title and og_title.get("content"):
+                        title = str(og_title["content"]).strip()[:250]
+
                 from app.orchestra.ai.ingestion.parsers.html_parser import clean_html_content
                 soup = clean_html_content(soup)
 

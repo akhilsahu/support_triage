@@ -42,6 +42,7 @@ class AppearancePreviewItem(StrictModel):
     source_chunks: list[PreviewChunkReference] = Field(default_factory=list, alias="sourceChunks", max_length=8)
     image_url: str | None = Field(default=None, alias="imageUrl")
     asset_id: str | None = Field(default=None, alias="assetId")
+    automatic_image: bool = Field(default=False, alias="automaticImage")
 
     @model_validator(mode="after")
     def validate_source(self):
@@ -52,6 +53,7 @@ class AppearancePreviewItem(StrictModel):
 
 class AppearancePreviewSection(StrictModel):
     type: PreviewSectionType
+    gallery_video_ids: list[UUID] | None = Field(default=None, alias="galleryVideoIds", max_length=32)
     eyebrow: str | None = Field(default=None, max_length=60)
     heading: str = Field(min_length=1, max_length=100)
     items: list[AppearancePreviewItem] = Field(max_length=4)

@@ -1,5 +1,6 @@
 import { useInView } from 'react-intersection-observer'
-import { PublicSpace } from '../../../services/aura/types'
+import { GalleryFilm } from './GalleryFilm'
+import type { GalleryVideo, PublicSpace } from '../../../services/aura/types'
 import { UpcomingEvents } from './UpcomingEvents'
 import { IdentityBlock } from './IdentityBlock'
 import { SubspaceLanding, subspacePrompts } from './SubspaceLanding'
@@ -13,6 +14,7 @@ import type { AppearancePreviewContent, AppearancePreviewItem, PreviewSectionTyp
 import { InlineEditableText } from '../../appearance/components/InlineEditableText'
 import { PreviewSection } from '../../appearance/preview/PreviewSection'
 import { SectionItemImage } from './SectionItemImage'
+import './aura-intro.css'
 
 const SectionHeadingControls = createContext<ReactNode>(null)
 
@@ -195,9 +197,11 @@ function MockServices({
 function MockPortfolioItem({
   item,
   index,
+  film,
   sectionType,
 }: {
   item: AppearancePreviewItem
+  film?: GalleryVideo
   index: number
   sectionType: PreviewSectionType
 }) {
@@ -237,7 +241,7 @@ function MockPortfolioItem({
   return (
     <div
       key={item.key || index}
-      className={`group relative overflow-hidden rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] transition-all duration-200 ${
+      className={`aura-portfolio-card ${film ? 'aura-portfolio-film' : ''} group relative overflow-hidden rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] transition-all duration-200 ${
         isFeatured ? 'col-span-2 row-span-2 min-h-[300px]' : 'min-h-[160px]'
       } aspect-square flex flex-col justify-between p-4 md:p-5`}
       style={{
@@ -246,7 +250,7 @@ function MockPortfolioItem({
       }}
     >
       {/* Background Image if set */}
-      {item.imageUrl ? (
+      {film ? <GalleryFilm key={film.url} film={film} /> : item.imageUrl ? (
         <>
           <img
             src={item.imageUrl}
@@ -261,7 +265,7 @@ function MockPortfolioItem({
       )}
 
       {/* Top Header: Meta badge & Upload icon button */}
-      <div className="relative z-10 flex items-start justify-between gap-2 w-full">
+      <div className="aura-portfolio-tools relative z-10 flex items-start justify-between gap-2 w-full">
         {sectionEditor?.updateSectionItem ? (
           <InlineEditableText
             as="span"
@@ -330,7 +334,7 @@ function MockPortfolioItem({
       )}
 
       {/* Bottom Content: Title & AI Generated Description / Alt Text */}
-      <div className="relative z-10 flex flex-col gap-1.5 pt-2">
+      <div className="aura-portfolio-caption relative z-10 flex flex-col gap-1.5 pt-2">
         {sectionEditor?.updateSectionItem ? (
           <>
             <InlineEditableText
@@ -340,7 +344,7 @@ function MockPortfolioItem({
               ariaLabel="portfolio title"
               className={`font-[var(--presentation-heading-font)] font-semibold leading-tight ${
                 isFeatured ? 'text-lg md:text-xl' : 'text-sm md:text-base'
-              } ${item.imageUrl ? 'text-white' : 'text-[var(--presentation-text)]'}`}
+              } ${item.imageUrl && !film ? 'text-white' : 'text-[var(--presentation-text)]'}`}
             />
             <InlineEditableText
               as="p"
@@ -351,7 +355,7 @@ function MockPortfolioItem({
               ariaLabel="portfolio description"
               className={`leading-relaxed line-clamp-2 ${
                 isFeatured ? 'text-xs md:text-sm max-w-md line-clamp-3' : 'text-xs'
-              } ${item.imageUrl ? 'text-white/80' : 'text-[var(--presentation-muted)]'}`}
+              } ${item.imageUrl && !film ? 'text-white/80' : 'text-[var(--presentation-muted)]'}`}
             />
           </>
         ) : (
@@ -359,7 +363,7 @@ function MockPortfolioItem({
             <h4
               className={`font-[var(--presentation-heading-font)] font-semibold leading-tight ${
                 isFeatured ? 'text-lg md:text-xl' : 'text-sm md:text-base'
-              } ${item.imageUrl ? 'text-white' : 'text-[var(--presentation-text)]'}`}
+              } ${item.imageUrl && !film ? 'text-white' : 'text-[var(--presentation-text)]'}`}
             >
               {item.title}
             </h4>
@@ -368,7 +372,7 @@ function MockPortfolioItem({
               <p
                 className={`leading-relaxed line-clamp-2 ${
                   isFeatured ? 'text-xs md:text-sm max-w-md line-clamp-3' : 'text-xs'
-                } ${item.imageUrl ? 'text-white/80' : 'text-[var(--presentation-muted)]'}`}
+                } ${item.imageUrl && !film ? 'text-white/80' : 'text-[var(--presentation-muted)]'}`}
               >
                 {item.description}
               </p>
@@ -380,13 +384,22 @@ function MockPortfolioItem({
   )
 }
 
-function MockPortfolio({ title = "Portfolio", items, align }: { title?: string; items?: AppearancePreviewItem[]; align?: 'left' | 'center' | 'right' | 'stretch' }) {
-  if (items && items.length > 0) {
+function MockPortfolio({ title = "Portfolio", items = [], films = [], align }: { films?: GalleryVideo[]; title?: string; items?: AppearancePreviewItem[]; align?: 'left' | 'center' | 'right' | 'stretch' }) {
+  if (items.length || films.length) {
+    const remaining = new Set(films)
     return (
       <PlaceholderSection title={title} sectionType="portfolio" align={align}>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          {items.map((item, i) => (
-            <MockPortfolioItem key={item.key || i} item={item} index={i} sectionType="portfolio" />
+        <div className="aura-portfolio-grid grid grid-cols-2 sm:grid-cols-3 gap-4">
+          {items.map((item, i) => {
+            const film = films.find(video => remaining.has(video) && video.poster && video.poster === item.imageUrl)
+            if (film) remaining.delete(film)
+            return <MockPortfolioItem key={item.key || i} item={item} index={i} sectionType="portfolio" film={film} />
+          })}
+          {Array.from(remaining, film => (
+            <figure key={film.id} className="aura-standalone-film min-w-0 self-start overflow-hidden rounded-[var(--presentation-radius)] border border-[var(--presentation-border)]">
+              <GalleryFilm key={film.url} film={film} />
+              <figcaption className="p-3 text-start font-semibold">{film.title}</figcaption>
+            </figure>
           ))}
         </div>
       </PlaceholderSection>
@@ -603,40 +616,31 @@ function MockFeatured({
   const sectionEditor = useSectionEditor()
   const isRight = align === 'right'
   if (items && items.length > 0) {
-    const item = items[0]
     return (
       <PlaceholderSection title={title} sectionType={sectionType} align={align}>
-        <div className={`py-6 border-[var(--presentation-accent)] ${
-          isRight
-            ? 'pr-6 border-r-2 text-right bg-[linear-gradient(270deg,var(--presentation-accent-soft),transparent)]'
-            : 'pl-6 border-l-2 text-left bg-[linear-gradient(90deg,var(--presentation-accent-soft),transparent)]'
-        }`}>
-          <SectionItemImage item={item} sectionType={sectionType} />
-          {sectionEditor?.updateSectionItem ? (
-            <>
-              <InlineEditableText
-                as="div"
-                value={item.title}
-                onSave={(val) => sectionEditor.updateSectionItem?.(sectionType, item.key, { title: val })}
-                ariaLabel="featured title"
-                className="font-[var(--presentation-heading-font)] font-semibold text-[var(--presentation-text)] text-xl mb-2"
-              />
-              <InlineEditableText
-                as="div"
-                value={item.description}
-                placeholder="Add description…"
-                multiline
-                onSave={(val) => sectionEditor.updateSectionItem?.(sectionType, item.key, { description: val })}
-                ariaLabel="featured description"
-                className={`text-[var(--presentation-text)] opacity-90 text-sm max-w-md ${isRight ? 'ml-auto' : ''}`}
-              />
-            </>
-          ) : (
-            <>
-              <div className="font-[var(--presentation-heading-font)] font-semibold text-[var(--presentation-text)] text-xl mb-2">{item.title}</div>
-              {item.description && <div className={`text-[var(--presentation-text)] opacity-90 text-sm max-w-md ${isRight ? 'ml-auto' : ''}`}>{item.description}</div>}
-            </>
-          )}
+        <div className={`aura-featured-grid ${isRight ? 'text-right' : 'text-left'}`} data-count={items.length}>
+          {items.map(item => (
+            <figure key={item.key} className="aura-featured-item">
+              <SectionItemImage item={item} sectionType={sectionType} imageFrame="aura-featured-photo" />
+              <figcaption className="min-w-0 space-y-1.5">
+                {sectionEditor?.updateSectionItem ? (
+                  <>
+                    <InlineEditableText as="div" value={item.title}
+                      onSave={value => sectionEditor.updateSectionItem?.(sectionType, item.key, { title: value })}
+                      ariaLabel="featured title" className="aura-featured-title" />
+                    <InlineEditableText as="div" value={item.description} multiline placeholder="Add description…"
+                      onSave={value => sectionEditor.updateSectionItem?.(sectionType, item.key, { description: value })}
+                      ariaLabel="featured description" className="aura-featured-description" />
+                  </>
+                ) : (
+                  <>
+                    <h4 className="aura-featured-title">{item.title}</h4>
+                    {item.description && <p className="aura-featured-description">{item.description}</p>}
+                  </>
+                )}
+              </figcaption>
+            </figure>
+          ))}
         </div>
       </PlaceholderSection>
     )
@@ -675,11 +679,11 @@ export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText 
   }, [identityVisible, onIdentityVisibilityChange])
 
   const openingPadding = {
-    minimal: 'pt-[20vh]',
-    visual: 'pt-[8vh]',
-    services: 'pt-[11vh]',
-    local: 'pt-[11vh]',
-    balanced: 'pt-[13vh]',
+    minimal: 'pt-4 md:pt-[min(20vh,60px)]',
+    visual: 'pt-4 md:pt-[min(8vh,32px)]',
+    services: 'pt-4 md:pt-[min(11vh,40px)]',
+    local: 'pt-4 md:pt-[min(11vh,40px)]',
+    balanced: 'pt-4 md:pt-[min(13vh,48px)]',
   }[presentation.landingEmphasis]
 
   const priorityByEmphasis: Partial<Record<SpacePresentationConfig['landingEmphasis'], string[]>> = {
@@ -687,7 +691,7 @@ export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText 
     visual: ['identity', 'portfolio', 'featured'],
     local: ['identity', 'location', 'featured'],
   }
-  const priority = priorityByEmphasis[presentation.landingEmphasis] || []
+  const priority = presentation.manualSectionOrder ? [] : priorityByEmphasis[presentation.landingEmphasis] || []
   const upcomingIndex = presentation.sections.filter(section => section.visible).findIndex(section => section.type === 'upcoming_events')
   const upcomingSection = presentation.sections.find(section => section.type === 'upcoming_events' && section.visible)
   const visibleSections = presentation.sections
@@ -729,7 +733,7 @@ export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText 
     : 'self-center mx-auto'
 
   return (
-    <div className={`w-full flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : openingPadding}`}>
+    <div data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : openingPadding}`}>
       {visibleSections.map((section, index) => {
         const renderSection = () => {
         const previewSection = previewContent?.sections.find(s => s.type === section.type)
@@ -750,8 +754,8 @@ export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText 
               ref={identityRef}
               className={`w-full ${sectionAlignSelf} ${
                 hasSideImage
-                  ? 'grid items-center gap-8 md:grid-cols-2'
-                  : `flex flex-col gap-8 ${
+                  ? 'aura-intro-side-hero grid min-w-0 grid-cols-1 items-center gap-4'
+                  : `flex flex-col gap-4 ${
                       isRight
                         ? 'items-end text-right'
                         : isLeft || isStretch
@@ -769,7 +773,11 @@ export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText 
         }
         if (section.type === 'upcoming_events') return !space.isSubspace ? <UpcomingEvents key={section.type} events={space.upcomingEvents || []} /> : null
         if (section.type === 'services') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockServices title={title} items={items} sectionType="services" align={contentLayout} variant={section.variant} /></PreviewSection> : null
-        if (section.type === 'portfolio') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockPortfolio title={title} items={items} align={contentLayout} /></PreviewSection> : null
+        if (section.type === 'portfolio') {
+          const ids = presentation.galleryVideoIds ?? previewSection?.galleryVideoIds
+          const films = space.galleryVideos?.filter(film => !ids || ids.includes(film.id))
+          return (previewSection || films?.length) ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockPortfolio title={title} films={films} items={items} align={contentLayout} /></PreviewSection> : null
+        }
         if (section.type === 'products') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockProducts title={title} items={items} sectionType="products" align={contentLayout} variant={section.variant} /></PreviewSection> : null
         if (section.type === 'location') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockLocation title={title} items={items} sectionType="location" align={contentLayout} /></PreviewSection> : null
         if (section.type === 'featured') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockFeatured title={title} items={items} sectionType="featured" align={contentLayout} /></PreviewSection> : null

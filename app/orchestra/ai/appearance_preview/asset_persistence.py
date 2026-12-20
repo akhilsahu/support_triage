@@ -10,6 +10,7 @@ from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.orchestra.ai.knowledge.retrieval.images_retrieval import safe_image_url
 from app.models.space import Space
 from app.models.yullo_space import YulloSpace
 from app.orchestra.ai.ingestion.storage import delete as storage_delete
@@ -112,7 +113,7 @@ async def list_source_extracted_assets(
             if public_only and not public_source_asset(img):
                 continue
             url = (img.get("url") or "").strip()
-            if not url or not url.startswith(("http://", "https://")):
+            if not safe_image_url(url):
                 continue
             if url in seen_urls:
                 continue
@@ -171,7 +172,12 @@ async def list_assets(
     ).all()
     uploaded_responses = [asset_response(asset) for asset in uploaded]
 
-    extracted_responses = await list_source_extracted_assets(db, space_id=space_id)
+    from app.yullo.schemas.retrieval import YulloExecutionContext
+    from app.yullo.services.sources.service import load_chat_sources
+    _, sources = await load_chat_sources(db, YulloExecutionContext(space_id=space_id, kb_ids=[]), refresh=True)
+    extracted_responses = await list_source_extracted_assets(
+        db, space_id=space_id, source_items=sources.values(), public_only=True,
+    )
     uploaded_urls = {a.url for a in uploaded_responses}
     filtered_extracted = [a for a in extracted_responses if a.url not in uploaded_urls]
 

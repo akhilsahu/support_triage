@@ -1,0 +1,138 @@
+.aura-intro {
+  container: aura-intro / inline-size;
+}
+
+.aura-identity-avatar {
+  display: none;
+}
+
+.aura-featured-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.aura-featured-item {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: .65rem;
+  overflow-wrap: anywhere;
+}
+
+.aura-featured-photo {
+  width: 100%;
+  height: clamp(9rem, 43cqi, 16rem);
+}
+
+.aura-featured-title {
+  font: var(--presentation-heading-weight) 1.125rem/1.2 var(--presentation-heading-font);
+  letter-spacing: var(--presentation-heading-tracking);
+}
+
+.aura-featured-description {
+  color: var(--presentation-muted);
+  font-size: .9375rem;
+  line-height: 1.5;
+}
+
+@container aura-intro (max-width: 34rem) {
+  .aura-featured-item:not(:first-child):has(.aura-featured-photo) {
+    grid-template-columns: minmax(4rem, 27%) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .aura-featured-item:not(:first-child) .aura-featured-photo {
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+
+@container aura-intro (min-width: 34.01rem) {
+  .aura-featured-grid:not([data-count="1"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .aura-featured-grid[data-count="3"] > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .aura-featured-photo {
+    height: clamp(10rem, 24cqi, 18rem);
+  }
+}
+
+@container aura-intro (min-width: 44rem) {
+  .aura-identity-avatar { display: block; }
+
+  .aura-intro-side-hero {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem;
+  }
+
+  .aura-featured-grid[data-count="4"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .aura-featured-grid[data-count="4"] > * { grid-column: span 2; }
+  .aura-featured-grid[data-count="4"] > :first-child,
+  .aura-featured-grid[data-count="4"] > :last-child { grid-column: span 3; }
+}
+
+.aura-portfolio-card.aura-portfolio-film {
+  aspect-ratio: auto;
+  min-height: 0;
+  padding: 0;
+  align-self: start;
+}
+.aura-portfolio-film .aura-portfolio-tools {
+  position: absolute;
+  inset: .5rem .5rem auto;
+  width: auto;
+  pointer-events: none;
+}
+.aura-portfolio-film .aura-portfolio-tools > * { pointer-events: auto; }
+.aura-portfolio-film .aura-portfolio-caption { padding: .85rem; }
+
+@container aura-intro (max-width: 40rem) {
+  .aura-intro .aura-portfolio-grid { grid-template-columns: minmax(0, 1fr); }
+  .aura-portfolio-grid .aura-portfolio-card {
+    width: 100%;
+    grid-column: auto;
+    grid-row: auto;
+    min-height: 0;
+    aspect-ratio: auto;
+    padding: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .aura-portfolio-card > img { position: static; height: auto; aspect-ratio: 16 / 10; }
+  .aura-portfolio-card > img + div { display: none; }
+  .aura-portfolio-tools { position: absolute; inset: .5rem .5rem auto; width: auto; pointer-events: none; }
+  .aura-portfolio-tools > * { pointer-events: auto; }
+  .aura-portfolio-caption { padding: .85rem 1rem; }
+  .aura-portfolio-caption h4, .aura-portfolio-caption [aria-label="Edit portfolio title"] { color: var(--presentation-text); }
+  .aura-portfolio-caption p, .aura-portfolio-caption [aria-label="Edit portfolio description"] {
+    display: block;
+    -webkit-line-clamp: unset;
+    color: var(--presentation-muted);
+    font-size: .9375rem;
+    line-height: 1.5;
+  }
+}
+.aura-portfolio-film > :first-child { flex-shrink: 0; }
+
+.aura-intro[data-heading-font]:not([data-heading-font="theme"]) :is(h1,h2,h3,h4) {
+  font-family: var(--presentation-heading-font);
+}
+@container aura-intro (min-width: 40.01rem) {
+  [data-gallery-layout="pairs"] .aura-portfolio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-gallery-layout="stack"] .aura-portfolio-grid { grid-template-columns: minmax(0, 1fr); }
+  :is([data-gallery-layout="pairs"], [data-gallery-layout="stack"]) .aura-portfolio-card {
+    grid-column: auto;
+    grid-row: auto;
+    aspect-ratio: 16 / 10;
+    min-height: 0;
+  }
+  :is([data-gallery-layout="pairs"], [data-gallery-layout="stack"]) .aura-portfolio-film { aspect-ratio: auto; }
+}

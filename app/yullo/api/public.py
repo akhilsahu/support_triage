@@ -7,6 +7,7 @@ import anyio
 from fastapi import APIRouter, Request, Response, Depends, HTTPException
 from pydantic import BaseModel, Field
 from fastapi import Query
+from app.yullo.services.sources.resources import gallery_videos
 from app.core.auth import current_user, optional_current_user
 from app.yullo.services.conversations.history import authorize_session, claim_sessions, list_sessions, read_transcript, proof_hash
 from fastapi.responses import FileResponse, StreamingResponse
@@ -267,6 +268,7 @@ async def get_public_space(
     return {
         "id": str(space.id),
         "handle": space.slug,
+        "galleryVideos": [film.model_dump(by_alias=True) for film in await gallery_videos(db, space.id)],
         "upcomingEvents": [event.model_dump(mode="json") for event in await upcoming_public_child_events(
             db, space.id, parent_slug=space.slug, is_subspace=yullo_space.parent_space_id is not None,
         )],
