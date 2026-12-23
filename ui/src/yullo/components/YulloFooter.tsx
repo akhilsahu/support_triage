@@ -17,8 +17,8 @@ export function YulloFooter() {
               YULLO.CO
             </span>
           </Link>
-          <p className="mt-3 text-xs text-slate-500 max-w-sm leading-relaxed">
-            A more connected tomorrow. Claim your Link, build your Aura, and become part of an intelligent internet.
+          <p className="mt-3 text-xs text-slate-600 max-w-sm leading-relaxed">
+            {yulloConfig.nomenclature.heroTitle}
           </p>
         </div>
 
@@ -26,11 +26,9 @@ export function YulloFooter() {
         <div>
           <div className="text-xs font-bold text-[#101828] uppercase tracking-wider mb-4">Product</div>
           <ul className="space-y-2.5 text-xs">
-            <li><Link to="/yullo/explore" className="hover:text-[#101828] transition-colors">Explore apps</Link></li>
-            <li><a href={`${yulloLandingPath()}#aura`} className="hover:text-[#101828] transition-colors">Aura</a></li>
-            <li><a href={`${yulloLandingPath()}#network`} className="hover:text-[#101828] transition-colors">Network</a></li>
-            <li><a href={`${yulloLandingPath()}#businesses`} className="hover:text-[#101828] transition-colors">Businesses</a></li>
-            <li><a href={`${yulloLandingPath()}#how-it-works`} className="hover:text-[#101828] transition-colors">Creators</a></li>
+            <li><Link to="/yullo/explore" className="hover:text-[#101828] transition-colors">Explore profiles</Link></li>
+            <li><a href={`${yulloLandingPath()}#aura`} className="hover:text-[#101828] transition-colors">Ask Aura</a></li>
+            <li><a href={`${yulloLandingPath()}#how-it-works`} className="hover:text-[#101828] transition-colors">How it works</a></li>
           </ul>
         </div>
 
@@ -55,9 +53,9 @@ export function YulloFooter() {
       </div>
 
       {/* Bottom Copyright */}
-      <div className="max-w-7xl mx-auto pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-4">
+      <div className="max-w-7xl mx-auto pt-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-600 gap-4">
         <div>© {new Date().getFullYear()} Yullo. All rights reserved.</div>
-        <div className="font-mono text-[11px]">yullo.co · intelligent space network</div>
+        <div className="font-mono text-[11px]">yullo.co</div>
       </div>
     </footer>
   )

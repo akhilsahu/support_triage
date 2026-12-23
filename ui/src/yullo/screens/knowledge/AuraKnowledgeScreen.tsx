@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { 
   ArrowLeft, Plus, Upload, FileText, Globe, ImagePlus,
   FolderOpen, HelpCircle, Clock, MoreHorizontal, Trash2, Eye, RefreshCw, AlertCircle,
@@ -11,7 +11,9 @@ import { useSpaceEntities } from '../../api/entityQueries';
 import { formsApi } from '../../api/forms';
 import { PublicResourceToggle } from '../../components/PublicResourceToggle';
 import { SourceItem } from '../../components/SourceUnderstandingCard';
+import { YULLO_API_ORIGIN, yulloApiClient } from '../../api/client';
 import { SourceReviewSheet } from '../../components/SourceReviewSheet';
+import type { SourceUseOptions } from '../../api/onboarding';
 import { AddKnowledgeModal, KnowledgeModalTab } from '../../components/AddKnowledgeModal';
 import { LinkPreviewModal } from '../../components/LinkPreviewModal';
 import { DeleteSourceConfirmDialog } from '../../components/DeleteSourceConfirmDialog';
@@ -34,6 +36,13 @@ export const AuraKnowledgeScreen: React.FC = () => {
   
   // Custom dialogs state
   const [reuploadSource, setReuploadSource] = useState<SourceItem | null>(null);
+  const replacementInput = React.useRef<HTMLInputElement>(null);
+  const replacementTarget = React.useRef<SourceItem | null>(null);
+  const chooseReplacement = (source: SourceItem) => {
+    replacementTarget.current = source;
+    setOpenMenuId(null);
+    replacementInput.current?.click();
+  };
   const [completedExtractionSource, setCompletedExtractionSource] = useState<SourceItem | null>(null);
   const processingSourceIdsRef = React.useRef<Set<string>>(new Set());
   const removedSourceIdsRef = React.useRef<Set<string>>(new Set());
@@ -42,8 +51,9 @@ export const AuraKnowledgeScreen: React.FC = () => {
   const [isReviewOpen, setIsReviewOpen] = useState(false);
 
   // Add Knowledge Modal State
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [addModalTab, setAddModalTab] = useState<KnowledgeModalTab>('link');
+  const addPhotos = useLocation().state?.addPhotos === true;
+  const [isAddModalOpen, setIsAddModalOpen] = useState(addPhotos);
+  const [addModalTab, setAddModalTab] = useState<KnowledgeModalTab>(addPhotos ? 'images' : 'link');
 
   // Delete Confirmation State
   const [deleteConfirmSource, setDeleteConfirmSource] = useState<SourceItem | null>(null);
@@ -163,34 +173,38 @@ export const AuraKnowledgeScreen: React.FC = () => {
   }, [spaceId, hasProcessingSource, refetchEntities, refetchFacts]);
 
   // Handlers for Add Knowledge
-  const handleAddLink = async (url: string, title?: string, background: boolean = true) => {
+  const handleAddLink = async (url: string, title?: string, background: boolean = true, options?: SourceUseOptions) => {
     if (!spaceId) return;
-    const source = await yulloOnboardingApi.addSourceUrl(url, 'url', spaceId, title, background);
+    const source = await yulloOnboardingApi.addSourceUrl(url, 'url', spaceId, title, background, options);
     await fetchSources();
     return source;
   };
 
-  const handleUploadFile = async (file: File) => {
+  const handleUploadFile = async (file: File, options?: SourceUseOptions) => {
     if (!spaceId) return;
-    const res = await yulloOnboardingApi.addSourceFile(file, spaceId);
+    const res = await yulloOnboardingApi.addSourceFile(file, spaceId, options);
     await fetchSources();
     return res.id;
   };
 
-  const handleAddText = async (title: string, text: string) => {
+  const handleAddText = async (title: string, text: string, options?: SourceUseOptions) => {
     if (!spaceId) return;
-    await yulloOnboardingApi.addSourceText(text, spaceId, title);
+    await yulloOnboardingApi.addSourceText(text, spaceId, title, options);
     await fetchSources();
   };
 
   // Handlers for Source Review & Removal
+  const [sourceTogglePending, setSourceTogglePending] = useState<string | null>(null);
+  const [sourceToggleError, setSourceToggleError] = useState<{ id: string; message: string } | null>(null);
   const handleToggleConfirm = async (sourceId: string, nextState: boolean) => {
+    if (sourceTogglePending) return;
+    setSourceTogglePending(sourceId); setSourceToggleError(null);
     try {
       await yulloOnboardingApi.updateSource(sourceId, { is_confirmed: nextState });
       await fetchSources();
-    } catch (err: any) {
-      console.error('Failed to toggle source confirmation:', err);
-    }
+    } catch {
+      setSourceToggleError({ id: sourceId, message: 'Could not update knowledge use. Try again.' });
+    } finally { setSourceTogglePending(null); }
   };
 
   const handleConfirmAllFacts = async (sourceId: string) => {
@@ -295,7 +309,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
           bg: 'bg-cyan-500/15 dark:bg-cyan-400/15',
           border: 'border-cyan-500/30 dark:border-cyan-400/30',
           text: 'text-cyan-700 dark:text-cyan-400',
-          icon: <Globe className="w-4 h-4 text-cyan-700 dark:text-cyan-400" />
+          icon: <Globe className="w-4 h-4" />
         };
       case 'document':
       case 'file':
@@ -303,7 +317,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
           bg: 'bg-violet-500/15 dark:bg-violet-400/15',
           border: 'border-violet-500/30 dark:border-violet-400/30',
           text: 'text-violet-700 dark:text-violet-400',
-          icon: <FileText className="w-4 h-4 text-violet-700 dark:text-violet-400" />
+          icon: <FileText className="w-4 h-4" />
         };
       case 'qna':
       case 'web':
@@ -350,19 +364,19 @@ export const AuraKnowledgeScreen: React.FC = () => {
       {/* Slide Pull-Out Sheet Drawer */}
       <div className="relative z-10 w-full h-full max-[899px]:w-full min-[900px]:w-[min(1080px,85vw)] bg-[var(--canvas)] text-[var(--text-primary)] shadow-2xl flex flex-col min-[900px]:rounded-l-2xl overflow-y-auto animate-in slide-in-from-right duration-200">
         {/* Top Editorial Header */}
-        <div className="max-w-[1000px] w-full mx-auto px-8 py-8">
+        <div className="max-w-[1000px] w-full mx-auto px-4 py-4 sm:px-8 sm:py-7">
           <button
             onClick={() => navigate(`/yullo/spaces/${spaceId}`)}
-            className="inline-flex items-center gap-2 text-[14px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors mb-6 cursor-pointer"
+            className="inline-flex items-center gap-2 text-[14px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors mb-4 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" /> Back to Space
           </button>
 
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6 mb-5 space-y-4">
             <div>
               <div className="flex items-center gap-2.5">
                 <h1 className="font-[Satoshi] text-[32px] font-bold text-[var(--text-primary)] tracking-tight leading-tight">
-                  What Aura knows
+                  Space knowledge
                 </h1>
                 <button
                   type="button"
@@ -382,19 +396,19 @@ export const AuraKnowledgeScreen: React.FC = () => {
                 </button>
               </div>
               <p className="text-[15px] text-[var(--text-secondary)] mt-1 font-[Instrument_Sans]">
-                Everything Aura can learn from for this Space.
+                {identityData?.display_name ? `Manage the sources and facts Aura uses for ${identityData.display_name}.` : 'Manage the sources and facts Aura uses for this Space.'}
               </p>
             </div>
 
             {/* Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2.5 font-[Instrument_Sans]">
+            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--border)] pt-4 font-[Instrument_Sans]">
               <button
                 type="button"
                 onClick={() => {
                   setVectorChunksSourceId(undefined);
                   setIsVectorChunksOpen(true);
                 }}
-                className="h-[44px] w-[44px] rounded-xl bg-[var(--surface-soft)] text-sky-500 hover:text-sky-400 hover:bg-[var(--border)] border border-[var(--border)] transition-colors flex items-center justify-center cursor-pointer shrink-0"
+                className="h-[44px] w-[44px] rounded-xl bg-[var(--surface-soft)] order-last text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--border)] border border-[var(--border)] transition-colors flex items-center justify-center cursor-pointer shrink-0"
                 title="View Vector Chunks & Embeddings (Sheets View)"
                 aria-label="View Vector Chunks"
               >
@@ -405,27 +419,27 @@ export const AuraKnowledgeScreen: React.FC = () => {
 
               <button
                 onClick={() => openAddModal('text')}
-                className="px-5 h-[44px] rounded-xl text-[14px] font-bold shadow-xs transition-all flex items-center gap-2 cursor-pointer hover:opacity-90 active:scale-[0.99]"
+                className="order-first px-5 h-[44px] rounded-xl text-[14px] font-bold shadow-xs transition-all flex items-center gap-2 cursor-pointer hover:opacity-90 active:scale-[0.99]"
                 style={{
                   backgroundColor: 'var(--accent-solid)',
                   color: 'var(--accent-on-solid)'
                 }}
               >
-                <Plus className="w-4 h-4 stroke-[3]" /> Add source
+                <Plus className="w-4 h-4 stroke-[3]" /> Add text
               </button>
 
               <button
                 onClick={() => openAddModal('link')}
-                className="px-3.5 h-[44px] rounded-xl bg-[var(--accent-solid)] text-[var(--accent-on-solid)] hover:opacity-90 text-[13px] font-medium transition-colors flex items-center gap-2 border border-transparent cursor-pointer"
+                className="px-3.5 h-[44px] rounded-xl bg-[var(--surface-soft)] text-[var(--text-primary)] hover:opacity-90 text-[13px] font-medium transition-colors flex items-center gap-2 border border-[var(--border)] cursor-pointer"
               >
-                <Globe className="w-4 h-4 text-cyan-700 dark:text-cyan-400" /> Add link
+                <Globe className="w-4 h-4" /> Add link
               </button>
               
               <button
                 onClick={() => openAddModal('upload')}
-                className="px-3.5 h-[44px] rounded-xl bg-[var(--accent-solid)] text-[var(--accent-on-solid)] hover:opacity-90 text-[13px] font-medium transition-colors flex items-center gap-2 border border-transparent cursor-pointer"
+                className="px-3.5 h-[44px] rounded-xl bg-[var(--surface-soft)] text-[var(--text-primary)] hover:opacity-90 text-[13px] font-medium transition-colors flex items-center gap-2 border border-[var(--border)] cursor-pointer"
               >
-                <Upload className="w-4 h-4 text-violet-700 dark:text-violet-400" /> Upload file
+                <Upload className="w-4 h-4" /> Upload file
               </button>
 
             </div>
@@ -447,7 +461,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
           )}
 
           {!isLoading && (
-            <div className="space-y-12 pb-16">
+            <div className="space-y-5 pb-12">
               {/* Active Background Tasks Progress Section */}
               {activeProcessingSources.length > 0 && (
                 <div className="space-y-3">
@@ -529,18 +543,18 @@ export const AuraKnowledgeScreen: React.FC = () => {
                               </span>
                             </div>
                             <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
-                              Chunks are active by default. Review extracted facts before allowing Aura to use them.
+                              Check the facts Aura found in this source.
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        <div className="flex flex-wrap items-center gap-2 sm:self-center">
                           <button
                             type="button"
                             onClick={() => setPreviewViewingSource(readySource)}
                             className="px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-soft)] text-[13px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
                           >
-                            <Eye className="w-3.5 h-3.5" /> View preview
+                            <Eye className="w-3.5 h-3.5" /> Preview source
                           </button>
                           <button
                             type="button"
@@ -572,10 +586,10 @@ export const AuraKnowledgeScreen: React.FC = () => {
               )}
 
               {/* ZONE 1: SOURCES */}
-              <section className="space-y-4">
+              <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 space-y-2">
                 <div className="pb-2 border-b border-[var(--border)] flex items-center justify-between">
-                  <h2 className="text-[14px] font-semibold text-[var(--text-primary)] font-[Satoshi] tracking-tight">
-                    Sources ({sources.length})
+                  <h2 className="text-[20px] font-semibold text-[var(--text-primary)] font-[Satoshi] tracking-tight">
+                    Source library <span className="ml-1 align-middle rounded-md bg-[var(--surface-soft)] px-2 py-1 text-xs text-[var(--text-secondary)]">{sources.length}</span>
                   </h2>
                 </div>
 
@@ -622,6 +636,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
                         >
                           {/* Source Info Left */}
                           <div className="flex items-center gap-3 min-w-0 flex-1">
+                            {source.image?.mode === 'visual' && <img src={`${YULLO_API_ORIGIN}/api/v1/yullo/onboarding/sources/${source.id}/image`} alt={source.image.caption || source.title || 'Source image'} loading="lazy" className="h-16 w-16 shrink-0 rounded-md object-contain" />}
                             <div className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${style.bg} ${style.border} border overflow-hidden`}>
                               {source.source_type === 'url' && source.favicon_url ? (
                                 <img
@@ -644,8 +659,9 @@ export const AuraKnowledgeScreen: React.FC = () => {
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2.5">
                                 <h3 className="font-semibold text-[15px] text-[var(--text-primary)] truncate font-[Satoshi]">
-                                  {displayTitle}
+                                  {displayTitle}{(source.file_edition || 1) > 1 && ` · v${source.file_edition}`}
                                 </h3>
+                                {source.image?.collection_id && <span className="text-xs text-[var(--text-secondary)]">{source.image.collection_title || 'Collection'} · {source.image.order + 1}</span>}
                                 {Boolean(source.assets?.images?.length || source.assets?.documents?.length || (source.assets as any)?.links?.length) && (
                                   <button
                                     type="button"
@@ -681,7 +697,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
                                         : ' · Review when ready'}
                                     </span>
                                   </button>
-                                ) : source.status === 'ready_to_review' || source.is_confirmed === false ? (
+                                ) : source.status === 'stored' ? <span className="text-xs text-[var(--text-secondary)]">Saved without ingestion</span> : source.status === 'ready_to_review' || source.is_confirmed === false ? (
                                   <button
                                     onClick={() => handleOpenReview(source)}
                                     className="text-[12px] font-medium text-amber-700 dark:text-amber-400 hover:underline cursor-pointer"
@@ -710,6 +726,11 @@ export const AuraKnowledgeScreen: React.FC = () => {
                               <p className="text-[13px] text-[var(--text-secondary)] font-mono truncate">
                                 {displayRef}
                               </p>
+                              <label className="mt-2 inline-flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
+                                <input type="checkbox" checked={source.is_confirmed !== false} disabled={!!sourceTogglePending} onChange={event => void handleToggleConfirm(source.id, event.target.checked)} className="h-4 w-4 accent-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]" />
+                                {sourceTogglePending === source.id ? 'Saving…' : 'Use as knowledge'}
+                              </label>
+                              {sourceToggleError?.id === source.id && <p role="alert" className="text-xs text-[var(--attention)]">{sourceToggleError.message}</p>}
                               {spaceId && <PublicResourceToggle key={`${source.id}:${source.source_version}`} spaceId={spaceId} source={source} onSaved={() => void fetchSources()} />}
                             </div>
                           </div>
@@ -734,6 +755,15 @@ export const AuraKnowledgeScreen: React.FC = () => {
 
                               {isMenuOpen && (
                                 <div className="absolute right-0 mt-1 w-48 bg-[var(--surface)] border border-[var(--border)] rounded-md shadow-lg py-1 z-20 font-[Instrument_Sans]">
+                                  {source.source_type === 'document' && <>
+                                    {/\.(pdf|png|jpe?g|webp)$/i.test(source.title || '') && <button className="block w-full p-3 text-left text-sm" onClick={async () => {
+                                      setOpenMenuId(null);
+                                      try { await yulloApiClient.post(`/spaces/${spaceId}/sources/${source.id}/appearance-cover`); }
+                                      catch { setErrorMsg('Could not update the opening image.'); }
+                                    }}>Use as opening image</button>}
+                                    <button type="button" className="block w-full p-3 text-left text-sm"
+                                      onClick={() => chooseReplacement(source)}>Replace file</button>
+                                  </>}
                                   <button
                                     onClick={() => {
                                       setOpenMenuId(null);
@@ -783,14 +813,14 @@ export const AuraKnowledgeScreen: React.FC = () => {
               </section>
 
               {/* ZONE 2: AURA'S UNDERSTANDING */}
-              <section className="pt-4 space-y-6">
+              <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 space-y-5">
                 <div className="pb-3 border-b border-[var(--border)] flex items-center justify-between gap-4">
                   <div>
                     <h2 className="text-[18px] font-semibold text-[var(--text-primary)] font-[Satoshi] tracking-tight">
-                      Aura’s understanding
+                      Knowledge summary
                     </h2>
                     <p className="text-[13px] text-[var(--text-secondary)] mt-0.5 font-[Instrument_Sans]">
-                      Knowledge synthesis and facts learned from your sources.
+                      Facts and offerings found in your sources.
                     </p>
                   </div>
                   <button
@@ -976,6 +1006,19 @@ export const AuraKnowledgeScreen: React.FC = () => {
         onEntitiesChanged={async () => { await Promise.all([refetchEntities(), refetchFacts()]); }}
       />
 
+      <input hidden type="file" ref={replacementInput} accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.docx,.md" onChange={async event => {
+        const file = event.target.files?.[0];
+        const source = replacementTarget.current;
+        event.target.value = '';
+        if (!source || !file || !spaceId) return;
+        try {
+          await yulloOnboardingApi.addSourceFile(file, spaceId,
+            { ingest: source.is_confirmed !== false, public_resource: !!source.public_resource },
+            { id: source.id, version: source.source_version || 1 });
+          setIsReviewOpen(false);
+          await fetchSources();
+        } catch { setErrorMsg('Could not replace the file. Refresh and try again.'); }
+      }} />
       {/* Add Knowledge Modal */}
       <AddKnowledgeModal
         isOpen={isAddModalOpen}
@@ -1074,11 +1117,10 @@ export const AuraKnowledgeScreen: React.FC = () => {
         sourceTitle={reuploadSource?.title}
         onConfirm={async () => {
           if (!reuploadSource) return;
-          const sourceId = reuploadSource.id;
+          chooseReplacement(reuploadSource);
           setReuploadSource(null);
           setIsReviewOpen(false);
-          await handleRemoveSource(sourceId);
-          openAddModal('upload');
+
         }}
         onCancel={() => setReuploadSource(null)}
       />

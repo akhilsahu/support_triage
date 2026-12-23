@@ -37,7 +37,7 @@ export function SpaceNetwork({ spaces, selectedId, onSelect, userName }: {
       <Link className={`${linkStyle} min-w-0 break-words`} to={`/yullo/spaces/${current.id}`}>Open {current.name}</Link>
       <AddSubspace key={current.id} spaceId={current.id} />
     </div>}
-    <YulloPulse spaces={visible} selectedId={selectedId} onSelect={id => id ? drill(id) : onSelect(null)} userName={current?.name || userName} />
+    <YulloPulse spaces={visible} selectedId={selectedId} onSelect={id => id ? drill(id) : onSelect(null)} userName={current?.name || userName} centerCaption={current ? 'Parent Space' : 'Your account'} />
     {query.isError && <p role="alert" className="text-sm text-[var(--text-secondary)]">Could not load subspaces. <button type="button" className={linkStyle} onClick={() => void query.refetch()}>Try again</button></p>}
     {query.isPending && <p role="status" className="text-sm text-[var(--text-secondary)]">Loading subspaces…</p>}
     {scopeId && !current && query.isSuccess && <button className={linkStyle} type="button" onClick={() => drill(null)}>Show all Spaces</button>}

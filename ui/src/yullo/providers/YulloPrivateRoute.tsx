@@ -50,7 +50,8 @@ export const YulloPrivateRoute = ({ children }: { children: React.ReactNode }) =
     return <Navigate to="/yullo/auth" state={{ from: location.pathname }} replace />;
   }
 
-  if (!user?.onboarding_completed && location.pathname !== '/yullo/onboarding') {
+  const isDraftEditor = /^\/yullo\/spaces\/[0-9a-f-]{36}\/(?:appearance|knowledge|aura-knowledge)\/?$/i.test(location.pathname);
+  if (!user?.onboarding_completed && location.pathname !== '/yullo/onboarding' && !isDraftEditor) {
     const handle = new URLSearchParams(location.search).get('handle');
     const suffix = handle && /^[a-z0-9_-]{3,50}$/.test(handle) ? `?handle=${encodeURIComponent(handle)}` : '';
     return <Navigate to={`/yullo/onboarding${suffix}`} replace />;

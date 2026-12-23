@@ -173,6 +173,7 @@ class AgnoChromaKnowledgeBackend(BaseKnowledgeBackend):
                 search_type=SearchType.hybrid,
                 reranker=reranker,
             )
+            vector_db._client = self._get_store()._get_client()
             # Over-fetch when reranking so the reranker has candidates to reorder
             # down to RERANK_TOP_N; otherwise just fetch the final top-k.
             max_results = settings.RERANK_FETCH_K if reranker else settings.RAG_TOP_K
@@ -226,6 +227,21 @@ class AgnoChromaKnowledgeBackend(BaseKnowledgeBackend):
             topics=topics,
         )
         return KnowledgeBundle(knowledge=knowledge, filters=filters)
+
+    def verify_index(self, space_id: str, doc_id: str):
+        """Search the visitor collection with an indexed passage's own vector."""
+        store = self._get_store()
+        collection = store._collection(self._chroma_collection, create=False)
+        filters = _make_filters(space_id, None, None, specific_doc_ids=[doc_id])
+        if collection is None:
+            raise RuntimeError("Source search collection unavailable")
+        sample = collection.get(where=filters, limit=1, include=["embeddings"])
+        if not sample.get("ids"):
+            raise RuntimeError("Source has no searchable passages")
+        hits = collection.query(where=filters, query_embeddings=[sample["embeddings"][0]],
+                                n_results=1, include=["metadatas"])
+        if not hits["ids"][0] or hits["metadatas"][0][0].get("doc_id") != doc_id:
+            raise RuntimeError("Source index search failed")
 
     def read_chunks(self, space_id: str, doc_id: str, indices: list[int], *, content: bool = True) -> list[dict]:
         return self._get_store().get_chunks_by_indices(

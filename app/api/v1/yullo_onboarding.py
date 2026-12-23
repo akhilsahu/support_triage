@@ -1,14 +1,12 @@
 import logging
 import uuid
 import re
+from typing import Literal
 from datetime import datetime, timedelta
-import asyncio
-import json
 from sse_starlette.sse import EventSourceResponse
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Response, UploadFile, status, Request, BackgroundTasks
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Response, UploadFile, Request, BackgroundTasks
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 logger = logging.getLogger(__name__)
 
@@ -37,10 +35,11 @@ from app.schemas.yullo_onboarding import (
     GenerateSummaryResponse
 )
 from app.yullo.services.sources.service import SourceService
+from app.yullo.schemas.inference import DraftQuestion
 from app.yullo.services.sources.contracts import FileSourceInput, UrlSourceInput, TextSourceInput
 from app.yullo.services.spaces.creation import create_or_resolve_yullo_space
 from app.yullo.services.spaces.publication import publish_space
-from app.yullo.services.spaces.hierarchy import lock_hierarchy, require_no_children
+from app.yullo.services.spaces.hierarchy import lock_hierarchy, mark_managed, require_no_children
 from app.yullo.services.spaces.handles import validate_handle_format_and_availability
 from app.orchestra.ai.data_generation.identity_generate import suggest_about
 
@@ -77,13 +76,12 @@ async def get_draft(user: User = Depends(current_user), db: AsyncSession = Depen
         
     source_service = SourceService()
     sources = await source_service.get_space_sources(db, draft.id)
-    return _build_draft_response(draft, sources)
+    return await _build_draft_response(db, draft, sources)
 
 @router.delete("/draft", response_model=DraftSpaceResponse)
 async def reset_draft(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    """
-    Deletes the current active draft space (and associated draft sources) for the user
-    and initializes a clean, empty draft space.
+    """Older clients request a fresh wizard here. Preserve the previous private
+    Space and its sources. Intentional deletion uses the Space-specific route.
     """
     await lock_hierarchy(db, user.id)
     result = await db.execute(
@@ -92,10 +90,9 @@ async def reset_draft(user: User = Depends(current_user), db: AsyncSession = Dep
     existing = result.scalars().first()
     if existing:
         await require_no_children(db, existing.id)
-        await db.delete(existing)
-        await db.commit()
+        await mark_managed(db, existing.id)
 
-    temp_slug = f"draft-{uuid.uuid4().hex[:8]}"
+    temp_slug = f"draft-{uuid.uuid4().hex}"
     created = await create_or_resolve_yullo_space(
         db,
         owner_user_id=user.id,
@@ -110,12 +107,13 @@ async def reset_draft(user: User = Depends(current_user), db: AsyncSession = Dep
     refreshed = await db.execute(
         select(Space).where(Space.id == created.space.id)
     )
-    return _build_draft_response(refreshed.scalars().first(), [])
+    return await _build_draft_response(db, refreshed.scalars().first(), [])
 
-def _build_draft_response(draft: Space, sources=None):
+async def _build_draft_response(db: AsyncSession, draft: Space, sources=None):
     if sources is None:
         sources = []
             
+    config = await db.scalar(select(YulloConfig).where(YulloConfig.space_id == draft.id))
     return {
         "id": draft.id,
         "purpose": draft.purpose,
@@ -124,24 +122,9 @@ def _build_draft_response(draft: Space, sources=None):
         "image_url": draft.logo_url,
         "current_step": draft.current_step,
         "status": draft.status,
-        "sources": [
-            {
-                "id": source.id,
-                "source_type": source.source_type,
-                "content_ref": source.content_ref,
-                "status": source.status,
-                "title": getattr(source, 'title', None),
-                "facts": getattr(source, 'facts', []),
-                "target_badges": getattr(source, 'target_badges', ["About", "Category", "Aura knowledge"]),
-                "raw_text": getattr(source, 'raw_text', None),
-                "is_confirmed": getattr(source, 'is_confirmed', False),
-                "prompt_version": getattr(source, 'prompt_version', "v1"),
-                "source_version": getattr(source, 'source_version', 1),
-                "error_msg": source.error_msg,
-                "created_at": source.created_at
-            }
-            for source in sources
-        ] if sources else []
+        # Keep the owner projection intact, including sharing state and revisions.
+        "sources": sources,
+        "profile_inputs": (config.settings or {}).get("onboarding_inputs") if config else None,
     }
 
 @router.post("/draft", response_model=DraftSpaceResponse)
@@ -153,19 +136,18 @@ async def create_draft(req: OnboardingDraftCreate, user: User = Depends(current_
         .where(Space.owner_user_id == user.id, Space.product == "yullo", Space.status == "draft", Space.current_step != "managed")
     )
     existing = result.scalars().first()
-    if existing:
-        existing.purpose = req.purpose
-        existing.current_step = "claim"
-        await db.commit()
-        # Re-fetch to get relationships after commit
-        refreshed = await db.execute(
-            select(Space).where(Space.id == existing.id)
-        )
-        source_service = SourceService()
-        sources = await source_service.get_space_sources(db, existing.id)
-        return _build_draft_response(refreshed.scalars().first(), sources)
+    if req.keep_draft_id is not None:
+        if not existing or existing.id != req.keep_draft_id:
+            raise HTTPException(409, "Your draft changed. Refresh before starting another profile.")
+        # Keep the original private and editable by ID. Create the next draft
+        # under the same owner lock and transaction so failure leaves it unchanged.
+        await mark_managed(db, existing.id)
+    elif existing:
+        # Opening the wizard twice must not reset an existing draft's purpose.
+        sources = await SourceService().get_space_sources(db, existing.id)
+        return await _build_draft_response(db, existing, sources)
         
-    temp_slug = f"draft-{uuid.uuid4().hex[:8]}"
+    temp_slug = f"draft-{uuid.uuid4().hex}"
     created = await create_or_resolve_yullo_space(
         db,
         owner_user_id=user.id,
@@ -181,7 +163,7 @@ async def create_draft(req: OnboardingDraftCreate, user: User = Depends(current_
     refreshed = await db.execute(
         select(Space).where(Space.id == created.space.id)
     )
-    return _build_draft_response(refreshed.scalars().first(), [])
+    return await _build_draft_response(db, refreshed.scalars().first(), [])
 
 @router.patch("/draft", response_model=DraftSpaceResponse)
 async def update_draft(req: OnboardingDraftUpdate, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
@@ -191,7 +173,7 @@ async def update_draft(req: OnboardingDraftUpdate, user: User = Depends(current_
         .where(Space.owner_user_id == user.id, Space.product == "yullo", Space.status == "draft", Space.current_step != "managed")
     )
     draft = result.scalars().first()
-    if not draft:
+    if not draft or (req.space_id is not None and draft.id != req.space_id):
         raise HTTPException(status_code=404, detail="No active draft found.")
         
     if req.name is not None:
@@ -208,7 +190,7 @@ async def update_draft(req: OnboardingDraftUpdate, user: User = Depends(current_
         if yullo_space:
             yullo_space.purpose = canonical_p
 
-    if any(value is not None for value in (req.description, req.description_source, req.category, req.category_source)):
+    if req.profile_inputs is not None or any(value is not None for value in (req.description, req.description_source, req.category, req.category_source)):
         yullo_config = await db.scalar(select(YulloConfig).where(YulloConfig.space_id == draft.id))
         if not yullo_config:
             yullo_config = YulloConfig(space_id=draft.id, settings={})
@@ -225,13 +207,17 @@ async def update_draft(req: OnboardingDraftUpdate, user: User = Depends(current_
         if req.category_source is not None:
             identity_settings["category_source"] = req.category_source
         settings["identity"] = identity_settings
+        if req.profile_inputs is not None:
+            # Keep incomplete form text out of canonical identity/website entities.
+            # Publication still validates through the existing identity and handle services.
+            settings["onboarding_inputs"] = req.profile_inputs.model_dump(mode="json")
         yullo_config.settings = settings
     
     await db.commit()
     
     source_service = SourceService()
     sources = await source_service.get_space_sources(db, draft.id)
-    return _build_draft_response(draft, sources)
+    return await _build_draft_response(db, draft, sources)
 
 @router.post("/validate-handle", response_model=HandleValidateResponse)
 async def validate_handle(req: HandleValidateRequest, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
@@ -246,9 +232,9 @@ async def reserve_handle(req: HandleValidateRequest, user: User = Depends(curren
         select(Space).where(Space.owner_user_id == user.id, Space.product == "yullo", Space.status == "draft", Space.current_step != "managed")
     )
     draft = result.scalars().first()
-    if not draft:
+    if not draft or (req.space_id is not None and req.space_id != draft.id):
         raise HTTPException(status_code=404, detail="No active draft found.")
-        
+
     validation = await validate_handle_format_and_availability(db, clean_handle, user.id)
     if not validation["valid"]:
         raise HTTPException(status_code=400, detail=validation["reason"])
@@ -262,7 +248,7 @@ async def reserve_handle(req: HandleValidateRequest, user: User = Depends(curren
     collision = await db.execute(select(Space).where(Space.slug == clean_handle).with_for_update())
     other_space = collision.scalars().first()
     if other_space:
-        if other_space.status == "live" or other_space.current_step == "managed":
+        if other_space.product != "yullo" or other_space.status != "draft" or other_space.current_step == "managed":
             raise HTTPException(status_code=400, detail="Handle is taken.")
         if other_space.handle_reserved_until and other_space.handle_reserved_until > datetime.utcnow():
             raise HTTPException(status_code=400, detail="Handle is taken.")
@@ -275,7 +261,7 @@ async def reserve_handle(req: HandleValidateRequest, user: User = Depends(curren
         draft.handle_reserved_until = datetime.utcnow() + timedelta(hours=72)
         draft.current_step = "teach"
         await db.commit()
-    except Exception as e:
+    except Exception:
         await db.rollback()
         raise HTTPException(status_code=400, detail="Failed to reserve handle. It may have been taken.")
         
@@ -291,10 +277,10 @@ async def add_source_url(
     draft = await _resolve_source_space(db, user_id=user.id, space_id=req.space_id)
         
     target_url = req.url.strip()
-    if not target_url.startswith(("http://", "https://")):
+    if not target_url.lower().startswith(("http://", "https://")):
         target_url = f"https://{target_url}"
 
-    command = UrlSourceInput(url=target_url, title=req.title)
+    command = UrlSourceInput(url=target_url, title=req.title, ingest=req.ingest, public_resource=req.public_resource)
     service = SourceService()
     try:
         accepted = await service.accept_source(
@@ -304,6 +290,10 @@ async def add_source_url(
             command=command,
             idempotency_key=uuid.uuid5(uuid.NAMESPACE_URL, target_url)
         )
+        if not req.ingest:
+            await db.commit()
+            return await service.get_source(db, user_id=user.id, source_id=accepted.item_id)
+
         # This worker owns indexing and extraction; the dispatcher must not
         # duplicate it. Repeated submissions return the existing job state.
         preview_job = await db.get(IngestionJob, accepted.job_id)
@@ -435,7 +425,7 @@ async def add_source_url(
 async def add_source_text(req: SourceTextRequest, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     draft = await _resolve_source_space(db, user_id=user.id, space_id=req.space_id)
         
-    command = TextSourceInput(title=req.title or "Pasted Text", text=req.text)
+    command = TextSourceInput(title=req.title or "Pasted Text", text=req.text, ingest=req.ingest, public_resource=req.public_resource)
     service = SourceService()
     try:
         # Use a stable hash of the text for idempotency
@@ -449,7 +439,8 @@ async def add_source_text(req: SourceTextRequest, user: User = Depends(current_u
             idempotency_key=uuid.UUID(text_hash.ljust(32, '0')[:32])
         )
         await db.commit()
-        _enqueue_ingestion(accepted.job_id)
+        if req.ingest:
+            _enqueue_ingestion(accepted.job_id)
         return await service.get_source(db, user_id=user.id, source_id=accepted.item_id)
     except Exception as e:
         await db.rollback()
@@ -460,6 +451,17 @@ async def add_source_text(req: SourceTextRequest, user: User = Depends(current_u
 async def add_source_file(
     file: UploadFile = File(...),
     space_id: uuid.UUID | None = Form(None),
+    ingest: bool = Form(True),
+    public_resource: bool = Form(False),
+    image_mode: Literal['text', 'visual'] = Form('text'),
+    image_context: str = Form('', max_length=10000),
+    image_caption: str = Form('', max_length=2000),
+    collection_id: uuid.UUID | None = Form(None),
+    collection_title: str = Form('', max_length=200),
+    image_order: int = Form(0, ge=0, le=9),
+    upload_id: uuid.UUID | None = Form(None),
+    replaces: uuid.UUID | None = Form(None),
+    expected_version: int | None = Form(None),
     user: User = Depends(current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -471,18 +473,29 @@ async def add_source_file(
     if extension not in allowed_extensions:
         raise HTTPException(status_code=400, detail="Use a PDF, DOCX, TXT, Markdown, PNG, JPG or WebP file")
 
-    body = await file.read()
     max_bytes = 20 * 1024 * 1024
+    body = await file.read(max_bytes + 1)
     if not body:
         raise HTTPException(status_code=400, detail="The uploaded file is empty")
     if len(body) > max_bytes:
         raise HTTPException(status_code=400, detail="File is larger than 20 MB")
 
+    if image_mode == 'visual':
+        from app.orchestra.ai.embedding.multimodal import visual_available
+        if extension not in {'png', 'jpg', 'jpeg', 'webp'}:
+            raise HTTPException(422, 'Visual mode requires a PNG, JPG or WebP image')
+        if ingest and not visual_available():
+            raise HTTPException(503, 'Visual image search is not configured yet')
+
     from app.orchestra.ai.ingestion.storage import put as storage_put
+
+    import hashlib
+    digest = hashlib.sha256(body).hexdigest()
+    effective_upload_id = upload_id or uuid.uuid4()
 
     blob_key = await storage_put(
         space_id=space.id,
-        key=f"file_{uuid.uuid4().hex}_{filename}",
+        key=f"file_{effective_upload_id.hex}{digest[:16]}_{filename}",
         body=body,
         content_type=file.content_type or "application/octet-stream",
     )
@@ -495,11 +508,37 @@ async def add_source_file(
             title=filename,
             blob_key=blob_key,
             mime_type=file.content_type or "application/octet-stream",
+            ingest=ingest, public_resource=public_resource,
+            image_mode=image_mode, image_context=image_context, image_caption=image_caption,
+            collection_id=collection_id, collection_title=collection_title, image_order=image_order,
         ),
-        idempotency_key=uuid.uuid4(),
+        idempotency_key=effective_upload_id,
     )
+    if replaces:
+        previous = await db.scalar(select(KnowledgeBaseItem).where(
+            KnowledgeBaseItem.id == replaces, KnowledgeBaseItem.space_id == space.id,
+            KnowledgeBaseItem.item_type == "document").with_for_update())
+        if not previous or expected_version != (previous.source_version or 1) or previous.id == accepted.item_id:
+            raise HTTPException(409, "The original file changed. Refresh and try again.")
+        from app.models.kb_fact import KBFact
+        excluded = (await db.execute(select(KBFact.subject, KBFact.label, KBFact.value).where(
+            KBFact.source_item_id == previous.id, KBFact.superseded_by_id.is_(None),
+            (KBFact.review_status == "rejected") | ((KBFact.maintenance_mode == "owner_override") & ~KBFact.verified),
+        ))).all()
+        current = await db.get(KnowledgeBaseItem, accepted.item_id)
+        current.source_metadata = {**(current.source_metadata or {}),
+                                   "file_edition": (previous.source_metadata or {}).get("file_edition", 1) + 1,
+                                   "excluded_fact_keys":
+                                   list((previous.source_metadata or {}).get("excluded_fact_keys", [])) + [list(k) for k in excluded]}
+        linked = (previous.source_metadata or {}).get("appearance_cover_id")
+        if linked:
+            from app.yullo.services.persistence.appearance_images import use_source_cover
+            await use_source_cover(db, user_id=user.id, space_id=space.id, source=current, replacing_asset=linked)
+        await service.delete_source(db, user_id=user.id, space_id=space.id, source_id=replaces,
+                                    expected_source_version=expected_version)
     await db.commit()
-    _enqueue_ingestion(accepted.job_id)
+    if ingest:
+        _enqueue_ingestion(accepted.job_id)
     return await service.get_source(db, user_id=user.id, source_id=accepted.item_id)
 
 
@@ -544,6 +583,24 @@ async def get_source(
     db: AsyncSession = Depends(get_db),
 ):
     return await SourceService().get_source(db, user_id=user.id, source_id=source_id)
+
+
+@router.get('/source-capabilities')
+async def source_capabilities(user: User = Depends(current_user)):
+    from app.orchestra.ai.embedding.multimodal import visual_available
+    return {'visual_images': visual_available(), 'max_images': 10, 'max_image_bytes': 20 * 1024 * 1024}
+
+
+@router.get('/sources/{source_id}/image')
+async def owner_source_image(source_id: uuid.UUID, user: User = Depends(current_user),
+                             db: AsyncSession = Depends(get_db)):
+    from fastapi.responses import Response
+    from app.models.knowledge_base import KnowledgeBaseItem
+    from app.yullo.services.sources.visual import image_bytes
+    await SourceService().get_source(db, user_id=user.id, source_id=source_id)
+    source = await db.get(KnowledgeBaseItem, source_id)
+    return Response(await image_bytes(source, original_fallback=True), media_type='image/webp',
+                    headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 @router.get("/sources/{source_id}/content")
@@ -615,6 +672,39 @@ async def delete_source(
         expected_source_version=payload.expected_source_version,
     )
 
+@router.post("/draft/{space_id}/ask")
+async def ask_draft(space_id: uuid.UUID, body: DraftQuestion, response: Response,
+                    user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    from app.core.rate_limit import enforce_rate_limit
+    from app.orchestra.ai.db_utils.source_loader import resolve_space_kb_ids
+    from app.yullo.api.public import build_aura_preparation
+    from app.yullo.config.inference import get_chat_model_config
+    from app.yullo.schemas.retrieval import YulloExecutionContext
+    from app.yullo.services.conversations.preview import preview_answer
+
+    response.headers["Cache-Control"] = "no-store"
+    space = await _resolve_source_space(db, user_id=user.id, space_id=space_id)
+    if not space.active or space.status != "draft" or space.current_step == "managed":
+        raise HTTPException(404, "Draft unavailable")
+    from app.yullo.services.conversations.limits import reserve_question
+    await enforce_rate_limit("yullo_draft_preview", str(user.id), limit=5, window_sec=60)
+    await reserve_question("aura")
+    context = YulloExecutionContext(
+        space_id=space.id, is_preview=True,
+        kb_ids=await resolve_space_kb_ids(db, space.id, product="yullo"),
+    )
+    from types import SimpleNamespace
+    history = []
+    for turn in body.exchanges:
+        history.append(SimpleNamespace(role="user", message=turn.question))
+        if turn.answer:
+            history.append(SimpleNamespace(role="assistant", message=turn.answer))
+    if not history:
+        history = [SimpleNamespace(role="user", message=q) for q in body.previous_questions]
+    return await preview_answer(body.question, context=context, history_entries=history,
+                                prepare=build_aura_preparation(db, get_chat_model_config()))
+
+
 @router.post("/preview")
 async def generate_preview(req: PreviewRequest, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     await lock_hierarchy(db, user.id)
@@ -663,6 +753,9 @@ async def launch_space(
     try:
         await publish_space(db, space_id=draft.id, owner_user_id=user.id)
         draft.handle_reserved_until = None
+        config = await db.scalar(select(YulloConfig).where(YulloConfig.space_id == draft.id))
+        if config and "onboarding_inputs" in (config.settings or {}):
+            config.settings = {key: value for key, value in config.settings.items() if key != "onboarding_inputs"}
         user.onboarding_completed = True
         await db.commit()
     except Exception as e:

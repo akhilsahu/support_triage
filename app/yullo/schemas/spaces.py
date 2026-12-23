@@ -68,6 +68,7 @@ class QuickSpaceContext(BaseModel):
     model_config = ConfigDict(extra="forbid")
     subspace_fields: SubspaceFields = Field(default_factory=SubspaceFields)
     starts_at: AwareDatetime | None = None
+    ends_at: AwareDatetime | None = None
     place: str = Field("", max_length=300)
     destination_url: HttpUrl | None = None
     copied_company_revision: int | None = Field(None, ge=1)
@@ -79,6 +80,8 @@ class QuickSpaceContext(BaseModel):
 
     @model_validator(mode="after")
     def validate_location(self):
+        if self.ends_at is not None and (self.starts_at is None or self.ends_at <= self.starts_at):
+            raise ValueError("End date and time must be after start date and time")
         if (self.latitude is None) != (self.longitude is None):
             raise ValueError("Latitude and longitude must be provided together")
         if self.location_mode != "physical" and (self.latitude is not None or self.map_url is not None):

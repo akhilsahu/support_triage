@@ -71,6 +71,12 @@ async def _cleanup_deleted_source(*, space_id: UUID, source_id: UUID, doc_ids: t
         try:
             from app.orchestra.ai.knowledge.vector_store import get_vector_store
             await asyncio.to_thread(get_vector_store().delete_client_doc, str(space_id), doc_id)
+            await asyncio.to_thread(get_vector_store().delete_visual_doc, str(space_id), doc_id)
+            from app.yullo.services.sources.visual import rendition_key
+            from app.orchestra.ai.ingestion.storage import delete
+            if doc_id.startswith(f'knowledge:{source_id}:v'):
+                version = int(doc_id.rsplit(':v', 1)[1])
+                await delete(rendition_key(space_id, source_id, version))
         except Exception as error:
             logger.error('source.cancel_cleanup_failed', source_id=str(source_id),
                          artifact='vectors', error_type=type(error).__name__)

@@ -1,8 +1,13 @@
 {
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "https://api.support247.chat/api/$1" },
-    { "source": "/space/(.*)", "destination": "https://api.support247.chat/space/$1" },
-    { "source": "/org/(.*)", "destination": "https://api.support247.chat/org/$1" },
-    { "source": "/(.*)", "destination": "/index.html" }
+  "routes": [
+    { "src": "^/(robots\\.txt|sitemap\\.xml)$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/yullo/$1" },
+    { "src": "^/(?:index\\.html)?$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/src/yullo/index.html" },
+    { "handle": "filesystem" },
+    { "src": "^/api/(.*)$", "dest": "https://api.support247.chat/api/$1" },
+    { "src": "^/space/(.*)$", "dest": "https://api.support247.chat/space/$1" },
+    { "src": "^/org/(.*)$", "dest": "https://api.support247.chat/org/$1" },
+    { "src": "^/yullo(?:/.*)?$", "dest": "/src/yullo/index.html" },
+    { "src": "^/(.*)$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/src/yullo/index.html" },
+    { "src": "^/(.*)$", "dest": "/index.html" }
   ]
 }

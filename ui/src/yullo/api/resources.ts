@@ -7,6 +7,7 @@ export interface PublicResource {
   href: string;
 }
 export const resourceHref = (resource: PublicResource) => `${YULLO_API_ORIGIN}${resource.href}`;
+export const resourceDownloadHref = (resource: PublicResource) => `${resourceHref(resource)}${resource.href.includes('?') ? '&' : '?'}download=true`;
 export async function listResources(spaceId: string, signal: AbortSignal): Promise<PublicResource[]> {
   const response = await fetch(`${YULLO_API_ORIGIN}/api/v1/yullo/public/spaces/${spaceId}/resources`, { signal, cache: 'no-store', credentials: 'omit' });
   if (!response.ok) throw new Error('Resources unavailable');

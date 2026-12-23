@@ -6,6 +6,7 @@ import { SourceEntityCandidate } from './SourceEntityCandidate';
 import { SourceDeletionMode, SourceFact, yulloOnboardingApi } from '../api/onboarding';
 import { entitiesApi, SourceEntity } from '../api/entities';
 import { ColouredIcon, getBrandIconFromUrl } from './ColouredIcon';
+import { YULLO_API_ORIGIN } from '../api/client';
 
 interface SourceReviewSheetProps {
   isOpen: boolean;
@@ -26,7 +27,7 @@ function factText(fact: SourceFact): string {
 
 function factStatus(fact: SourceFact): string {
   if (fact.review_status === 'owner_confirmed') return 'Confirmed';
-  if (fact.review_status === 'source_authoritative') return 'Authoritative';
+  if (fact.review_status === 'source_authoritative') return fact.automatically_used ? 'Used by default' : 'Authoritative';
   if (fact.review_status === 'rejected') return 'Rejected';
   if (fact.review_status === 'superseded') return 'Superseded';
   return 'Candidate';
@@ -81,7 +82,7 @@ export const SourceReviewSheet: React.FC<SourceReviewSheetProps> = ({
     // Stage/percentage updates should not refetch facts and entities every second.
     // Load on open/source change, then refresh when processing finishes.
     void loadReview();
-  }, [loadReview, sourceIsProcessing]);
+  }, [loadReview, sourceIsProcessing, source?.stage]);
 
   if (!isOpen || !source) return null;
 
@@ -165,7 +166,7 @@ export const SourceReviewSheet: React.FC<SourceReviewSheetProps> = ({
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-soft)]">{sourceIcon}</div>
             <div className="min-w-0">
-              <h2 className="truncate font-[Satoshi] text-[19px] font-semibold text-[var(--text-primary)]">{displayTitle}</h2>
+              <h2 className="truncate font-[Satoshi] text-[19px] font-semibold text-[var(--text-primary)]">{displayTitle}{(source.file_edition || 1) > 1 && ` · v${source.file_edition}`}</h2>
               <p className="truncate font-mono text-[12px] text-[var(--text-secondary)]">{displayRef}</p>
             </div>
           </div>
@@ -173,6 +174,13 @@ export const SourceReviewSheet: React.FC<SourceReviewSheetProps> = ({
         </header>
 
         <div className="flex-1 overflow-y-auto px-5 py-6 sm:px-7">
+          {source.image?.mode === 'visual' && <section className="mb-6 space-y-3 border-b border-[var(--border)] pb-6 text-sm text-[var(--text-primary)]">
+            <img src={`${YULLO_API_ORIGIN}/api/v1/yullo/onboarding/sources/${source.id}/image`} alt={source.image.caption || source.title || 'Source image'} className="max-h-[55vh] w-full rounded-lg object-contain" />
+            {source.image.collection_title && <p className="font-medium">{source.image.collection_title}{source.image.collection_id ? ` · Image ${source.image.order + 1}` : ''}</p>}
+            {source.image.context && <div><p className="font-medium">Shared context</p><p className="whitespace-pre-wrap text-[var(--text-secondary)]">{source.image.context}</p></div>}
+            {source.image.caption && <div><p className="font-medium">Caption</p><p className="whitespace-pre-wrap text-[var(--text-secondary)]">{source.image.caption}</p></div>}
+            <p className="text-xs text-[var(--text-secondary)]">Aura inspects this image when answering. Text and facts are not extracted automatically. Use the source control below to pause or allow it.</p>
+          </section>}
           <section className="flex flex-col justify-between gap-4 border-b border-[var(--border)] pb-6 sm:flex-row sm:items-center">
             <div>
               <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">Source status</p>
@@ -202,7 +210,7 @@ export const SourceReviewSheet: React.FC<SourceReviewSheetProps> = ({
             </div>
             <button type="button" onClick={handleReExtract} disabled={processing} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--border)] px-4 text-[13px] font-medium text-[var(--text-primary)] disabled:opacity-50">
               <RotateCw className={`h-4 w-4 ${processing ? 'animate-spin' : ''}`} />
-              {processing ? 'Re-extracting…' : 'Re-extract'}
+              {processing ? 'Processing…' : source.image?.mode === 'visual' ? 'Reprocess image' : 'Re-extract'}
             </button>
           </section>
 
@@ -255,7 +263,7 @@ export const SourceReviewSheet: React.FC<SourceReviewSheetProps> = ({
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <h3 className="font-[Satoshi] text-[17px] font-semibold text-[var(--text-primary)]">Detected facts</h3>
-                    <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Confirm accurate facts before Aura treats them as deterministic truth.</p>
+                    <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Facts marked “Used by default” come from your uploaded file. You can reject an incorrect fact.</p>
                   </div>
                   {facts.filter(f => f.review_status !== 'owner_confirmed' && f.review_status !== 'rejected' && f.review_status !== 'source_authoritative' && f.review_status !== 'superseded').length > 0 && (
                     <button type="button" disabled={isConfirmingAll} onClick={handleConfirmAll} className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--surface-soft)] px-3 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50">
@@ -268,19 +276,21 @@ export const SourceReviewSheet: React.FC<SourceReviewSheetProps> = ({
                     <p className="py-4 text-[14px] text-[var(--text-secondary)]">{source.fact_extraction_status === 'failed' ? 'Fact extraction failed. Re-extract this source to try again.' : source.fact_extraction_status === 'candidates_rejected' ? 'Possible facts were found, but their evidence could not be verified. Re-extract to try again.' : 'No structured facts were saved. Aura can still search the indexed source.'}</p>
                   ) : facts.map(fact => {
                     const status = factStatus(fact);
-                    const locked = ['source_authoritative', 'superseded'].includes(fact.review_status);
+                    const locked = fact.review_status === 'superseded' || (fact.review_status === 'source_authoritative' && !fact.automatically_used);
                     return (
                       <article key={fact.id} className="py-4 first:pt-0">
                         <div className="flex items-start justify-between gap-4">
                           <div className="min-w-0 flex-1">
                             <p className="text-[14px] leading-relaxed text-[var(--text-primary)]">{factText(fact)}</p>
-                            <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]">{fact.source_locator}</p>
+                            <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]"> {source.source_type === 'document' && /\.(pdf|png|jpe?g|webp)$/i.test(source.title || '') && (fact.source_page || !/\.pdf$/i.test(source.title || ''))
+                              ? <a className="underline text-[var(--accent-ink)]" target="_blank" rel="noreferrer" href={`${YULLO_API_ORIGIN}/api/v1/yullo/spaces/${spaceId}/sources/${source.id}/pages/${fact.source_page || 1}/image`}>View original · Page {fact.source_page || 1}</a>
+                              : fact.source_locator}</p>
                           </div>
                           <div className="flex flex-col items-end gap-1.5 shrink-0">
                             <span className={`text-[11px] font-semibold ${status === 'Confirmed' || status === 'Authoritative' ? 'text-emerald-700 dark:text-emerald-400' : status === 'Rejected' ? 'text-rose-600' : 'text-amber-700 dark:text-amber-400'}`}>{status}</span>
                             {!locked && (
                               <div className="flex items-center gap-1 -mr-2 mt-1">
-                                {fact.review_status !== 'owner_confirmed' ? (
+                                {!fact.verified ? (
                                   <button type="button" title="Confirm" disabled={updatingFactId === fact.id} onClick={() => handleFactReview(fact, 'owner_confirmed')} className="flex h-8 w-8 items-center justify-center rounded-lg text-emerald-600 transition-colors hover:bg-emerald-50 disabled:opacity-50">
                                     <Check className="h-4 w-4" />
                                   </button>

@@ -1,5 +1,6 @@
 import { YulloButton } from '../components/core/YulloButton';
 import React, { useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { Calendar, Plus, ExternalLink, Pencil, ArrowRight, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useSpaceEntities } from '../api/entityQueries';
@@ -8,6 +9,7 @@ import { BookingForm } from './BookingForm';
 
 export function BookingLinks({ spaceId, spaceName, itemLabel, compact = false }: { spaceId: string; spaceName: string; itemLabel?: string; compact?: boolean }) {
   const [expanded, setExpanded] = useState(false);
+  const reduceMotion = useReducedMotion();
   if (compact) return <BookingList spaceId={spaceId} spaceName={spaceName} compact />;
   return (
     <section className="py-6 border-b border-[var(--border)]">
@@ -24,13 +26,26 @@ export function BookingLinks({ spaceId, spaceName, itemLabel, compact = false }:
           type="button"
           aria-expanded={expanded}
           aria-controls="booking-links"
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => setExpanded(value => !value)}
           className="min-h-11 px-5 rounded-lg text-[14px] font-[Instrument_Sans] font-medium transition-all cursor-pointer self-start md:self-auto bg-[var(--accent-solid)] text-[var(--accent-on-solid)] hover:opacity-90 shadow-xs"
         >
           {itemLabel ? (expanded ? 'Close links' : 'Manage links') : (expanded ? 'Close booking links' : 'Manage booking links')}
         </YulloButton>
       </div>
-      {expanded && <BookingList spaceId={spaceId} spaceName={spaceName} />}
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            key="booking-panel"
+            initial={{ height: reduceMotion ? 'auto' : 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: reduceMotion ? 'auto' : 0, opacity: 0 }}
+            transition={{ duration: reduceMotion ? 0.1 : 0.2, ease: [0.23, 1, 0.32, 1] }}
+            className="overflow-hidden"
+          >
+            <BookingList spaceId={spaceId} spaceName={spaceName} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }

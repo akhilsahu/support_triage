@@ -1,6 +1,7 @@
 import { PublicSpace, AuraEvent } from './types'
 
 export interface AuraStreamHandlers {
+  requestId?: string
   onEvent: (event: AuraEvent) => void
   onError: (error: Error) => void
   onComplete: () => void

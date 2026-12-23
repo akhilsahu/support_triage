@@ -43,7 +43,7 @@ class YulloConversationRepository:
         await self.db.flush()
         return session
 
-    async def append_user(self, session: ChatSession, message: str) -> ConversationLog:
+    async def append_user(self, session: ChatSession, message: str, *, log_id=None) -> ConversationLog:
         """
         Append a user message to the Aura session.
         """
@@ -51,6 +51,7 @@ class YulloConversationRepository:
             raise ValueError("Cannot append user message to non-Aura session via YulloConversationRepository.")
             
         log = ConversationLog(
+            id=log_id,
             space_id=session.space_id,
             session_id=str(session.id),
             runtime_type=session.runtime_type,
@@ -69,7 +70,7 @@ class YulloConversationRepository:
         
         return log
 
-    async def append_aura(self, session: ChatSession, message: str, citations: Optional[list] = None, blocks: Optional[list] = None) -> ConversationLog:
+    async def append_aura(self, session: ChatSession, message: str, citations: Optional[list] = None, blocks: Optional[list] = None, *, log_id=None) -> ConversationLog:
         """
         Append an Aura response to the session.
         Validates basic citations and UI block constraints before persistence.
@@ -84,6 +85,7 @@ class YulloConversationRepository:
                     raise ValueError("Invalid block format. Must be a dict with a 'type' key.")
                     
         log = ConversationLog(
+            id=log_id,
             space_id=session.space_id,
             session_id=str(session.id),
             runtime_type=session.runtime_type,
@@ -141,7 +143,7 @@ class YulloConversationRepository:
             ).with_for_update().execution_options(populate_existing=True)
             from app.yullo.services.conversations.history import authorize_session
             session = await authorize_session(self.db, space_id=request.space_id, session_id=request.session_id,
-                                              user_id=user_id, guest_token=guest_token, lock=True, allow_legacy=True)
+                                              user_id=user_id, guest_token=guest_token, lock=True)
 
             from app.orchestra.ai.session.store import StagedHistory
             from types import SimpleNamespace
@@ -161,7 +163,9 @@ class YulloConversationRepository:
                        for item in native.messages()]
 
             # 2. Append User Message
-            await self.append_user(session, request.message)
+            from app.yullo.services.conversations.turns import turn_log_ids
+            user_log, reply_log = turn_log_ids(session.id, request.request_id) if request.request_id else (None, None)
+            await self.append_user(session, request.message, log_id=user_log)
 
             # 3. Retrieve Context & 4. Call Headless Stream
             context_req = YulloExecutionContext(
@@ -192,7 +196,11 @@ class YulloConversationRepository:
             try:
                 async for chunk in generate(
                     context_req, request.message, history, request.model,
-                    execution={'cfg': cfg, 'history': native},
+                    execution={'cfg': cfg, 'history': native, 'shown_work_keys': next((
+                        block['keys'] for log in reversed(logs) if log.role == 'assistant'
+                        for block in reversed(log.blocks or []) if isinstance(block, dict)
+                        and block.get('type') == 'publishedWorks' and isinstance(block.get('keys'), list)
+                    ), [])},
                 ):
                     try:
                         data = json.loads(chunk.strip())
@@ -223,7 +231,7 @@ class YulloConversationRepository:
                     session,
                     message=full_response,
                     citations=citation_refs,
-                    blocks=ui_blocks
+                    log_id=reply_log, blocks=ui_blocks
                 )
                 await self.db.commit()
                 # Reacquire the same conversation lock after the app commit.

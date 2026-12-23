@@ -136,3 +136,41 @@
   }
   :is([data-gallery-layout="pairs"], [data-gallery-layout="stack"]) .aura-portfolio-film { aspect-ratio: auto; }
 }
+
+.aura-portfolio-list {
+  display: grid;
+  gap: .5rem;
+}
+.aura-portfolio-entry {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  align-self: start;
+  min-width: 0;
+  padding: .85rem 1rem;
+  border: 1px solid var(--presentation-border);
+  border-radius: var(--presentation-radius);
+  text-align: start;
+}
+.aura-portfolio-entry .aura-portfolio-caption {
+  order: -1;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.aura-portfolio-entry .aura-portfolio-tools {
+  position: static;
+  width: auto;
+  align-items: center;
+}
+.aura-portfolio-entry .aura-portfolio-caption p {
+  display: block;
+  overflow: visible;
+  font-size: .875rem;
+}
+
+.aura-intro[data-header-identity] > :nth-child(1 of :not(:empty)) {
+  --landing-section-gap: 0px;
+}

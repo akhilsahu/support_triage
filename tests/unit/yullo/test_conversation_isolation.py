@@ -1,14 +1,13 @@
 import pytest
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 
 from app.models.space import Space
 from app.models.chat import ChatSession
 from app.yullo.adapters.conversations import YulloConversationRepository
 from app.models.chatbot import Chatbot
 
-pytestmark = pytest.mark.asyncio
+pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 
 @pytest.fixture

@@ -1,0 +1,155 @@
+.yullo-nearby {
+  background: var(--canvas);
+  color: var(--text-primary);
+}
+.yullo-nearby .nearby-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.yullo-nearby .nearby-compass {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.yullo-nearby .nearby-compass svg { transition: transform 450ms ease; }
+.yullo-nearby .nearby-heading:hover .nearby-compass svg { transform: rotate(25deg); }
+.yullo-nearby .nearby-toggle {
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  transition: border-color 180ms, background 180ms;
+}
+.yullo-nearby .nearby-toggle:hover { border-color: var(--accent); background: var(--accent-soft); }
+.yullo-nearby .nearby-chevron { transition: transform 250ms ease; }
+.yullo-nearby .nearby-browser { animation: nearby-reveal 350ms ease both; }
+.yullo-nearby .nearby-location-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 14px 18px;
+  margin-bottom: 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-soft);
+}
+.yullo-nearby .nearby-location-bar > [role="status"] { flex-basis: 100%; margin: 0; }
+.yullo-nearby .nearby-locate { gap: 8px; }
+.yullo-nearby .nearby-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface-soft);
+  isolation: isolate;
+}
+.yullo-nearby .nearby-scope {
+  position: relative;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  transition: color 180ms;
+}
+.yullo-nearby .nearby-scope:hover { color: var(--text-primary); }
+.yullo-nearby .nearby-scope[aria-pressed="true"] { color: var(--accent-on-solid); }
+.yullo-nearby .nearby-scope-active {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent-solid);
+}
+.yullo-nearby .nearby-scope:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.yullo-nearby .nearby-beacon-empty {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: radial-gradient(ellipse 180px 120px at 0% 50%, color-mix(in srgb, var(--accent-soft) 45%, transparent), transparent), var(--surface);
+}
+.yullo-nearby .nearby-empty-action { justify-self: start; }
+/* A short signal ripple introduces discovery without an endless animation. */
+.yullo-nearby .nearby-radar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  color: var(--accent-ink);
+}
+.yullo-nearby .nearby-radar > span {
+  position: absolute;
+  inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
+  border-radius: 50%;
+  animation: nearby-signal 2200ms ease-out 2;
+}
+.yullo-nearby .nearby-radar > span:nth-child(2) { inset: 12px; animation-delay: 250ms; }
+.yullo-nearby .nearby-organic-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.yullo-nearby .nearby-organic-empty {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-soft);
+}
+.yullo-nearby .nearby-organic-empty > svg { flex-shrink: 0; color: var(--text-secondary); }
+.yullo-nearby .nearby-beacon-card { transition: transform 220ms, border-color 220ms, box-shadow 220ms; }
+.yullo-nearby .nearby-result { transition: padding 200ms, background 200ms; border-radius: 12px; }
+@media (hover: hover) {
+  .yullo-nearby .nearby-beacon-card:hover { transform: translateY(-4px); box-shadow: 0 12px 28px color-mix(in srgb, var(--text-primary) 8%, transparent); }
+  .yullo-nearby .nearby-result:hover { padding-inline: 12px; background: var(--surface-soft); }
+}
+@keyframes nearby-reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes nearby-signal { 0% { opacity: .3; transform: scale(.85); } 55% { opacity: 1; } 100% { opacity: .4; transform: scale(1); } }
+@media (max-width: 640px) {
+  .yullo-nearby .nearby-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
+  .yullo-nearby .nearby-compass { width: 44px; height: 44px; border-radius: 14px; }
+  .yullo-nearby .nearby-scope { padding-inline: 12px; }
+  .yullo-nearby .nearby-location-bar { padding: 12px; gap: 10px; }
+  .yullo-nearby .nearby-beacon-empty { grid-template-columns: auto minmax(0, 1fr); padding: 18px 16px; gap: 12px; }
+  .yullo-nearby .nearby-radar { width: 48px; height: 48px; }
+  .yullo-nearby .nearby-empty-action { grid-column: 2; max-width: 100%; }
+}
+@media (max-width: 360px) {
+  .yullo-nearby .nearby-empty-action { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yullo-nearby *, .yullo-nearby *::before, .yullo-nearby *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .yullo-nearby .nearby-heading:hover .nearby-compass svg,
+  .yullo-nearby .nearby-beacon-card:hover { transform: none; }
+}

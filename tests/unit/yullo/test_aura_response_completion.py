@@ -33,9 +33,10 @@ async def test_only_complete_responses_are_persisted_and_done_follows_commit(com
     monkeypatch.setattr('app.orchestra.ai.session.store.StagedHistory.open', AsyncMock(return_value=native))
     repository.history.return_value = []
     request = AuraInferenceRequest(space_id=uuid4(), session_id=str(uuid4()), message='Hello')
-    repository.db.scalar.return_value = SimpleNamespace(id=request.session_id, space_id=request.space_id, yullo_user_id=None, guest_token_hash=None)
+    account_id = uuid4()
+    repository.db.scalar.return_value = SimpleNamespace(id=request.session_id, space_id=request.space_id, yullo_user_id=account_id, guest_token_hash=None)
     received = []
-    async for chunk in repository.stream_response(request, generate=generate, cfg=OrchestraConfig()):
+    async for chunk in repository.stream_response(request, generate=generate, cfg=OrchestraConfig(), user_id=account_id):
         event = json.loads(chunk)
         if event['type'] == 'message.done':
             assert repository.db.commit.await_count == 2

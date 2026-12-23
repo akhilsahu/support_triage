@@ -1,14 +1,58 @@
 """Source-image tools, authorized-ID selection and streamed image presentation."""
 import re
+from urllib.parse import unquote, urlsplit
+
+
+def image_medium(image):
+    """Describe the individual asset using its own label and file provenance."""
+    filename = unquote(urlsplit(image.get('url', '')).path.rsplit('/', 1)[-1]).casefold()
+    label = str(image.get('matchText') or image.get('title') or '').casefold()
+    if re.search(r'\.svg(?:\.|$)', filename) or re.search(r'\b(diagram|illustration|schematic|drawing|rendering)\b', label):
+        return 'illustration'
+    if re.search(r'\b(photo|photograph|photographic)\b', label):
+        return 'photograph'
+    return 'unspecified'
+
+
+def image_manifest(images, references=None):
+    manifest = []
+    for image in images:
+        entry = {'id': image['id'], 'caption': image['caption'], 'sourceTitle': image['sourceTitle'],
+                 'medium': image_medium(image)}
+        alias = references.ids.get(image['id']) if references else None
+        if image.get('pdfPage') and entry['medium'] == 'illustration' and alias:
+            entry['figureRef'] = f'image:{alias}'
+        manifest.append(entry)
+    return manifest
+
+
+def requests_physical_object(message):
+    """Enforce an unambiguous request to see the object itself on both output paths."""
+    graphic = r'(?:diagram|drawing|illustration|map|chart|rendering|screenshot|scan)s?'
+    if re.search(rf'\b(?:or|and)\s+(?:an?\s+)?{graphic}\b|\b{graphic}\s+(?:or|and)\b', message, re.I):
+        return False
+    return bool(re.search(
+        rf'\b(?:show(?:\s+me)?|see)\s+(?:the\s+|an?\s+)?(?:actual|physical|real)\s+(?!{graphic}\b)\w+'
+        r'|\b(?:show(?:\s+me)?|see|need|want|just)\s+(?:(?:that|the|a|an|actual|real|original)\s+)*phot(?:o|ograph)s?\b',
+        message, re.I,
+    ))
+
+
+def matches_medium(image, medium, attached_ids):
+    if medium == 'any':
+        return True
+    hint = image_medium(image)
+    return hint == medium or (hint == 'unspecified' and image['id'] in attached_ids)
 
 SHOW_SOURCE_IMAGES_TOOL = {
     'type': 'function', 'function': {
         'name': 'show_source_images',
-        'description': 'Show relevant existing source images in chat. Select only IDs from the retrieved image context. Never invent URLs or claim generation.',
+        'description': 'Show the requested subject and medium using authorized IDs. Set requested_medium to the visitor’s requested type; use any for an ordinary image request.',
         'parameters': {
             'type': 'object', 'additionalProperties': False,
-            'properties': {'image_ids': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 1, 'maxItems': 4}},
-            'required': ['image_ids'],
+            'properties': {'image_ids': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 1, 'maxItems': 4},
+                           'requested_medium': {'type': 'string', 'enum': ['any', 'photograph', 'illustration']}},
+            'required': ['image_ids', 'requested_medium'],
         },
     },
 }

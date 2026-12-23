@@ -6,6 +6,8 @@ export const sectionTypeSchema = z.enum([
 
 export const presentationConfigSchema = z.object({
   schemaVersion: z.literal(1),
+  replyStyle: z.enum(['default', 'friendly', 'concise', 'detailed']).optional(),
+  reader: z.object({ label: z.string().min(1).max(80), ids: z.array(z.string().uuid()).max(64) }).nullable().optional(),
   themePreset: z.enum([
     'clean', 'professional', 'technical', 'warm', 'editorial', 'visual',
     'bold', 'minimal', 'personal', 'community', 'trustworthy',

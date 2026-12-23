@@ -5,6 +5,7 @@ import { subspaceTypeSuggestions, spaceTypeFromLabel } from '../../api/spaces';
 import { IconTooltip } from '../core/IconTooltip';
 import { ImageField } from '../core/ImageField';
 import { DetailFields, emptySubspaceFields } from './DetailFields';
+import { OverviewMarkdown } from './OverviewMarkdown';
 import React, { useEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Popover from '@radix-ui/react-popover';
@@ -38,7 +39,7 @@ const quickChoices = [
 const errorMessage = (error: unknown) => isAxiosError(error) && error.response?.status === 409
   ? 'Details changed. Refresh and try again.' : 'Could not save. Please try again.';
 
-export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { spaceId: string; onLink?: () => void; onManage?: () => void; disabled?: boolean }) {
+export function AddSubspace({ spaceId, onLink, onManage, disabled = false, triggerLabel }: { spaceId: string; onLink?: () => void; onManage?: () => void; disabled?: boolean; triggerLabel?: string }) {
   const reducedMotion = useReducedMotion();
   const [type, setType] = useState<SpaceType | null>(null);
   const [typeLabel, setTypeLabel] = useState('');
@@ -56,11 +57,20 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { s
   const [place, setPlace] = useState('');
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const endTouched = useRef(false);
+  const defaultEnd = (start: Date) => {
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+    setEndDate(format(end, 'yyyy-MM-dd'));
+    setEndTime(format(end, 'HH:mm'));
+  };
   const scheduleTouched = useRef(false);
   const defaultSchedule = () => {
     const start = new Date(Math.ceil(Date.now() / 60000) * 60000 + 10 * 60000);
     setDate(format(start, 'yyyy-MM-dd'));
     setTime(format(start, 'HH:mm'));
+    defaultEnd(start);
   };
   const [locationMode, setLocationMode] = useState<'online' | 'physical' | null>(null);
   const [meetingLink, setMeetingLink] = useState('');
@@ -89,7 +99,9 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { s
     meeting_url: type === 'event' && locationMode === 'online' ? meetingLink.trim() || undefined : undefined,
     ...(type === 'event' && locationMode === 'physical' && pin ? { latitude: pin.lat, longitude: pin.lng, map_url: googleMapLink(pin) } : {}),
     destination_url: url.trim() || undefined,
-    starts_at: type === 'event' && date && time ? new Date(`${date}T${time}`).toISOString() : undefined, copied_company_revision: copiedRevision });
+    starts_at: type === 'event' && date && time ? new Date(`${date}T${time}`).toISOString() : undefined,
+    ends_at: type === 'event' && endDate && endTime ? new Date(`${endDate}T${endTime}`).toISOString() : undefined,
+    copied_company_revision: copiedRevision });
   const generate = useMutation({ mutationFn: async () => (await yulloApiClient.post<{ description: string }>(
     `/spaces/${spaceId}/subspace-description`, { name, space_type: type, type_label: typeLabel, description, context: context(), time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
     { headers: { 'X-Yullo-Chat-Account': ownerId } })).data,
@@ -109,6 +121,8 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { s
   const open = (value: SpaceType) => {
     setDetailFields(emptySubspaceFields());
     scheduleTouched.current = false;
+    endTouched.current = false;
+    setEndDate(''); setEndTime('');
     setMenuOpen(false);
     setType(value); setTypeLabel(value === 'other' ? '' : spaceTypeLabel(value)); setAiHintOpen(false); aiHintShown.current = false; setCover(''); setName(''); setDescription(''); setPlace(''); setDate(''); setTime(''); setUrl('');
     if (value === 'event') defaultSchedule();
@@ -116,7 +130,8 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { s
     setCopiedRevision(undefined); setSuggestion(null); setPrevious(null); setFailure(''); setCreationId(crypto.randomUUID());
   };
   const busy = save.isPending || generate.isPending || resolvingPlace;
-  const scheduleIncomplete = type === 'event' && Boolean(date) !== Boolean(time);
+  const scheduleIncomplete = type === 'event' && (Boolean(date) !== Boolean(time) || Boolean(endDate) !== Boolean(endTime) || (Boolean(endDate || endTime) && !(date && time)));
+  const scheduleInvalid = type === 'event' && !!(date && time && endDate && endTime) && new Date(`${endDate}T${endTime}`) <= new Date(`${date}T${time}`);
   // Only resolve explicit draft placeholders; never rewrite owner-authored sentences.
   const fillOverview = (venue?: string, schedule?: string) => {
     const fill = (text: string) => {
@@ -131,6 +146,11 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { s
   const updateSchedule = (nextDate: string, nextTime: string) => {
     scheduleTouched.current = true;
     setDate(nextDate); setTime(nextTime);
+    // Follow the default until the owner chooses their own end date/time.
+    if (!endTouched.current) {
+      if (nextDate && nextTime) defaultEnd(new Date(`${nextDate}T${nextTime}`));
+      else { setEndDate(''); setEndTime(''); }
+    }
     if (nextDate && nextTime) {
       const value = new Date(`${nextDate}T${nextTime}`);
       if (!Number.isNaN(value.getTime())) fillOverview(undefined, new Intl.DateTimeFormat(undefined, {
@@ -150,7 +170,7 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { s
   return <>
     <Tooltip.Provider delayDuration={200}>
       <Popover.Root open={menuOpen} onOpenChange={setMenuOpen}>
-        <Tooltip.Root><Tooltip.Trigger asChild><Popover.Trigger asChild><button type="button" disabled={disabled} aria-label="Add to this Space" className={`${quiet} yullo-space-add h-11 w-11 !rounded-xl !px-0`}><Plus size={22} strokeWidth={2.75} aria-hidden="true" /></button></Popover.Trigger></Tooltip.Trigger>
+        <Tooltip.Root><Tooltip.Trigger asChild><Popover.Trigger asChild><button type="button" disabled={disabled} aria-label={triggerLabel || 'Add to this Space'} className={triggerLabel ? 'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[var(--accent-ink)] bg-[var(--accent-solid)] px-5 text-sm font-semibold text-[var(--accent-on-solid)] shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]' : `${quiet} yullo-space-add h-11 w-11 !rounded-xl !px-0`}><Plus size={22} strokeWidth={2.5} aria-hidden="true" />{triggerLabel && <span>{triggerLabel}</span>}</button></Popover.Trigger></Tooltip.Trigger>
           <Tooltip.Portal><Tooltip.Content side="bottom" sideOffset={6} className="yullo-app z-[170] rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] shadow-sm">Add to this Space</Tooltip.Content></Tooltip.Portal>
         </Tooltip.Root>
         <Popover.Portal><Popover.Content align="end" sideOffset={8} onCloseAutoFocus={event => { if (type) event.preventDefault(); }} className="yullo-app z-[140] w-[280px] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text-primary)] shadow-lg">
@@ -174,7 +194,7 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { s
             </div>
             <IconTooltip label="Close creation form" disabledReason={busy ? 'Wait for the current action to finish.' : undefined}><Dialog.Close disabled={busy} className={toolStyle} aria-label="Close"><X size={16} aria-hidden="true" /></Dialog.Close></IconTooltip>
           </div>
-          <form className="flex min-h-0 flex-1 flex-col" onSubmit={event => { event.preventDefault(); if (!busy && !scheduleIncomplete && typeLabel.trim() && name.trim() && parent.data) save.mutate(); }}>
+          <form className="flex min-h-0 flex-1 flex-col" onSubmit={event => { event.preventDefault(); if (!busy && !scheduleIncomplete && !scheduleInvalid && typeLabel.trim() && name.trim() && parent.data) save.mutate(); }}>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <fieldset disabled={save.isPending || generate.isPending} className="mx-auto w-full max-w-[680px] space-y-4 px-5 py-4 sm:px-6 sm:py-5">
               <div className="grid gap-4 min-[480px]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)]">
@@ -186,7 +206,7 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { s
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
                   <label htmlFor={`overview-${spaceId}`} className={labelStyle}>{overviewLabel}</label>
                   <div role="group" aria-label="Description assistance" className="flex items-center gap-0.5">
-                    <IconTooltip label="Write or improve with AI" description="Uses overview, schedule and location." hintOpen={aiHintOpen} onHintDismiss={() => setAiHintOpen(false)} disabledReason={generate.isPending ? 'Writing your overview…' : !name.trim() ? 'Enter a name first.' : undefined}><button type="button" disabled={!name.trim()} aria-label="Write or improve with AI" className={`${toolStyle} ${description.trim() ? 'yullo-ai-write' : ''}`} onClick={() => { setAiHintOpen(false); setFailure(''); generate.mutate(); }}><Bot size={18} strokeWidth={2.25} aria-hidden="true" /></button></IconTooltip>
+                    <IconTooltip label="Write or improve with AI" description="Uses overview, schedule and location." hintOpen={aiHintOpen} onHintDismiss={() => setAiHintOpen(false)} disabledReason={generate.isPending ? 'Writing your overview…' : scheduleIncomplete || scheduleInvalid ? 'Complete a valid event schedule first.' : !name.trim() ? 'Enter a name first.' : undefined}><button type="button" disabled={!name.trim() || scheduleIncomplete || scheduleInvalid} aria-label="Write or improve with AI" className={`${toolStyle} ${description.trim() ? 'yullo-ai-write' : ''}`} onClick={() => { setAiHintOpen(false); setFailure(''); generate.mutate(); }}><Bot size={18} strokeWidth={2.25} aria-hidden="true" /></button></IconTooltip>
                     <IconTooltip label="Copy the parent Space description" disabledReason={!parent.data?.description ? 'No parent description is available.' : undefined}><button type="button" disabled={!parent.data?.description} aria-label="Fill from company" className={toolStyle} onClick={() => setSuggestion({ text: parent.data!.description!, revision: parent.data!.revision })}><Building2 size={16} aria-hidden="true" /></button></IconTooltip>
                     <IconTooltip label="Undo the last description fill" disabledReason={!previous ? 'Apply a suggested description first.' : undefined}><button type="button" disabled={!previous} aria-label="Undo fill" className={toolStyle} onClick={() => { if (previous) { setDescription(previous.text); setCopiedRevision(previous.revision); setPrevious(null); } }}><RotateCcw size={16} aria-hidden="true" /></button></IconTooltip>
                   </div>
@@ -199,9 +219,15 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { s
                 }} />
                 <p className="mt-1.5 text-xs leading-5 text-[var(--text-secondary)]">Optional · Up to 4,000 characters</p>
               </div>
-              {suggestion && <div className="rounded-md border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-sm"><p className="mb-2 text-xs font-medium text-[var(--text-secondary)]">Suggested overview</p><p className="mb-2 text-xs text-[var(--text-secondary)]">Review the draft and replace any [placeholders] before publishing.</p><p className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words leading-6">{suggestion.text}</p><div className="mt-2 flex gap-2"><button type="button" className={quiet} onClick={() => { setPrevious({ text: description, revision: copiedRevision }); setDescription(suggestion.text); setCopiedRevision(suggestion.revision); setSuggestion(null); }}>Use description</button><button type="button" className={quiet} onClick={() => setSuggestion(null)}>Dismiss</button></div></div>}
+              {suggestion && <div className="rounded-md border border-[var(--border)] bg-[var(--surface-soft)] p-3 text-sm"><p className="mb-2 text-xs font-medium text-[var(--text-secondary)]">Suggested overview</p><p className="mb-2 text-xs text-[var(--text-secondary)]">Review the draft and replace any [placeholders] before publishing.</p><OverviewMarkdown text={suggestion.text} className="max-h-64 overflow-y-auto" /><div className="mt-2 flex gap-2"><button type="button" className={quiet} onClick={() => { setPrevious({ text: description, revision: copiedRevision }); setDescription(suggestion.text); setCopiedRevision(suggestion.revision); setSuggestion(null); }}>Use description</button><button type="button" className={quiet} onClick={() => setSuggestion(null)}>Dismiss</button></div></div>}
               {type === 'event' && <div className="space-y-5">
-                <div><h3 className="mb-3 text-[15px] font-medium">Schedule</h3><DateTimeField date={date} time={time} onDateChange={value => updateSchedule(value, time)} onTimeChange={value => updateSchedule(date, value)} disabled={save.isPending || generate.isPending} /></div>
+                <div className="space-y-4">
+                  <h3 className="text-[15px] font-medium">Schedule</h3>
+                  <DateTimeField date={date} time={time} dateLabel="Start date" timeLabel="Start time" helperText="AM/PM · Your local time zone." onDateChange={value => updateSchedule(value, time)} onTimeChange={value => updateSchedule(date, value)} disabled={busy} />
+                  <DateTimeField date={endDate} time={endTime} dateLabel="End date" timeLabel="End time" helperText="Defaults to one hour after the start. Choose a later date for a multi-day event." onDateChange={value => { endTouched.current = true; setEndDate(value); }} onTimeChange={value => { endTouched.current = true; setEndTime(value); }} disabled={busy} />
+                  {scheduleInvalid && <p role="alert" className="text-xs text-[var(--critical)]">End date and time must be after the start.</p>}
+                  {scheduleIncomplete && <p role="status" className="text-xs text-[var(--text-secondary)]">Complete the start and end date/time, or clear the schedule.</p>}
+                </div>
                 <div className="min-w-0 space-y-3">
                   <div className="flex items-center justify-between gap-3"><h3 className="text-[15px] font-medium">Location <span className="text-xs font-normal text-[var(--text-secondary)]">Optional</span></h3>{locationMode && <button type="button" className={`${quiet} text-xs`} onClick={() => setLocationMode(null)}>Clear</button>}</div>
                   <div role="group" aria-label="Event location format" className="flex gap-2">
@@ -231,7 +257,7 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false }: { s
                 <p className="text-xs text-[var(--text-secondary)]">Private<span className="hidden sm:inline"> until published</span></p>
                 <div className="flex min-w-0 items-center gap-2">
                   <YulloButton variant="ghost" disabled={busy} onClick={() => setType(null)}>Cancel</YulloButton>
-                  <YulloButton type="submit" isLoading={save.isPending} disabled={busy || scheduleIncomplete || !typeLabel.trim() || !name.trim() || !parent.data} className="min-w-0 !whitespace-normal"><span className="min-w-0 break-words">{save.isPending ? 'Saving…' : `Create ${itemLabel}`}</span></YulloButton>
+                  <YulloButton type="submit" isLoading={save.isPending} disabled={busy || scheduleIncomplete || scheduleInvalid || !typeLabel.trim() || !name.trim() || !parent.data} className="min-w-0 !whitespace-normal"><span className="min-w-0 break-words">{save.isPending ? 'Saving…' : `Create ${itemLabel}`}</span></YulloButton>
                 </div>
               </div>
             </footer>
@@ -269,11 +295,38 @@ export function Subspaces({ spaceId, display = 'header' }: { spaceId: string; di
     <Dialog.Root open={managing} onOpenChange={setManaging}><Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/40" />
       <Dialog.Content asChild><motion.section initial={reducedMotion ? false : { x: 16, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ duration: reducedMotion ? 0 : 0.2 }} className="yullo-app fixed inset-y-0 right-0 z-[101] flex w-full max-w-[640px] flex-col border-l border-[var(--border)] bg-[var(--canvas)] p-6 text-[var(--text-primary)] shadow-xl min-[720px]:rounded-l-2xl">
-        <div className="flex items-center justify-between gap-3"><Dialog.Title className="text-lg font-medium">{listingTitle}</Dialog.Title><div className="flex items-center gap-2">{children.length > 0 && current?.active && current.status !== 'archived' && <AddSubspace spaceId={spaceId} onLink={() => setLinking(true)} />}<Dialog.Close className={toolStyle} aria-label="Close"><X size={16} aria-hidden="true" /></Dialog.Close></div></div>
-        <Dialog.Description className="mb-3 text-sm text-[var(--text-secondary)]">In {current?.name || 'this Space'}</Dialog.Description>
+        <div className="mb-6 border-b border-[var(--border)] pb-5">
+          <div className="mb-4 h-1 w-10 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-3"><Dialog.Title className="text-xl font-semibold tracking-tight">{listingTitle}</Dialog.Title><div className="flex items-center gap-2">{children.length > 0 && current?.active && current.status !== 'archived' && <AddSubspace spaceId={spaceId} onLink={() => setLinking(true)} />}<Dialog.Close className={toolStyle} aria-label="Close"><X size={16} aria-hidden="true" /></Dialog.Close></div></div>
+          <Dialog.Description className="mt-1 text-sm text-[var(--text-secondary)]">In {current?.name || 'this Space'}</Dialog.Description>
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
     {query.isPending ? <p role="status" className="py-3 text-sm">Loading…</p> : query.isError ? <p role="alert">Could not load subspaces. <button className={quiet} onClick={() => void query.refetch()}>Retry</button></p> : <>
-      {!children.length && <div className="flex flex-col items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-8 text-center">{current?.active && current.status !== 'archived' && <AddSubspace spaceId={spaceId} onLink={() => setLinking(true)} />}<p className="mt-3 font-medium">What’s happening in your Space?</p><p className="mt-1 text-sm leading-6 text-[var(--text-secondary)]">Have an event, post or announcement to share? Click + to add it.</p></div>}
+      {!children.length && <div className="relative isolate overflow-hidden rounded-2xl border border-[color-mix(in_srgb,var(--accent)_40%,var(--border))] bg-[var(--surface)] px-5 py-9 text-center sm:px-8 sm:py-12">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_0%,color-mix(in_srgb,var(--accent)_22%,transparent),transparent_75%)]" />
+        <div className="mb-7 flex flex-wrap justify-center gap-3 sm:gap-4">
+          {quickChoices.slice(0, 3).map(({ type: choice, label, icon: Icon }) => <div key={choice} className="flex flex-col items-center gap-2">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl border sm:h-16 sm:w-16" style={{ color: `var(--space-type-${choice})`, borderColor: `color-mix(in srgb, var(--space-type-${choice}) 25%, var(--border))`, backgroundColor: `color-mix(in srgb, var(--space-type-${choice}) 13%, var(--surface))` }}><Icon size={26} strokeWidth={1.75} aria-hidden="true" /></span>
+            <span className="text-xs font-medium text-[var(--text-secondary)]">{choice === 'posting' ? 'Posts' : `${label}s`}</span>
+          </div>)}
+        </div>
+        <h3 className="mx-auto max-w-[22ch] font-[Satoshi] text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px]">What’s next for your Space?</h3>
+        <p className="mx-auto mb-6 mt-3 max-w-[36ch] text-sm leading-6 text-[var(--text-secondary)]">Plan an event, share an update, or offer a service. Give visitors something to explore.</p>
+        {current?.active && current.status !== 'archived' && <AddSubspace spaceId={spaceId} onLink={() => setLinking(true)} triggerLabel="Add to your Space" />}
+      </div>}
+      {!children.length && <section className="px-1 pb-4 pt-8" aria-label="Ideas for your Space">
+        <h3 className="mb-4 text-sm font-semibold text-[var(--text-primary)]">A few ideas to get started</h3>
+        <div className="space-y-3">
+          {[
+            { type: 'event', icon: CalendarDays, title: 'Host an event', example: 'A meetup, workshop, trip or launch.' },
+            { type: 'posting', icon: FileText, title: 'Share a post', example: 'An announcement, update or story.' },
+            { type: 'service', icon: Wrench, title: 'Offer a service', example: 'A consultation, class or custom package.' },
+          ].map(({ type: choice, icon: Icon, title, example }) => <div key={choice} className="flex items-center gap-4 rounded-xl border-l-[3px] px-4 py-4" style={{ borderColor: `var(--space-type-${choice})`, backgroundColor: `color-mix(in srgb, var(--space-type-${choice}) 6%, var(--surface))` }}>
+            <Icon size={21} strokeWidth={1.75} aria-hidden="true" className="shrink-0" style={{ color: `var(--space-type-${choice})` }} />
+            <div className="min-w-0"><p className="text-sm font-medium text-[var(--text-primary)]">{title}</p><p className="mt-1 text-xs leading-5 text-[var(--text-secondary)]">{example}</p></div>
+          </div>)}
+        </div>
+      </section>}
       {children.map(node => {
         const category = quickChoices.find(choice => choice.type === node.space_type) ?? quickChoices[3];
         const Icon = category.icon;

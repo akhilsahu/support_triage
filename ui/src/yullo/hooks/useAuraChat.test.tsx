@@ -47,6 +47,10 @@ it('preserves partial replies as errors and retries without another user bubble'
   expect(result.current.messages[result.current.messages.length - 1]).toMatchObject({ text: 'Partial answer', status: 'error' })
   expect(result.current.isSending).toBe(false)
   await act(async () => { result.current.retryLastMessage() })
+  const attempts = vi.mocked(auraProvider.sendMessage).mock.calls.slice(-2)
+  const requestId = attempts[0][3].requestId
+  expect(requestId).toBeTruthy()
+  expect(attempts[1][3].requestId).toBe(requestId)
   expect(result.current.messages.filter(m => m.role === 'user')).toHaveLength(1)
   expect(result.current.messages[result.current.messages.length - 1]).toMatchObject({ text: 'Full answer', status: 'complete' })
 })

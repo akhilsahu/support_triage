@@ -128,3 +128,127 @@ At completion update the checkboxes/status in THIS file with date, actual files/
 ### Dependencies for this particular form
 
 Location picker uses real same-Space location entities; allow omission/online event if none exist. Do not create fake venue records. Implement UTC/timezone conversion within event form/service. Event registration is an external action, not commerce.
+
+### 2026-11-17 — Structured Markdown overview
+
+- Quick description generation now requests Markdown headings, emphasis and lists, with event highlights/itinerary only when supported by supplied details. Existing grounding, placeholders, owner review and 4,000-character limit remain intact; old saved descriptions are not rewritten.
+- Added shared `forms/subspaces/OverviewMarkdown.tsx` using existing react-markdown/remark-gfm, safe links, no raw HTML or remote images. Reused for Subspaces suggestions, child identity suggestions/preview, dashboard child overview and public SubspaceLanding. Long public overviews collapse visually without cutting Markdown source.
+- Files: `app/orchestra/ai/prompts/yullo/quick_description.py`, `ui/src/yullo/forms/subspaces/{OverviewMarkdown,Subspaces}.tsx`, `ui/src/yullo/forms/identity/IdentityForm.tsx`, `ui/src/yullo/screens/SpaceDashboard.tsx`, `ui/src/yullo/screens/public/components/SubspaceLanding.tsx`. No API/schema/migration changes.
+- Verification: TypeScript and diff whitespace checks passed. Tests, browser rendering and live model output not verified. No deployment.
+
+### 2026-11-17 — Start/end schedule in quick event creation
+
+- Added labeled Start date/time and End date/time using the existing DateTimeField. Initial/default end is one elapsed hour after the start (including date rollover); it follows start edits until an owner edits the end. Owners can select any later date for multi-day events. Invalid/incomplete ranges block creation and generation with inline guidance; blank schedules remain optional.
+- Added optional aware `ends_at` to QuickSpaceContext with server validation requiring a start and strictly later end. Existing start-only clients remain accepted. Canonical event creation now saves ends_at; the ordinary child-local source stores/reads both timestamps, and overview generation receives both in the selected time zone. Existing publication/visibility and source ingestion paths are preserved.
+- Files: `ui/src/yullo/forms/subspaces/Subspaces.tsx`, `ui/src/yullo/api/spaces.ts`, `app/yullo/schemas/spaces.py`, `app/yullo/services/spaces/quick_context.py`. Existing create-Space/subspace-description endpoints extended additively; no migration required.
+- Verification: TypeScript, schema/service imports and diff whitespace passed. Tests, browser date-picker behavior, durable persistence and live model generation not exercised. No production writes or deployment.
+
+### 2026-11-17 — Focused, colorful collection empty state
+
+- Updated the Events, posts & services sheet with a stronger heading/accent marker and a larger accent-tinted empty state. Existing semantic Event/Post/Service colors distinguish three icon markers; a labeled Add to your Space button replaces the empty state's isolated plus. Uses configured theme tokens in light/dark; no new assets/dependencies or global palette overrides.
+- Added optional triggerLabel to the existing AddSubspace trigger, preserving its popover, creation/linking flows, permissions and existing icon-only callers. Only `ui/src/yullo/forms/subspaces/Subspaces.tsx` changed for this visual pass.
+- Verification: TypeScript and diff whitespace passed. Live visual inspection was attempted but Chrome access was not approved; browser/mobile appearance and interaction remain unverified. Tests not run. No backend changes or deployment. No taste memory files changed.
+
+### 2026-11-17 — Fill the empty panel with starter ideas
+
+Added a lower Ideas for your Space section with three color-coded examples: Host an event, Share a post, Offer a service. These are informational examples shown only for an empty collection; the existing Add action remains the creation entry. File: `ui/src/yullo/forms/subspaces/Subspaces.tsx`. TypeScript and diff whitespace passed; tests/browser review not run. No backend changes, new dependencies, taste memory changes or deployment.
+
+
+### 2026-11-17 — Investigate Amazonin missing event reply
+
+- Located the reported reply in local Amazonin conversation logs (2026-11-17 10:58 UTC): assistant reported inability to retrieve event listings after “What about events?”. Production has no exact `amazonin` slug, so this observed conversation belongs to the local database.
+- Read-only local audit found one Live event child and one draft. Current canonical `list_public_child_events`, the registered `list_events` entrypoint, and Agno's processed `FunctionCall.aexecute` wrapper all succeeded with the Live event “All out on MIC” and its verified `/amazonin/all-out-on-mic-8c47881b` URL. Draft exclusion is correct. No event status, ownership, visibility, source or publication values changed.
+- Retrieved-reference counts describe knowledge passages, not successful child-event lookup. The original tool-call arguments/error were not persisted with the conversation; its precise failure remains unconfirmed. Did not modify prompts or listing behavior based on an unproven cause. Existing in-progress hierarchy/pagination changes were preserved.
+- No new tests, live model generation, durable diagnostic chat, commit or deployment. Pending: correlate/reproduce the failing request's actual list_events arguments and server error; full end-to-end chat response is not verified merely by successful read-only tool calls.
+
+### 2026-11-17 — Public event venues by default
+
+Quick event venues now default public (physical and online). Public page/listing can show an eligible canonical venue even when the schedule is private, and Studio uses public location data. The user-approved existing Rishikesh venue was made public through the canonical service; page/Aura address and map-link equality was verified. Schedule and booking defaults remain unchanged. See `05-location-hours-forms.md` for full changed-file list, authorization and verification.
+
+### 2026-11-17 — Use space beneath artwork; overlapping details card
+
+- Diagnosed the gap: SubspaceLanding placed artwork/details in one grid row, so the taller details card delayed the full-width overview below both columns. Intrinsic-width artwork left unused horizontal area. A large tinted wrapper, duplicated intro and character-truncated Markdown added a generic/template appearance.
+- Moved artwork and long overview into one independent desktop column, with a slightly overlapping details card beside it. Image fills its available column while preserving uncropped content. Mobile stacks image → inset overlapping card → overview; image_right mirrors the desktop composition. Centered/no-artwork states retain single-column flow and details remain usable without artwork. Removed the oversized tinted article wrapper, reduced the card's accent wash and eliminated duplicate/truncated lead text. Existing Markdown, maps, booking actions, private-preview indicators, show-more and accessibility remain.
+- Scope: `ui/src/yullo/screens/public/components/SubspaceLanding.tsx`, shared by Studio/public rendering. No publication/visibility/data/model changes. The AI appearance assistant still selects validated predefined settings; it does not generate arbitrary component markup, so rebuilding cannot independently change the underlying event composition. User-facing conclusion: the prior static feel came from the fixed component structure, not proof of content authorship.
+- Verification: TypeScript, production frontend build and diff whitespace passed. Existing build/dependency warnings remain. Browser/desktop/mobile visual review unverified because native Chrome access was previously denied. No new tests or assets/dependencies; no commit, push or deployment.
+
+## Event image gallery — implementation plan (2026-11-17)
+
+**Status:** Planned only; no gallery implementation, uploads or data changes in this pass. User requested events accept multiple images and a considered layout for more than two or three. Existing authorization remains existing tests only; do not introduce new test cases without approval.
+
+**Goal:** Add multiple owner-selected event images during creation and editing, with the same ordered gallery in Studio and the visitor page. Keep the overview immediately beneath the gallery and retain the overlapping details/booking card.
+
+**Architecture:** Reuse YulloAppearanceAsset, its canonical upload/archive/alt-text services, blob storage, authenticated owner checks and public asset resolution. Store ordered selection in the existing presentation JSON, not a second media table or copies of source bodies. The current one-image cover/logo_url and hero.assetId continue to work for existing Spaces. No source ingestion, extraction or review steps are replaced.
+
+**Existing constraints:** ImageField currently accepts one file/URL; event creation sends only logo_url. Appearance stores multiple assets but selects one hero.assetId. Existing upload configuration allows 24 stored assets, 10 MiB/file, 40 million pixels; decoded formats are JPEG/PNG/WebP/GIF, while ImageField also advertises SVG. The new gallery must advertise only server-supported decoded formats, reuse byte/pixel validation and never accept SVG merely because the old field did. Upload requests are currently rate-limited to 20/hour; surface that limit honestly, including retries.
+
+### Gallery behavior and composition
+
+| Image count | Desktop | Mobile |
+| --- | --- | --- |
+| 0 | Text/details layout; no empty media box | Same |
+| 1 | Current full-column cover | Cover |
+| 2 | One main image plus a compact secondary image | Main image with swipe and 1/2 indicator |
+| 3 | Main image with two smaller companion thumbnails | Swipe gallery and 1/3 indicator |
+| 4–12 | Cover plus two companions; last thumbnail has View all N photos | Swipe gallery with counter and View all photos |
+
+- Proposed event limit: 12 selected images, configurable and no greater than the existing storage asset limit. Retain lower existing deployment limits if configured. This is a proposed product default, not a statement about current gallery support.
+- Keep the media area bounded (no ever-growing grid or stack of full-size photos). The overview follows the media column immediately, independently of details-card height. The existing left/right artwork options mirror the gallery composition; centered layout stacks it above the details card.
+- Use thumbnails for the mosaic; clicking opens the full image without cropping. Portrait images and posters must remain readable: use contain/letterboxing for previews where a crop would remove content. No text/CTA overlay on important image content. The details card overlaps only the gallery edge and leaves overview text clear.
+- Use an existing accessible dialog primitive for the enlarged viewer, with previous/next controls, position counter, thumbnail navigation, Escape to close, focus restoration and meaningful alt text. Mobile swipe must have equivalent visible buttons; no autoplay or forced slideshow. Respect reduced motion. A failed image falls back without collapsing the gallery; omit failed/unavailable assets from public selection and maintain a valid counter.
+- Editor: multi-select/drop files, preview thumbnails, mark Cover, reorder and remove from gallery. Provide keyboard Move earlier/Move later controls alongside drag reordering. Distinguish removing an image from this gallery from deleting the stored asset, which may still be referenced elsewhere.
+- Owner-selected gallery images follow Space Draft/Live publication; no new per-image public/private switches. Extracted/source images are never auto-selected and retain existing source authorization/review gates.
+
+### Task 1 — Ordered gallery contract and asset validation
+
+**Modify:** `app/yullo/schemas/appearance.py`, `app/yullo/config/appearance.py`, `app/yullo/services/persistence/appearance.py`, `ui/src/yullo/screens/appearance/presentation/schema.ts`, `ui/src/yullo/api/appearance.ts`.
+
+- [ ] Add optional `hero.galleryAssetIds: UUID[]`, default empty for legacy configurations; an explicit populated list defines the complete ordered asset selection, with its first ID matching `hero.assetId` for compatibility. Existing single-cover configurations render exactly one image. Empty galleries retain the legacy cover/hero behavior; clearing artwork still honors hero.visible.
+- [ ] Add validated gallery-count configuration, proposed default 12, bounded by max_assets. Enforce unique IDs, same owner/product/Space, supported image format, active asset status and count limits on every save/entry path. Do not accept arbitrary public URLs as asset IDs or silently promote extracted assets.
+- [ ] Preserve gallery configuration when an older client omits galleryAssetIds; treat an explicit empty list as clearing the gallery selection. Apply expectedRevision checks through the existing appearance save service. Canonical removal of an archived selected asset must update its references or reject with a clear conflict; do not leave dangling gallery selections.
+- [ ] Store the list in existing appearance configuration JSON; do not introduce a migration unless implementation inspection reveals a real storage requirement. Check current applied revision before any migration proposal.
+
+### Task 2 — Creation and editing with multiple uploads
+
+**Modify:** `ui/src/yullo/forms/subspaces/Subspaces.tsx`, `ui/src/yullo/forms/identity/IdentityForm.tsx`, `ui/src/yullo/screens/identity/IdentityFormScreen.tsx`, `ui/src/yullo/screens/appearance/components/inspector/AssetManager.tsx`, `ui/src/yullo/screens/appearance/AppearanceScreen.tsx`.
+
+**Create in existing suitable directories:** `ui/src/yullo/forms/core/ImageGalleryField.tsx` for staged selection/reordering, and `ui/src/yullo/forms/subspaces/EventGallery.tsx` for read-only presentation. Keep ImageField unchanged for single-logo consumers.
+
+- [ ] During creation, stage selected files locally using object URLs; revoke URLs on removal/unmount. Do not put a gallery of base64 files into logo_url, source text, logs or entity payloads. Keep legacy cover handling compatible while asset uploads become canonical for the gallery.
+- [ ] On explicit Create, create/resume the event through formsApi.createSpace once, then upload staged files using POST `/yullo/spaces/{spaceId}/appearance/assets` and save ordered selection through the existing revision-checked PATCH appearance endpoint. Do not close/navigate until required uploads/selection save complete. No implicit publication.
+- [ ] Retain the created event ID and completed asset IDs across retries; a partial upload must never create another event. Show per-file progress/failure, Retry failed, and an explicit option to finish with successful images. If the form closes after event creation, retain the draft as a resumable draft with an honest notice; do not silently delete it or claim the operation was rolled back.
+- [ ] Inspect `app/orchestra/ai/appearance_preview/asset_persistence.py` for retry/idempotency behavior; add narrowly scoped optional upload idempotency keys through the existing route/service if absent. Response loss after a successful upload must not create duplicate stored assets on retry. Do not bypass its provider/storage lifecycle or rate limit.
+- [ ] Editing should load the same asset selection in event Identity and Appearance, including per-image alt text. Reordering, choosing Cover and removing from selection save via canonical appearance persistence; source ingestion remains independent. Existing unchanged single-logo flows keep working.
+
+### Task 3 — Public delivery and Studio parity
+
+**Modify:** `app/yullo/api/public.py`, `app/yullo/services/spaces/hierarchy.py`, `app/yullo/schemas/appearance.py`, `app/orchestra/ai/appearance_preview/asset_persistence.py`, `ui/src/yullo/services/aura/types.ts`, `ui/src/yullo/screens/appearance/components/PublicLinkPreview.tsx`, `ui/src/yullo/screens/public/components/SubspaceLanding.tsx`, `ui/src/yullo/screens/public/components/IdentityBlock.tsx` only if its types require additive compatibility.
+
+- [ ] Inspect the current public asset content route and extend its existing resolver to selected gallery assets, not just the hero. Resolve selected IDs server-side; check live page and live same-owner ancestors on every unauthenticated content read. Return no storage keys, private owner URLs, unrelated unused assets or unauthorized source images.
+- [ ] Use the selected cover for event-list thumbnails and social preview through the existing authorized asset resolver, retaining logo_url as the legacy fallback. Do not store another copy of the same image.
+- [ ] Add a public gallery projection containing only ordered eligible image IDs/URLs, alt text and dimensions. Public delivery must not enumerate every file in the Appearance asset library. Studio and public rendering consume this same projection for saved galleries; unsaved staging remains explicitly local to the editor.
+- [ ] Render EventGallery through the shared SubspaceLanding component for preview and public pages. Preserve the recently fixed independent overview column and overlapping details card. Removing/hiding/unpublishing the artwork/page invalidates public gallery access using existing lifecycle/cache controls.
+- [ ] Load the primary image promptly; use thumbnail-sized images for secondary previews, reserve dimensions to prevent layout shift and lazy-load offscreen/full-viewer images. Add image variants using existing image/storage utilities if available; do not fetch every full-size image on initial render.
+
+### Task 4 — Appearance assistant integration
+
+**Modify:** `app/orchestra/ai/prompts/yullo/appearance.py`, `app/orchestra/ai/appearance_preview/generate_appearance_suggestions.py`, the current validated appearance command/save path and editor asset context.
+
+- [ ] Supply actual authorized selected-image IDs/count/dimensions. Preserve owner order and selected cover during rebuilds unless explicitly asked to change them. Do not manufacture photos or insert source images as gallery selections. AI chooses from supported composition/settings; the shared renderer owns accessible layout behavior.
+- [ ] The first iteration has one count-aware gallery renderer, not several disconnected AI-only templates. A 1-image event must retain the existing good layout; 4+ photos must not push the overview below a tall thumbnail wall.
+
+### Task 5 — Verification and rollout boundaries
+
+- [ ] Run applicable existing appearance schema/asset/preview and identity tests only, plus TypeScript and production build. Existing paths include `tests/unit/yullo/appearance/test_schema.py`, `tests/unit/yullo/appearance/test_assets.py`, `tests/unit/yullo/test_appearance_preview.py`, `tests/unit/yullo/test_identity_service.py`, `ui/src/yullo/screens/appearance/presentation/schema.test.ts`, and `ui/src/yullo/screens/appearance/components/inspector/AssetManager` callers' existing tests. Find exact existing UI coverage again before running; no new test files are authorized.
+- [ ] Manual/browser acceptance covers 0/1/2/3/4/12 images, the configured maximum, mixed portrait/landscape/poster images, reorder/cover change, delete-from-gallery vs stored-file deletion, upload failures/retry and cancellation, mobile/keyboard/reduced-motion, image failure, existing single-cover pages and Studio/public parity. Use an isolated namespace for any durable test uploads/data, never a live event implicitly.
+- [ ] Check invalid/foreign/archived asset IDs, Draft/unpublished ancestors and source-private images cannot be served publicly. Explicitly report gaps if no existing regression coverage exercises populated galleries; request separate approval before adding tests.
+- [ ] Do not backfill existing event galleries, publish assets, alter source sharing, commit, push or deploy without authorization. Update this same plan with implementation files/endpoints, verification, remaining gaps and any actual migration revision when work is approved and completed.
+
+
+### 2026-11-17 — Fixed and replay-verified event tool schema
+
+- User explicitly approved diagnostic model replay/tests with Amazonin public context. Reproduced the real reply through canonical public response preparation and the configured model with in-memory Agno history and read-only application DB access; no durable diagnostic chat or event/source change. Captured model arguments: empty strings for optional dates and an unrequested week window; tool returned invalid_filters and model incorrectly described it as unavailable.
+- Root cause confirmed: Agno callable-derived tool schema represented nullable date fields as strings and nullable window as only its non-null enum. Replaced only the event tool's parameter schema with its existing Pydantic validation model's JSON schema, preserving null unions, defaults, date-time format and adding precise parameter descriptions. Blank date strings normalize to unset; actual malformed/reversed dates and invalid timezone remain rejected. Added validation logging containing field names only, including safe handling of model-level validation errors.
+- Event prompt now specifies the exact unfiltered call for general questions, prohibits invented date windows/parent-name title search, requires a fresh lookup after earlier failures and one corrected retry for invalid_filters. Preserved current public/direct-child/owner/Live/disclosure filtering, explicit date filters, pagination and unrelated in-progress hierarchy/subspace work. Files: `app/yullo/services/spaces/hierarchy.py`, `app/orchestra/ai/prompts/yullo/composer.py`.
+- Approved post-fix replay called list_events with timeframe=all and null dates/window, returned success with one event, and model response included the verified “All out on MIC” event link. Focused read-only checks passed for blank dates, explicit week, malformed dates, reversed date bounds and invalid timezone. Those checks caught and prompted correction of an initial diagnostic-log root-error handling bug before completion. Python parsing and scoped whitespace passed. No new persistent test files; no full test suite or authenticated browser replay. Standalone replay emitted existing usage-tracking NoEventLoopError warnings; these did not prevent the successful tool/reply and were outside this fix.
+- Local fix only; no commit, push or deployment. Previous missing-event root-cause uncertainty above is resolved by this replay.

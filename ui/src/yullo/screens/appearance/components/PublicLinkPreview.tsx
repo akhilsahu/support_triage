@@ -64,6 +64,11 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
 
   const selectedAsset = assets.find((asset) => asset.id === config.hero.assetId)
   const publicSpace = {
+    readerResources: [...(space.readerResources || []), ...assets.filter(a => a.sourceType !== 'extracted' && config.reader?.ids.includes(a.id)).map(a => ({
+      id: a.id, title: a.altText || a.filename, href: a.url, kind: 'image' as const,
+    }))],
+    ownerPreview: true,
+    draftChat: space.status === 'draft',
     bookingLinks: space.bookingLinks,
     galleryVideos: space.galleryVideos,
     upcomingEvents: space.upcomingEvents,
@@ -78,7 +83,7 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
     promptStarters: space.promptStarters?.length ? space.promptStarters : space.isSubspace ? [] : ['What do you offer?', 'Tell me about this Space'],
     auraEnabled: true,
     presentationConfig: config,
-    heroAsset: selectedAsset ? { id: selectedAsset.id, url: selectedAsset.url, altText: selectedAsset.altText } : null,
+    heroAsset: selectedAsset ? { menuArtwork: /(?:^|[^a-z])menus?(?:$|[^a-z])/i.test(selectedAsset.filename), id: selectedAsset.id, url: selectedAsset.url, altText: selectedAsset.altText } : null,
     landingContent: previewContent,
   }
   return (

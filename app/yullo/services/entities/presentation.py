@@ -61,6 +61,10 @@ def _page_details(eligible, *, space_type, space_name):
                   (entity.identity_key == "space-event" or payload.get("title") == space_name)), {}) if space_type == "event" else {}
     venue = next((payload for entity, payload in eligible if entity.entity_type == "location"
                   and payload and str(entity.id) == event.get("location_entity_id")), {})
+    if space_type == "event" and not event and not venue:
+        # Canonical venue visibility is independent of a private event schedule.
+        venue = next((payload for entity, payload in eligible if entity.entity_type == "location"
+                      and entity.identity_key == "event-venue" and payload), {})
     if space_type != "event":
         venue = next((payload for entity, payload in eligible if entity.entity_type == "location" and payload), {})
     location = "Online" if venue.get("is_remote") or event.get("is_remote") else venue.get("address")

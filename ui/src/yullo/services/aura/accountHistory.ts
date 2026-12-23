@@ -24,10 +24,14 @@ export async function accountHistory(space: PublicSpace, accountId: string, befo
 }
 
 export async function accountTranscript(space: PublicSpace, accountId: string, id: string, before?: string | null) {
+  const draft = before ? [] : readConversationCache(space, id, accountId)?.messages || []
+  const questionId = draft.find(message => message.role === 'user')?.id
+  const pending = questionId?.startsWith('turn_') ? questionId.slice(5) : undefined
   const token = guestProof(space.id!, id)
-  const { data } = await yulloApiClient.get<{ messages: AuraMessage[]; before: string | null }>(`/public/spaces/${space.id}/aura/sessions/${id}`, {
-    params: { before: before || undefined }, headers: { 'X-Yullo-Chat-Account': accountId, ...(token ? { 'X-Yullo-Chat-Token': token } : {}) },
+  const { data } = await yulloApiClient.get<{ messages: AuraMessage[]; before: string | null; pending_request_committed?: boolean }>(`/public/spaces/${space.id}/aura/sessions/${id}`, {
+    params: { before: before || undefined, pending_request_id: pending }, headers: { 'X-Yullo-Chat-Account': accountId, ...(token ? { 'X-Yullo-Chat-Token': token } : {}) },
   })
-  if (!before) data.messages.push(...(readConversationCache(space, id, accountId)?.messages || []))
+  if (data.pending_request_committed) cachePendingQuestion(space, id, data.messages, accountId)
+  else data.messages.push(...draft)
   return data
 }

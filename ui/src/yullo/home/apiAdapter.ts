@@ -51,6 +51,7 @@ export function mapYulloHomeResponse(dto: any): HomeData {
           ? `${s.newConversationCount} new conversation${s.newConversationCount !== 1 ? 's' : ''}`
           : 'No new conversations',
       },
+      conversationCount7d: s.conversationCount7d,
       conversationCountToday: s.conversationCountToday,
       newConversationCount: s.newConversationCount,
       attentionCount: s.attentionCount,

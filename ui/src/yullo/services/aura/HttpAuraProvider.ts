@@ -68,6 +68,7 @@ export class HttpAuraProvider implements AuraProvider {
           body: JSON.stringify({
             space_id: spaceId,
             session_id: conversationId,
+            request_id: handlers.requestId,
             message: message
           }),
         }
@@ -111,9 +112,11 @@ export class HttpAuraProvider implements AuraProvider {
             hasContent ||= !!event.delta.trim()
           } else if (event.type === 'ui.add') {
             const node = event.node
-            if (!node || !['service', 'location', 'portfolio', 'actions', 'images'].includes(node.type)) throw new Error('Invalid response card')
+            if (!node || !['service', 'location', 'portfolio', 'actions', 'images', 'publishedWorks'].includes(node.type)) throw new Error('Invalid response card')
             // Public streaming cards reference server-authorized entities, not inline payloads.
-            if (node.type === 'images') {
+            if (node.type === 'publishedWorks') {
+              if (!Array.isArray(node.keys) || !node.keys.length || node.keys.length > 36 || node.keys.some(k => typeof k !== 'string' || !/^(item|film):/.test(k))) throw new Error('Invalid published works')
+            } else if (node.type === 'images') {
               if (!Array.isArray(node.imageIds) || !node.imageIds.length || node.imageIds.length > 4 || node.imageIds.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id))) throw new Error('Invalid response images')
             } else if (node.type === 'actions') {
               if (!Array.isArray(node.entityIds) || !node.entityIds.length || node.entityIds.length > 4 || node.entityIds.some(id => typeof id !== 'string' || !id.trim())) throw new Error('Invalid response card')

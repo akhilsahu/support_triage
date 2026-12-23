@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CheckCheck, Trash2, ChevronDown, ChevronUp, X, Globe, FileText, CheckCircle2, AlertCircle, Loader2, XCircle } from 'lucide-react';
+import { Check, CheckCheck, Trash2, ChevronDown, ChevronUp, X, Globe, FileText, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { ColouredIcon, getBrandIconFromUrl } from './ColouredIcon';
 
 export interface FactItem {
@@ -12,6 +12,7 @@ export interface FactItem {
 }
 
 export interface SourceItem {
+  image?: { mode: 'visual'; context: string; caption: string; collection_id?: string; collection_title: string; order: number } | null;
   public_resource?: boolean;
   resource_revision?: number;
   id: string;
@@ -27,6 +28,7 @@ export interface SourceItem {
   is_confirmed?: boolean;
   prompt_version?: string;
   source_version?: number;
+  file_edition?: number;
   progress?: number;
   stage?: string;
   created_at?: string;
@@ -55,7 +57,7 @@ interface SourceUnderstandingCardProps {
   onUseSource: (id: string) => void;
   onRemove: (id: string) => void;
   onFactsChange?: (id: string, facts: Array<FactItem | string>) => void;
-  onToggleConfirm?: (id: string, nextConfirmedState: boolean) => void;
+  onToggleConfirm?: (id: string, nextConfirmedState: boolean) => void | Promise<void>;
   onConfirmAllFacts?: (id: string) => void | Promise<void>;
 }
 
@@ -114,14 +116,18 @@ export const SourceUnderstandingCard: React.FC<SourceUnderstandingCardProps> = (
     onFactsChange?.(source.id, updated);
   };
 
-  const handleToggleConfirm = () => {
-    if (!isConfirmed && !isUsable) return;
+  const [toggling, setToggling] = useState(false);
+  const [toggleError, setToggleError] = useState('');
+  const handleToggleConfirm = async () => {
+    if (toggling || (!isConfirmed && !isUsable)) return;
     const nextState = !isConfirmed;
-    setIsConfirmed(nextState);
-    if (nextState) {
-      onUseSource(source.id);
-    }
-    onToggleConfirm?.(source.id, nextState);
+    setToggling(true); setToggleError('');
+    try {
+      await onToggleConfirm?.(source.id, nextState);
+      setIsConfirmed(nextState);
+      if (nextState) onUseSource(source.id);
+    } catch { setToggleError('Could not update knowledge use. Try again.'); }
+    finally { setToggling(false); }
   };
 
   const handleConfirmAll = async () => {
@@ -132,7 +138,7 @@ export const SourceUnderstandingCard: React.FC<SourceUnderstandingCardProps> = (
 
   const isProcessingSource = ['uploaded', 'queued', 'running', 'processing', 'parsing_preview'].includes(source.status);
 
-  const isUsable = (
+  const isUsable = source.status === 'stored' || (
     source.status === 'ready' || source.status === 'ready_to_review'
   ) && Boolean(source.preview_excerpt || source.content_ref);
 
@@ -183,11 +189,11 @@ export const SourceUnderstandingCard: React.FC<SourceUnderstandingCardProps> = (
 
         {/* Status Badge */}
         <div className="shrink-0">
-          {isConfirmed ? (
+          {source.status === 'stored' ? <span className="text-xs text-[var(--text-secondary)]">Saved without ingestion</span> : source.status === 'ready_to_review' ? <span className="text-xs text-[var(--text-secondary)]">Ready to review</span> : isConfirmed && source.status === 'ready' ? (
             <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-600 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 rounded-full font-[Instrument_Sans]">
               <CheckCircle2 className="w-3.5 h-3.5" /> Source enabled
             </span>
-          ) : source.status === 'ready' || source.status === 'ready_to_review' ? (
+          ) : source.status === 'ready' ? (
             <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-500 bg-emerald-500/10 px-3 py-1 rounded-full font-[Instrument_Sans]">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Ready
             </span>
@@ -263,10 +269,12 @@ export const SourceUnderstandingCard: React.FC<SourceUnderstandingCardProps> = (
               </li>
             ))}
           </ul>
-        ) : source.status === 'ready_to_review' ? (
+        ) : source.status === 'stored' ? <p className="text-sm text-[var(--text-secondary)]">Original saved. Check Use as knowledge to start ingestion.</p> : source.status === 'ready_to_review' ? (
           <p className="text-[13px] text-[var(--text-muted)] italic leading-relaxed font-[Instrument_Sans]">
             Preview is ready. Use this source to run full indexing and structured extraction.
           </p>
+        ) : source.fact_extraction_status === 'candidates_rejected' ? (
+          <p className="text-[13px] text-[var(--text-secondary)]">Indexed for search. No extracted facts matched their source evidence closely enough for review.</p>
         ) : source.fact_extraction_status === 'no_facts_found' ? (
           <p className="text-[13px] text-[var(--text-muted)] italic leading-relaxed font-[Instrument_Sans]">
             No structured facts were found. Aura can still answer from the indexed source.
@@ -319,27 +327,11 @@ export const SourceUnderstandingCard: React.FC<SourceUnderstandingCardProps> = (
         </button>
 
         <div className="flex items-center gap-2">
-          {isConfirmed ? (
-            <button
-              type="button"
-              onClick={handleToggleConfirm}
-              className="px-3.5 py-1.5 bg-[var(--surface-soft)] hover:bg-[var(--border)] border border-[var(--border)] text-[var(--text-primary)] text-[12px] font-medium rounded-xl transition-all cursor-pointer flex items-center gap-1.5 font-[Instrument_Sans]"
-              title="Stop using this source for Aura suggestions"
-            >
-              <XCircle className="w-3.5 h-3.5 text-amber-500" />
-              <span>Pause source</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleToggleConfirm}
-              disabled={!isUsable}
-              className="px-3.5 py-1.5 bg-[var(--accent-solid)] text-[var(--accent-on-solid)] text-[12px] font-medium rounded-xl hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer flex items-center gap-1.5 font-[Instrument_Sans]"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>Resume source</span>
-            </button>
-          )}
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
+            <input type="checkbox" checked={isConfirmed} disabled={toggling || (!isConfirmed && !isUsable)} onChange={() => void handleToggleConfirm()} className="h-4 w-4 accent-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]" />
+            {toggling ? 'Saving…' : 'Use as knowledge'}
+          </label>
+          {toggleError && <p role="alert" className="text-xs text-[var(--attention)]">{toggleError}</p>}
 
           <button
             type="button"

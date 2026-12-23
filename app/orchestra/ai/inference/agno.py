@@ -558,7 +558,7 @@ class AgnoOrchestrator:
             logger.exception("agno.resume_error", space_id=self.space_id)
             return _empty("resume_error")
 
-    async def stream(self, message: str) -> AsyncGenerator[tuple, None]:
+    async def stream(self, message: str, *, images=None) -> AsyncGenerator[tuple, None]:
         """
         Stream a reply as tagged ("reasoning"|"content", text) tuples.
 
@@ -582,6 +582,7 @@ class AgnoOrchestrator:
             # citations and agent="team".
             async for ev in runner.arun(
                 message, stream=True, yield_run_output=True,
+                **({'images': images} if images else {}),
                 **self._request_ids(),
                 **({'stream_events': True} if self._emit_tool_events else {}),
             ):
@@ -602,7 +603,9 @@ class AgnoOrchestrator:
                 elif cls == "RunContentEvent":
                     content = getattr(ev, "content", None)
                     if content:
-                        yield ("content", content)
+                        metadata = getattr(ev, 'model_provider_data', None) or {}
+                        confirmed = self._emit_tool_events and metadata.get('output_phase') == 'final_answer'
+                        yield ('final_content' if confirmed else 'content', content)
                 elif self._emit_tool_events and cls == 'ToolCallStartedEvent':
                     yield ('tool.start', getattr(ev, 'tool', None))
                 # The run's result: full content + references + agent_id.

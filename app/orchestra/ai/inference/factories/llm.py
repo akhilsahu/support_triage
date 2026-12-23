@@ -131,6 +131,22 @@ class LLMFactory:
             pass
 
         class ConfiguredResponsesModel(ConfiguredClientMixin, OpenAIResponses):
+            def _parse_provider_response_delta(self, stream_event, assistant_message, tool_use):
+                parsed, tool_use = super()._parse_provider_response_delta(stream_event, assistant_message, tool_use)
+                # Scope phase to the provider's output item in this single model call.
+                # Unlabelled messages still follow the existing provisional-text path.
+                if stream_event.type == 'response.output_item.added':
+                    item = stream_event.item
+                    if item.type == 'message' and getattr(item, 'phase', None) == 'final_answer':
+                        assistant_message._final_answer_item = item.id
+                elif stream_event.type == 'response.output_text.delta':
+                    if stream_event.item_id and stream_event.item_id == getattr(assistant_message, '_final_answer_item', None):
+                        parsed.provider_data = {**(parsed.provider_data or {}), 'output_phase': 'final_answer'}
+                elif stream_event.type == 'response.output_item.done':
+                    if getattr(stream_event.item, 'id', None) == getattr(assistant_message, '_final_answer_item', None):
+                        assistant_message._final_answer_item = None
+                return parsed, tool_use
+
             def get_provider(self):
                 # Keep usage attribution/pricing keyed to the configured provider.
                 return self.provider or 'openai'

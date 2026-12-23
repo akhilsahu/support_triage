@@ -50,8 +50,10 @@ def source_images(source, *, config=None):
     from app.yullo.config.inference import get_chat_image_config
     from app.orchestra.ai.knowledge.retrieval.images_retrieval import build_source_images
 
-    return build_source_images(source, config=config if config is not None else get_chat_image_config(),
-                               asset_visible=public_source_asset)
+    from app.yullo.services.sources.visual import pdf_figure_evidence
+    images = build_source_images(source, config=config if config is not None else get_chat_image_config(),
+                                 asset_visible=public_source_asset)
+    return images + [pdf_figure_evidence(source, figure) for figure in getattr(source, 'shared_pdf_figures', [])]
 
 
 class SourceService:
@@ -81,11 +83,42 @@ class SourceService:
                                .execution_options(populate_existing=True))
         if not item or (item.source_version or 1) != source_version:
             return False
+        from app.yullo.config.inference import get_chat_model_config
+        from app.orchestra.ai.knowledge.factory import build_knowledge_backend
+
+        search = build_knowledge_backend(get_chat_model_config())
+        await asyncio.to_thread(search.verify_index, str(space_id), doc_id)
         metadata = dict(item.source_metadata or {})
         enabled = source_chunks_enabled(item)
         metadata.update(indexing_status='done', indexed_source_version=source_version,
                         chunk_count=chunk_count, page_count=page_count,
                         chunks_enabled=enabled, is_confirmed=enabled)
+        from app.yullo.config.inference import get_knowledge_features
+        if (enabled and item.item_type == "document" and public_source_asset(metadata)
+                and get_knowledge_features().ingestion_facts_enabled):
+            from app.orchestra.ai.knowledge.vector_store import get_vector_store
+            from app.orchestra.ai.knowledge.extraction.source_extraction import _validate_batch
+            chunks = await asyncio.to_thread(get_vector_store().get_doc_chunks, str(space_id), doc_id)
+            existing = set((await db.execute(select(KBFact.subject, KBFact.label, KBFact.value,
+                                                    KBFact.source_page).where(
+                KBFact.source_item_id == item.id, KBFact.source_version == source_version,
+                KBFact.superseded_by_id.is_(None),
+            ))).all())
+            excluded = {tuple(k) for k in metadata.get("excluded_fact_keys", [])}
+            for chunk in chunks:
+                batch = _validate_batch({"facts": [], "entities": []}, [chunk], doc_id,
+                                        config={"facts_enabled": True})
+                for fact in batch.facts or []:
+                    key = fact["subject"], fact["label"], fact["value"], fact["source_page"]
+                    if key in existing or key[:3] in excluded or not fact["source_chunk_id"]:
+                        continue
+                    existing.add(key)
+                    db.add(KBFact(space_id=space_id, kb_id=item.kb_id, source_item_id=item.id,
+                                  source_version=source_version, source_filename=item.title,
+                                  subject=key[0], label=key[1], value=key[2], source_page=key[3],
+                                  source_chunk_id=fact["source_chunk_id"], source_doc_id=doc_id,
+                                  verified=True, review_status="source_authoritative",
+                                  maintenance_mode="indexed_amount"))
         item.indexed_doc_id = doc_id
         item.published_version = source_version
         item.source_metadata = metadata
@@ -145,8 +178,26 @@ class SourceService:
 
     @staticmethod
     def _compute_request_hash(command: SourceInput) -> str:
-        data = command.model_dump_json(exclude_none=True)
+        excluded = {'ingest', 'public_resource'}
+        if isinstance(command, FileSourceInput) and command.image_mode == 'text':
+            # Preserve the pre-visual request hash for existing file/bootstrap retries.
+            excluded.update({'image_mode', 'image_context', 'image_caption', 'collection_id',
+                             'collection_title', 'image_order'})
+        data = command.model_dump_json(exclude_none=True, exclude=excluded)
         return hashlib.sha256(data.encode('utf-8')).hexdigest()
+
+    async def _share_requested_original(self, db, *, user_id, space_id, item, requested):
+        if not requested:
+            return
+        from app.yullo.services.sources.resources import resource_settings, resource_state, update_resource
+        from app.yullo.schemas.knowledge import PublicResourceUpdate
+        setting = (await resource_settings(db, space_id)).get(item.id)
+        current = resource_state(item, setting)
+        if current["public_resource"]:
+            return
+        await update_resource(db, user_id=user_id, space_id=space_id, source_id=item.id,
+            data=PublicResourceUpdate(enabled=True, expected_source_version=item.source_version or 1,
+                                      expected_revision=current["resource_revision"]), commit=False)
 
     async def accept_source(
         self,
@@ -169,11 +220,24 @@ class SourceService:
             )
         elif isinstance(command, FileSourceInput):
             blob_key = command.blob_key
+            if not blob_key.startswith(f'{space_id}/') or '..' in Path(blob_key).parts:
+                raise HTTPException(status_code=422, detail='Invalid source file')
+            if command.image_mode == 'visual':
+                from app.orchestra.ai.embedding.multimodal import visual_available
+                if command.ingest and not visual_available():
+                    raise HTTPException(status_code=503, detail='Visual image search is not configured yet')
+                from app.orchestra.ai.ingestion.image_assets import prepare_image
+                from app.orchestra.ai.ingestion.storage import materialize
+                async with materialize(blob_key) as path:
+                    try:
+                        await asyncio.to_thread(prepare_image, path.read_bytes())
+                    except ValueError as error:
+                        raise HTTPException(422, str(error)) from error
             
         # 2. Begin transaction; lock owned Yullo Space
         # Note: We rely on the caller to have started the transaction. We lock the space.
         stmt = select(Space, YulloSpace).join(YulloSpace, YulloSpace.space_id == Space.id).where(
-            Space.id == space_id
+            Space.id == space_id, Space.product == "yullo"
         ).with_for_update(of=Space)
         row = await db.execute(stmt)
         row = row.first()
@@ -206,26 +270,43 @@ class SourceService:
             if not existing_job:
                 raise HTTPException(status_code=500, detail="Found item but no associated ingestion job")
                 
-            # Refresh timestamps so current retry reflects current execution time
-            now_utc = datetime.utcnow()
-            existing_job.created_at = now_utc
-            existing_job.updated_at = now_utc
-            db.add(existing_job)
+            # Repeated submissions retain real job timestamps and existing evidence.
+            await self._share_requested_original(db, user_id=user_id, space_id=space_id,
+                item=existing_item, requested=command.public_resource)
+            if command.ingest and existing_item.ingestion_status == "stored":
+                return await self.retry_source(db, user_id=user_id, space_id=space_id,
+                    item_id=existing_item.id, idempotency_key=uuid.uuid4())
+            if not command.ingest and source_chunks_enabled(existing_item):
+                await self.set_source_confirmation(db, user_id=user_id, source_id=existing_item.id, is_confirmed=False)
 
             return SourceAccepted(
                 item_id=existing_item.id,
                 job_id=existing_job.id,
                 source_version=existing_item.source_version or 1,
-                status="uploaded"
+                status="stored" if existing_item.ingestion_status == "stored" else "uploaded"
             )
 
         # 4. Insert KnowledgeBaseItem
+        if isinstance(command, FileSourceInput) and command.image_mode == 'visual' and command.collection_id:
+            members = list((await db.scalars(select(KnowledgeBaseItem).where(
+                KnowledgeBaseItem.space_id == space_id,
+                KnowledgeBaseItem.source_metadata['image']['collection_id'].as_string() == str(command.collection_id),
+            ))).all())
+            if len(members) >= 10:
+                raise HTTPException(422, 'A collection can contain up to 10 images')
+            for member in members:
+                image = (member.source_metadata or {}).get('image') or {}
+                if (image.get('context', '') != command.image_context
+                        or image.get('collection_title', '') != command.collection_title
+                        or image.get('order') == command.image_order):
+                    raise HTTPException(409, 'Collection context or image order has changed')
         title = command.title or command.url
         new_item = KnowledgeBaseItem(
             space_id=space_id,
             kb_id=primary_kb_id,
             title=title,
-            ingestion_status="uploaded",
+            ingestion_status="uploaded" if command.ingest else "stored",
+            source_metadata={"ingest_requested": command.ingest, "chunks_enabled": command.ingest, "is_confirmed": command.ingest},
             source_version=1,
             content_hash=request_hash,
             creation_key=creation_key
@@ -237,6 +318,13 @@ class SourceService:
         else:
             new_item.source_locator = blob_key
             new_item.item_type = "document" if isinstance(command, FileSourceInput) else "text"
+
+        if isinstance(command, FileSourceInput) and command.image_mode == 'visual':
+            new_item.source_metadata = {**new_item.source_metadata, 'image': {
+                'mode': 'visual', 'context': command.image_context, 'caption': command.image_caption,
+                'collection_id': str(command.collection_id) if command.collection_id else None,
+                'collection_title': command.collection_title, 'order': command.image_order,
+            }}
             
         db.add(new_item)
         await db.flush()
@@ -262,7 +350,8 @@ class SourceService:
             source_version=1,
             attempt=1,
             idempotency_key=creation_key,
-            status="queued",
+            status="queued" if command.ingest else "cancelled",
+            stage_detail=None if command.ingest else "Saved without ingestion",
             retry_payload=retry_payload,
             dispatch_attempts=0,
             dispatch_after=datetime.utcnow(),
@@ -275,13 +364,16 @@ class SourceService:
         
         await db.flush()
         
+        await self._share_requested_original(db, user_id=user_id, space_id=space_id,
+            item=new_item, requested=command.public_resource)
+
         # 7. Attempt dispatch happens after commit at the router layer or via outbox
         # We just return the accepted state.
         return SourceAccepted(
             item_id=new_item.id,
             job_id=new_job.id,
             source_version=new_item.source_version,
-            status="uploaded"
+            status="uploaded" if command.ingest else "stored"
         )
         
     async def retry_source(
@@ -301,6 +393,11 @@ class SourceService:
         if not item:
             raise HTTPException(status_code=404, detail="Knowledge base item not found")
             
+        if item.ingestion_status == "stored":
+            item.ingestion_status = "queued"
+            item.source_metadata = {**(item.source_metadata or {}), "ingest_requested": True,
+                                    "chunks_enabled": True, "is_confirmed": True}
+
         # Find latest job to get max attempt
         stmt = select(IngestionJob).where(IngestionJob.kb_item_id == item_id).order_by(IngestionJob.attempt.desc())
         latest_job = await db.scalar(stmt)
@@ -312,6 +409,11 @@ class SourceService:
         owner_id = await db.scalar(space_stmt)
         if owner_id != user_id:
             raise HTTPException(status_code=403, detail="Not authorized to modify this space")
+
+        if (item.source_metadata or {}).get('image', {}).get('mode') == 'visual':
+            from app.orchestra.ai.embedding.multimodal import visual_available
+            if not visual_available():
+                raise HTTPException(503, 'Visual image search is not configured yet')
             
         primary_kb_id = item.kb_id
         
@@ -390,6 +492,8 @@ class SourceService:
                 error_msg = latest_job.error
                 
             status_val = item.ingestion_status
+            if status_val == 'ready' and (item.source_metadata or {}).get('indexing_status') == 'failed':
+                status_val = 'ready_to_review'
 
             # Check if job is stale (no updates for >15 minutes)
             is_stale_job = False
@@ -399,7 +503,10 @@ class SourceService:
                 if job_time and job_time < cutoff:
                     is_stale_job = True
 
-            if status_val in ('ready', 'ready_to_review'):
+            if status_val == 'stored':
+                # The cancelled job is intentional: only the original was saved.
+                error_msg = None
+            elif status_val in ('ready', 'ready_to_review'):
                 # Item extraction is already completed and reviewable.
                 # Do not let an abandoned or orphaned running job drag it back to running.
                 if latest_job and job_status == 'running':
@@ -465,6 +572,7 @@ class SourceService:
                 source_assets["link_categories"] = _build_link_categories(source_assets["links"])
 
             sources.append(SpaceSourceResponse(
+                image=meta.get('image'),
                 **resource_state(item, sharing.get(item.id)),
                 id=item.id,
                 source_type=item.item_type,
@@ -480,6 +588,7 @@ class SourceService:
                 is_scanned=meta.get("is_scanned", False),
                 prompt_version=meta.get("prompt_version", "v1"),
                 source_version=item.source_version or 1,
+                file_edition=meta.get("file_edition", 1),
                 error_msg=error_msg,
                 progress=latest_job.progress if latest_job else None,
                 stage=latest_job.stage_detail if latest_job else None,
@@ -494,6 +603,15 @@ class SourceService:
                 created_at=item.created_at
             ))
             
+        # Keep a collection together in upload order without moving unrelated sources.
+        positions = {}
+        for position, source in enumerate(sources):
+            group = (source.image or {}).get('collection_id') or str(source.id)
+            positions.setdefault(group, position)
+        sources.sort(key=lambda source: (
+            positions[(source.image or {}).get('collection_id') or str(source.id)],
+            (source.image or {}).get('order', 0),
+        ))
         return sources
 
     async def get_source(
@@ -527,7 +645,7 @@ class SourceService:
         source_id: UUID,
         is_confirmed: bool,
     ) -> UUID | None:
-        """Pause/resume a source without approving facts or rerunning ingestion."""
+        """Pause/resume indexed knowledge; opting in a stored original starts its first ingestion."""
         item = await db.scalar(
             select(KnowledgeBaseItem)
             .join(Space, Space.id == KnowledgeBaseItem.space_id)
@@ -547,6 +665,10 @@ class SourceService:
         item.source_metadata = metadata
 
         if is_confirmed:
+            if item.ingestion_status == "stored":
+                accepted = await self.retry_source(db, user_id=user_id, space_id=item.space_id,
+                    item_id=item.id, idempotency_key=uuid.uuid4())
+                return accepted.job_id
             await db.execute(update(YulloSpace).where(YulloSpace.space_id == item.space_id)
                              .values(context_version=YulloSpace.context_version + 1))
             return None
@@ -707,11 +829,21 @@ class SourceService:
             try:
                 from app.orchestra.ai.knowledge.vector_store import get_vector_store
                 await asyncio.to_thread(get_vector_store().delete_client_doc, str(item.space_id), doc_id_to_delete)
+                await asyncio.to_thread(get_vector_store().delete_visual_doc, str(item.space_id), doc_id_to_delete)
             except Exception as vec_err:
                 cleanup_errors.append("vector_chunks")
                 logger.warning("Failed to delete vector chunks for item %s: %s", source_id, vec_err)
                 
         # 1.5 Purge original blob file from storage
+        if (item.source_metadata or {}).get('image', {}).get('mode') == 'visual':
+            from app.yullo.services.sources.visual import rendition_key
+            from app.orchestra.ai.ingestion.storage import delete as delete_rendition
+            versions = {item.source_version or 1, *(job.source_version for job in jobs if job.source_version)}
+            for version in versions:
+                try:
+                    await delete_rendition(rendition_key(item.space_id, item.id, version))
+                except Exception:
+                    cleanup_errors.append('image_rendition')
         if item.source_locator and item.item_type != "url":
             try:
                 from app.orchestra.ai.ingestion.storage import delete as storage_delete

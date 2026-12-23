@@ -1,9 +1,11 @@
-from pydantic import BaseModel, Field, constr
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime
 import uuid
+from app.yullo.services.sources.contracts import SourceUseOptions, UrlSourceInput
 
 class SpaceSourceResponse(BaseModel):
+    image: Optional[Dict[str, Any]] = None
     public_resource: bool = False
     resource_revision: int = 0
     id: uuid.UUID
@@ -21,6 +23,7 @@ class SpaceSourceResponse(BaseModel):
     is_scanned: Optional[bool] = False
     prompt_version: Optional[str] = "v1"
     source_version: Optional[int] = 1
+    file_edition: int = 1
     error_msg: Optional[str] = None
     progress: Optional[int] = None
     stage: Optional[str] = None
@@ -46,6 +49,15 @@ class SourceDeleteRequest(BaseModel):
     derived_data: Literal["purge", "retain_for_review"] = "purge"
     expected_source_version: Optional[int] = Field(None, ge=1)
 
+class OnboardingProfileInputs(BaseModel):
+    """Owner-only unfinished inputs; never authority for public profile fields."""
+    handle: str = Field("", max_length=50, pattern=r"^[a-z0-9_-]*$")
+    website: str = Field("", max_length=500)
+    presence: Literal["", "online", "physical", "both", "mobile"] = ""
+
+    model_config = {"extra": "forbid"}
+
+
 class DraftSpaceResponse(BaseModel):
     id: uuid.UUID
     purpose: Optional[str]
@@ -55,14 +67,17 @@ class DraftSpaceResponse(BaseModel):
     current_step: str
     status: str
     sources: List[SpaceSourceResponse] = []
+    profile_inputs: OnboardingProfileInputs | None = None
 
     class Config:
         from_attributes = True
 
 class OnboardingDraftCreate(BaseModel):
+    keep_draft_id: uuid.UUID | None = None
     purpose: str = Field(..., description="person | creator | business | organization")
 
 class OnboardingDraftUpdate(BaseModel):
+    space_id: uuid.UUID | None = None
     name: Optional[str] = None
     purpose: Optional[str] = None
     handle: Optional[str] = None
@@ -72,22 +87,29 @@ class OnboardingDraftUpdate(BaseModel):
     category_source: Optional[str] = None
     logo_url: Optional[str] = None
     image_url: Optional[str] = None
+    profile_inputs: OnboardingProfileInputs | None = None
 
 class HandleValidateRequest(BaseModel):
+    space_id: uuid.UUID | None = None
     handle: str
 
 class HandleValidateResponse(BaseModel):
     valid: bool
     reason: Optional[str] = None
 
-class SourceUrlRequest(BaseModel):
+class SourceUrlRequest(SourceUseOptions):
     space_id: Optional[uuid.UUID] = None
     url: str
     title: Optional[str] = None
     source_type: str = Field("website", description="website | instagram | linkedin | youtube | other")
     background: bool = False
 
-class SourceTextRequest(BaseModel):
+    @field_validator("url")
+    @classmethod
+    def valid_source_url(cls, value: str) -> str:
+        return UrlSourceInput(url=value).url
+
+class SourceTextRequest(SourceUseOptions):
     space_id: Optional[uuid.UUID] = None
     text: str
     title: Optional[str] = None

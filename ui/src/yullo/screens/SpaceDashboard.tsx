@@ -1,16 +1,15 @@
 import { isAxiosError } from 'axios';
-import { spaceBranch, spaceItemLabel, useSpaceHierarchy } from '../api/spaces';
+import { hierarchyKey, spaceBranch, spacePath, spaceItemLabel, useSpaceHierarchy } from '../api/spaces';
 import React, { useState } from 'react';
 import { useSpaceEntities } from '../api/entityQueries';
 import { useParams, Link, useNavigate, Outlet } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { CopyProfileLink } from '../components/CopyProfileLink';
 import { useYulloAppStore } from '../store/useYulloAppStore';
 import { IconTooltip } from '../forms/core/IconTooltip';
 import { formsApi } from '../api/forms';
 import { yulloOnboardingApi } from '../api/onboarding';
-import { useAppStore } from '../../store/useAppStore';
-import { Card } from '../../components/ui/Card';
-import { CalendarDays, Clock3, MapPin, ArrowLeft, ArrowRight, Eye, Layers, Table, Database, SlidersHorizontal, Info } from 'lucide-react';
+import { CalendarDays, Clock3, MapPin, ArrowRight, Eye, Table, Database, SlidersHorizontal, Info, Pencil } from 'lucide-react';
 import { YulloAppHeader } from '../components/YulloAppHeader';
 import { Locations } from '../forms/Locations';
 import { BookingLinks } from '../forms/BookingLinks';
@@ -22,16 +21,16 @@ import { VectorChunksManagerModal } from '../components/VectorChunksManagerModal
 import { getBaseDomain } from '../config';
 import { presentationAccent } from './appearance/presentation/themeTokens';
 import { SubspaceInfo } from '../forms/subspaces/SubspaceInfo';
+import { OverviewMarkdown } from '../forms/subspaces/OverviewMarkdown';
 import { useArtworkAccent } from './appearance/hooks/useArtworkAccent';
 
 export function SpaceDashboard() {
   const { spaceId } = useParams<{ spaceId: string }>();
   const navigate = useNavigate();
-  const { token } = useAppStore();
   const ownerId = useYulloAppStore(state => state.user?.id);
   const [discoveryError, setDiscoveryError] = useState<{ spaceId: string; message: string } | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
-  const [publicationError, setPublicationError] = useState<{ spaceId?: string; message: string } | null>(null);
+  const [publicationError, setPublicationError] = useState<{ spaceId?: string; revision?: number; message: string } | null>(null);
   const [isEntityManagerOpen, setIsEntityManagerOpen] = useState(false);
   const [isVectorChunksOpen, setIsVectorChunksOpen] = useState(false);
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
@@ -54,10 +53,15 @@ export function SpaceDashboard() {
     onMutate: () => setPublicationError(null),
     onSuccess: (data) => {
       queryClient.setQueryData(['identity', spaceId], data);
+      void queryClient.invalidateQueries({ queryKey: ['yullo', 'appearance', spaceId] });
+      void queryClient.invalidateQueries({ queryKey: hierarchyKey(ownerId) });
+      void queryClient.invalidateQueries({ queryKey: ['yullo-home'] });
+      void queryClient.invalidateQueries({ queryKey: ['yullo-public-directory'] });
     },
     onError: error => {
       const detail = isAxiosError(error) && error.response?.status === 409 ? error.response.data?.detail : null;
-      setPublicationError({ spaceId, message: typeof detail === 'string' ? detail : 'Could not update visibility. Try again shortly.' });
+      void queryClient.invalidateQueries({ queryKey: ['identity', spaceId] });
+      setPublicationError({ spaceId, revision: identity?.revision, message: typeof detail === 'string' ? detail : 'Could not update visibility. Try again shortly.' });
     },
   });
 
@@ -83,7 +87,7 @@ export function SpaceDashboard() {
   const entities = useSpaceEntities(spaceId!);
   const hierarchy = useSpaceHierarchy();
   const branch = spaceBranch(hierarchy.data ?? [], spaceId);
-  const publicPath = branch.length ? branch.map(node => node.slug).join('/') : identity?.slug;
+  const publicPath = spacePath(branch, identity?.slug);
 
   const currentNode = branch[branch.length - 1];
   const isChild = !!currentNode?.parent_space_id;
@@ -126,20 +130,39 @@ export function SpaceDashboard() {
         <div className={`relative min-w-0 w-full flex-1 ${isChild ? "pr-28" : "pr-14"}`}>
           {spaceId && identity && <div className="absolute right-0 top-0 flex items-center gap-2">{isChild && <BeaconControl spaceId={spaceId} title={identity.display_name} cover={identity.logo_url} locations={approved} />}<Subspaces key={`subspaces:${spaceId}`} spaceId={spaceId} /></div>}
           <h1 className="text-[28px] md:text-[36px] font-[Satoshi] font-medium tracking-tight text-[var(--text-primary)]">
-            {isLoading ? 'Loading Space...' : identity?.display_name || 'Unnamed Space'}
-          </h1>
-          {identity?.slug && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mt-3">
-              <a 
-                href={`/${publicPath}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={`${getBaseDomain()}/${publicPath}`}
-                className="inline-flex min-w-0 max-w-full items-center text-[15px] font-[Instrument_Sans] text-[var(--network-cyan,var(--accent-solid))] hover:underline"
+            {identity ? (
+              <Link
+                to={`/yullo/spaces/${spaceId}/identity/edit`}
+                aria-label={`Edit Space name: ${identity.display_name || 'Unnamed Space'}`}
+                title="Click to edit Space name"
+                className="group inline-flex max-w-full items-center gap-3 rounded-lg text-inherit hover:text-[var(--accent-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]"
               >
-                <span className="truncate">{getBaseDomain()}/{publicPath}</span>
-                <ArrowRight className="shrink-0 w-4 h-4 ml-1 opacity-70 transform -rotate-45" />
-              </a>
+                <span className="break-words min-w-0">{identity.display_name || 'Unnamed Space'}</span>
+                <Pencil aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent-ink)]" />
+              </Link>
+            ) : isLoading ? 'Loading Space...' : 'Unnamed Space'}
+          </h1>
+          {identity?.slug?.startsWith('draft-') && (
+            <Link className="inline-flex min-h-11 items-center text-[var(--accent-ink)] underline" to={`/yullo/spaces/${spaceId}/identity/edit`}>Set a public address to go live</Link>
+          )}
+          {identity?.slug && publicPath && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mt-3">
+              <div className="inline-flex min-w-0 max-w-full items-center gap-1">
+                <a
+                  href={`/${publicPath}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`${getBaseDomain()}/${publicPath}`}
+                  className="inline-flex min-w-0 max-w-full items-center text-[15px] font-[Instrument_Sans] text-[var(--network-cyan,var(--accent-solid))] hover:underline"
+                >
+                  <span className="truncate">{getBaseDomain()}/{publicPath}</span>
+                  <ArrowRight className="shrink-0 w-4 h-4 ml-1 opacity-70 transform -rotate-45" />
+                </a>
+                {isLive && spaceId && branch[0]?.parent_space_id === null &&
+                  branch.every(node => node.active && node.status === 'live') && (
+                    <CopyProfileLink compact key={publicPath} spaceId={spaceId} url={new URL('/' + publicPath, window.location.origin).href} />
+                  )}
+              </div>
 
               <div className="flex items-center gap-2">
                 <span className={`flex items-center gap-1.5 text-[14px] font-[Instrument_Sans] font-medium ${isLive ? 'text-[#10b981]' : 'text-[var(--text-secondary)]'}`}>
@@ -162,7 +185,7 @@ export function SpaceDashboard() {
           )}
           {identity && spaceId && <div className="mt-5 max-w-sm border-t border-[var(--border)] pt-4">
             <div className="flex items-center gap-2">
-              <span id={`app-discovery-${spaceId}`} className="text-sm font-medium">App discovery</span>
+              <span id={`app-discovery-${spaceId}`} className="text-sm font-medium">Show in Explore</span>
               <IconTooltip label="Who can discover this app?" description="When enabled, this page can appear in Explore apps once it and its parent pages are live. Turning it off removes the Explore listing; the public link still works. Each subspace has its own setting.">
                 <button type="button" aria-label="About app discovery" className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"><Info size={15} /></button>
               </IconTooltip>
@@ -175,17 +198,17 @@ export function SpaceDashboard() {
                 </span>
               </button>
             </div>
-            <p id={`app-discovery-description-${spaceId}`} className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{discoveryMutation.isPending ? 'Saving discovery setting…' : 'Let people find this page in Explore apps when it’s live.'}</p>
+            <p id={`app-discovery-description-${spaceId}`} className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{discoveryMutation.isPending ? 'Saving discovery setting…' : 'When this is off, anyone with the live link can still open the page. Choose Hide to make it private.'}</p>
             {discoveryError?.spaceId === spaceId && <p role="alert" className="mt-2 text-xs text-[var(--critical)]">{discoveryError.message}</p>}
           </div>}
         </div>
         </div>
 
-        {publicationError && publicationError.spaceId === spaceId && <p role="alert" className="mb-5 text-sm text-[var(--critical)]">{publicationError.message}</p>}
+        {publicationError && publicationError.spaceId === spaceId && publicationError.revision === identity?.revision && <p role="alert" className="mb-5 text-sm text-[var(--critical)]">{publicationError.message}</p>}
         {isChild && <section className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
           <p className="flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)]">{isEvent && <CalendarDays size={16} aria-hidden="true" />}{currentNode.space_type.charAt(0).toUpperCase() + currentNode.space_type.slice(1)} · Part of {branch[branch.length - 2]?.name}</p>
           <p className="mt-2 text-xs text-[var(--text-secondary)]">Changes here apply only to this {itemLabel}.</p>
-          {identity?.description && <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed">{identity.description}</p>}
+          {identity?.description && <OverviewMarkdown text={identity.description} className="mt-3 text-sm" />}
           <div className="mt-4"><SubspaceInfo fields={identity?.subspace_fields} /></div>
           {isEvent && <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-sm text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-2"><CalendarDays size={16} aria-hidden="true" />{validStart ? validStart.toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Date to be confirmed'}</span>

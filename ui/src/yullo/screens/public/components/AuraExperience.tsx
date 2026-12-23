@@ -12,6 +12,7 @@ import { AppearancePreviewContent } from '../../appearance/preview/types'
 interface AuraExperienceProps {
   space: PublicSpace
   presentation: SpacePresentationConfig
+  headerIdentity?: boolean
   heroAssetUrl?: string
   heroAssetAltText?: string
   viewState: AuraViewState
@@ -21,7 +22,7 @@ interface AuraExperienceProps {
   previewContent?: AppearancePreviewContent
 }
 
-export function AuraExperience({ space, presentation, heroAssetUrl, heroAssetAltText, viewState, chat, onMessageSent, onIdentityVisibilityChange, previewContent }: AuraExperienceProps) {
+export function AuraExperience({ space, presentation, headerIdentity, heroAssetUrl, heroAssetAltText, viewState, chat, onMessageSent, onIdentityVisibilityChange, previewContent }: AuraExperienceProps) {
   const hasMessages = chat.messages.length > 0 || viewState === 'conversation' || viewState === 'transitioning'
   const viewportRef = useRef<HTMLDivElement>(null)
   const followOutputRef = useRef(true)
@@ -55,6 +56,7 @@ export function AuraExperience({ space, presentation, heroAssetUrl, heroAssetAlt
         <AuraIntro 
           space={space} 
           presentation={presentation}
+          headerIdentity={headerIdentity}
           heroAssetUrl={heroAssetUrl}
           heroAssetAltText={heroAssetAltText}
           onSelectPrompt={handleSend} 
@@ -66,7 +68,7 @@ export function AuraExperience({ space, presentation, heroAssetUrl, heroAssetAlt
         
         {hasMessages && (
           <MessageList 
-            spaceId={space.id!}
+            space={space}
             messages={chat.messages} 
             isTyping={chat.isTyping} 
             onRetry={chat.retryLastMessage}

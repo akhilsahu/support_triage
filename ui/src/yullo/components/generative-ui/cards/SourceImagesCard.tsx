@@ -12,7 +12,7 @@ export function ChatSourceImage({ spaceId, imageId }: { spaceId: string; imageId
       if (!response.ok) throw new Error('Image unavailable')
       const data = await response.json()
       if (data.id !== imageId || typeof data.url !== 'string' || typeof data.caption !== 'string' || typeof data.sourceTitle !== 'string') throw new Error('Image unavailable')
-      return data as { id: string; url: string; caption: string; sourceTitle: string; title?: string; sourceUrl?: string; destinationUrl?: string; linkKind?: 'item' | 'source' }
+      return data as { id: string; url: string; caption: string; sourceTitle: string; title?: string; sourceUrl?: string; destinationUrl?: string; linkKind?: 'item' | 'source'; pdfPage?: number }
     },
     staleTime: 0,
     gcTime: 0,
@@ -23,14 +23,15 @@ export function ChatSourceImage({ spaceId, imageId }: { spaceId: string; imageId
   if (query.isError || !query.data) return <CardUnavailable onRetry={() => { void query.refetch() }} />
   const href = safeUrl(query.data.destinationUrl) || safeUrl(query.data.sourceUrl)
   const host = href ? new URL(href, window.location.origin).hostname.replace(/^www\./, '') : ''
-  const label = query.data.linkKind === 'item' ? 'View details' : host ? `Visit ${host}` : 'View source'
+  const pdfPage = query.data.pdfPage
+  const label = pdfPage ? `Open PDF at page ${pdfPage}` : query.data.linkKind === 'item' ? 'View details' : host ? `Visit ${host}` : 'View source'
   return <figure className="flex h-full min-w-0 flex-col overflow-hidden rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] bg-[var(--presentation-surface)]">
-    <div className="aspect-[4/3] w-full overflow-hidden p-2 [&>img]:h-full [&>img]:max-h-full">
+    <div className={pdfPage ? 'w-full overflow-hidden p-2' : 'aspect-[4/3] w-full overflow-hidden p-2 [&>img]:h-full [&>img]:max-h-full'}>
       <SourceImage src={query.data.url} alt={query.data.title || query.data.caption} />
     </div>
     <figcaption className="flex flex-1 flex-col p-3 text-sm text-[var(--presentation-muted)]">
       {query.data.title && <h4 className="mb-1 line-clamp-2 font-semibold text-[var(--presentation-text)]">{query.data.title}</h4>}
-      {query.data.caption !== query.data.title && <p className="line-clamp-2 leading-relaxed" title={query.data.caption}>{query.data.caption}</p>}
+      {pdfPage ? <p>{query.data.sourceTitle}</p> : query.data.caption !== query.data.title && <p className="line-clamp-2 leading-relaxed" title={query.data.caption}>{query.data.caption}</p>}
       {href
         ? <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label}: ${query.data.title || query.data.sourceTitle}`} className="mt-auto inline-flex items-center gap-1 pt-3 font-medium underline underline-offset-4 text-[var(--presentation-accent-ink)]">{label} <span aria-hidden="true">↗</span></a>
         : <p className="mt-auto line-clamp-1 pt-3">Source: {query.data.sourceTitle}</p>}

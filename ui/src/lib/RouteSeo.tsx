@@ -167,8 +167,8 @@ export function RouteSeo() {
       const pageKey = pathname === '/what-we-do' ? 'manifesto' : pathname.split('/').filter(Boolean).slice(-1)[0]
       const page = pageKey && Object.prototype.hasOwnProperty.call(yulloPublicPages, pageKey) ? yulloPublicPages[pageKey as YulloPublicPage] : undefined
       const landing = pathname === '/' || pathname === '/yullo'
-      const title = page ? `${page.label} — Yullo` : pathname === '/yullo/explore' ? 'Explore apps — Yullo' : landing ? yulloConfig.nomenclature.title : 'Yullo'
-      const description = page?.description || (pathname === '/yullo/explore' ? 'Find a public Yullo Space, tap its icon and start a conversation with its Aura.' : landing ? yulloConfig.nomenclature.heroSubtitle : 'Your Space, powered by Aura.')
+      const title = page ? `${page.label} — Yullo` : pathname === '/yullo/explore' ? 'Explore profiles — Yullo' : landing ? yulloConfig.nomenclature.title : 'Yullo'
+      const description = page?.description || (pathname === '/yullo/explore' ? 'Find a public Yullo Space, tap its icon and start a conversation with its Aura.' : landing ? yulloConfig.nomenclature.heroSubtitle : 'Ask questions about this profile on Yullo.')
       document.title = title
       upsertMeta('name', 'description', description)
       upsertMeta('name', 'author', 'Yullo')
@@ -176,15 +176,17 @@ export function RouteSeo() {
       upsertMeta('property', 'og:title', title)
       upsertMeta('property', 'og:description', description)
       upsertMeta('property', 'og:url', `${window.location.origin}${pathname}`)
-      document.head.querySelector('meta[property="og:image"]')?.remove()
+      upsertMeta('property', 'og:image', 'https://yullo.co/yullo/share.png')
+      upsertMeta('name', 'twitter:card', 'summary_large_image')
       upsertMeta('name', 'twitter:title', title)
       upsertMeta('name', 'twitter:description', description)
-      document.head.querySelector('meta[name="twitter:image"]')?.remove()
-      upsertMeta('name', 'robots', /^\/yullo\/(?:home|spaces|onboarding|auth)(?:\/|$)/.test(pathname) ? 'noindex, nofollow' : 'index, follow')
+      upsertMeta('name', 'twitter:image', 'https://yullo.co/yullo/share.png')
+      upsertMeta('name', 'robots', /^\/yullo\/(?:home|account|spaces|onboarding|auth)(?:\/|$)/.test(pathname) ? 'noindex, nofollow' : 'index, follow')
       document.getElementById(STRUCTURED_DATA_ID)?.remove()
       upsertCanonical(`${window.location.origin}${pathname}`)
       return
     }
+    upsertMeta('name', 'twitter:card', 'summary')
     upsertMeta('name', 'author', BRAND)
     upsertMeta('property', 'og:site_name', BRAND)
     upsertMeta('property', 'og:image', `${SITE}/favicon.jpg`)

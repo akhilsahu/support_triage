@@ -6,6 +6,8 @@ returns a fresh dictionary; these factories create the library-specific objects.
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import structlog
 
 logger = structlog.get_logger()
@@ -146,6 +148,13 @@ def build_chroma_embedding_function(cfg=None):
         return None
 
 
+@lru_cache(maxsize=4)
+def _query_embedding_client(api_key, base_url):
+    """Reuse synchronous HTTP connections across searches with the same credentials."""
+    from openai import OpenAI
+    return OpenAI(api_key=api_key, base_url=base_url)
+
+
 def build_agno_embedder(cfg=None):
     """Agno OpenAIEmbedder for the knowledge/read path. None if agno missing."""
     from app.orchestra.ai.config import get_embedding_config
@@ -159,6 +168,7 @@ def build_agno_embedder(cfg=None):
             id=cfg['model'],
             dimensions=cfg['dimensions'],
             api_key=cfg['api_key'],
+            openai_client=_query_embedding_client(cfg['api_key'], cfg['base_url'] or None),
         )
         if cfg['base_url']:
             kwargs["base_url"] = cfg['base_url']

@@ -34,6 +34,7 @@ export type QuickInsight = {
 
 export type HomeSpace = PulseSpace & {
   handle: string;
+  conversationCount7d?: number;
   description?: string;
   avatarUrl?: string;
   monogram?: string;

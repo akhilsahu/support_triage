@@ -6,8 +6,6 @@ import { ArrowLeft } from 'lucide-react'
 import { AuthBrandPanel } from '../components/auth/AuthBrandPanel'
 import { AuthPanel } from '../components/auth/AuthPanel'
 import { AuthBrandNetwork } from '../components/auth/AuthBrandNetwork'
-import { yulloOnboardingApi } from '../api/onboarding'
-import { isAxiosError } from 'axios'
 
 function safeChatReturn(value: string | null) {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null
@@ -39,13 +37,8 @@ export function YulloAuth() {
       return
     }
     if (claiming) {
-      try {
-        // The new-Space screen resets drafts. Resume saved work before opening it.
-        const draft = await yulloOnboardingApi.getDraft()
-        navigate(`/yullo/spaces/${encodeURIComponent(draft.id)}/identity/edit`, { replace: true })
-      } catch (error) {
-        navigate(isAxiosError(error) && error.response?.status === 404 ? claimDestination : '/yullo/home', { replace: true })
-      }
+      // Resume private drafts through the same three-step review as new profiles.
+      navigate(claimDestination, { replace: true })
       return
     }
     navigate(returnTo || '/yullo/home', { replace: true })

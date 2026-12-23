@@ -1,0 +1,27 @@
+# Multi-process deployment. Restore the existing index before enabling this overlay.
+services:
+  chroma:
+    image: chromadb/chroma:1.5.9
+    volumes:
+      - chroma_data:/data
+    networks:
+      - multiagent-network
+  api:
+    environment: &chroma_client
+      CHROMA_SERVER_HOST: chroma
+      CHROMA_PERSIST_DIR: /var/lock/orchestra-chroma
+    volumes:
+      - chroma_locks:/var/lock/orchestra-chroma
+    depends_on:
+      chroma:
+        condition: service_started
+  celery-worker:
+    environment: *chroma_client
+    volumes:
+      - chroma_locks:/var/lock/orchestra-chroma
+    depends_on:
+      chroma:
+        condition: service_started
+volumes:
+  chroma_data:
+  chroma_locks:

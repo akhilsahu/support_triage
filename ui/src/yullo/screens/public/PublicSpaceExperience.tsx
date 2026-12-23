@@ -4,11 +4,12 @@ import { useAuraChat } from '../../hooks/useAuraChat'
 import { useChatAccount } from '../../hooks/useChatAccount'
 import { auraAccountsEnabled } from '../../services/aura'
 import { resolvePresentationConfig } from '../appearance/presentation/presentationResolver'
-import { presentationThemeStyle } from '../appearance/presentation/themeTokens'
+import { eventArtworkThemeStyle, presentationThemeStyle } from '../appearance/presentation/themeTokens'
 import { useArtworkAccent } from '../appearance/hooks/useArtworkAccent'
 import { AuraExperience } from './components/AuraExperience'
 import { PublicHeader } from './components/PublicHeader'
 import { PublicNetworkBackground } from './components/PublicNetworkBackground'
+import { ReaderChat } from './components/ReaderPage'
 import { ConversationSidebar } from './components/ConversationSidebar'
 import type { AuraViewState } from './PublicYulloLink'
 
@@ -57,8 +58,15 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
       : space.heroAsset?.url || `/api/v1/yullo/public/assets/${assetId}`
     : space.isSubspace || presentation.hero.layout !== 'centered' || presentation.backgroundTreatment === 'image' ? space.avatarUrl : undefined
   const usesBackgroundImage = !space.isSubspace && Boolean(heroAssetUrl) && (presentation.backgroundTreatment === 'image' || presentation.hero.layout === 'image_background')
+  const headerIdentity = !space.isSubspace && !assetId && !usesBackgroundImage
+    && !space.locationLabel && !space.bookingLinks?.length && !space.subspaceFields
+    && presentation.sections.some(section => section.type === 'identity' && section.visible)
   const themeStyle = presentationThemeStyle(presentation)
-  if (space.isSubspace && presentation.backgroundTreatment === 'image') {
+  const immersiveEvent = space.isSubspace && space.pageDetails?.spaceType === 'event' &&
+    presentation.hero.layout === 'image_background' && Boolean(heroAssetUrl)
+  if (immersiveEvent && !presentation.backgroundColor) {
+    Object.assign(themeStyle, eventArtworkThemeStyle(presentation, artworkColor))
+  } else if (space.isSubspace && presentation.backgroundTreatment === 'image') {
     themeStyle['--presentation-canvas'] = `color-mix(in srgb, var(--presentation-artwork-accent) 8%, ${themeStyle['--presentation-canvas']})`
   }
 
@@ -71,6 +79,11 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
   }
 
   return (
+    <ReaderChat.Provider value={{ busy: chat.isSending || signingOut, send: (question, selection) => {
+      setHistoryOpen(false)
+      handleMessageSent()
+      void chat.sendMessage(question, selection)
+    } }}>
     <div
       className={`yullo-public relative w-full overflow-hidden bg-[var(--presentation-canvas)] text-[var(--presentation-text)] font-[Instrument_Sans] transition-colors duration-200 ${preview ? 'h-full min-h-0' : 'min-h-[100dvh]'}`}
       style={{ ...themeStyle, '--presentation-artwork-accent': artworkColor || 'var(--presentation-accent)' } as CSSProperties}
@@ -98,11 +111,11 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
         />
       </div>
       <div className={`relative z-10 flex flex-col pb-[env(safe-area-inset-bottom)] ${preview ? 'h-full' : 'h-[100dvh]'}`}>
-        <PublicHeader space={space} identityVisible={identityVisible}
+        <PublicHeader space={space} identityVisible={identityVisible} headerIdentity={headerIdentity} showDescription={viewState === 'empty' && !chat.messages.length}
           signInHref={signInHref} accountName={accountName} busy={chat.isSending || signingOut}
-          historyOpen={historyOpen} historyId={preview ? undefined : historyId}
-          onHistoryToggle={preview ? undefined : () => {
-            chat.refreshHistory()
+          historyOpen={historyOpen} historyId={historyId}
+          onHistoryToggle={preview && !space.ownerPreview ? undefined : () => {
+            if (!preview) chat.refreshHistory()
             setHistoryOpen(open => !open)
           }} />
         {account.error && <p role="status" className="px-6 py-2 text-sm text-[var(--presentation-muted)]">{account.error} <button type="button" onClick={account.retry} className="underline">Try again</button></p>}
@@ -111,6 +124,7 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
         <AuraExperience
           key={conversationViewKey}
           space={space}
+          headerIdentity={headerIdentity}
           presentation={presentation}
           heroAssetUrl={usesBackgroundImage ? undefined : heroAssetUrl}
           heroAssetAltText={space.heroAsset?.altText || ''}
@@ -121,9 +135,10 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
           previewContent={previewContent || space.landingContent}
         />
       </div>
-      {!preview && <ConversationSidebar
+      {(!preview || space.ownerPreview) && <ConversationSidebar
         id={historyId}
-        spaceId={space.id}
+        spaceId={preview ? undefined : space.id}
+        previewFiles={preview ? space.readerResources || [] : undefined}
         open={historyOpen}
         onOpenChange={setHistoryOpen}
         history={chat.history}
@@ -159,5 +174,6 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
         }}
       />}
     </div>
+    </ReaderChat.Provider>
   )
 }

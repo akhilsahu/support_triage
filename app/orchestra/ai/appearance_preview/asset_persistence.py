@@ -286,16 +286,10 @@ async def update_asset(
 
 
 def config_references_asset(config: dict | None, asset_id: UUID) -> bool:
-    target = str(asset_id)
-
-    def walk(value: object) -> bool:
-        if isinstance(value, dict):
-            return any(walk(item) for item in value.values())
-        if isinstance(value, list):
-            return any(walk(item) for item in value)
-        return str(value) == target
-
-    return walk(config or {})
+    config = config or {}
+    hero = config.get("hero") or {}
+    reader = config.get("reader") or {}
+    return str(asset_id) == str(hero.get("assetId") or hero.get("asset_id")) or str(asset_id) in reader.get("ids", [])
 
 
 async def archive_asset(

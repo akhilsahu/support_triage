@@ -5,20 +5,31 @@ import {
   X, Upload, FileText, HelpCircle, Globe, Loader2, AlertTriangle, 
   Search, Check, RefreshCw, Lock, Image as ImageIcon
 } from 'lucide-react';
-import { yulloOnboardingApi } from '../api/onboarding';
+import { yulloOnboardingApi, DEFAULT_SOURCE_USE, type SourceUseOptions } from '../api/onboarding';
+import { SourceUseFields } from '../forms/core/SourceUseFields';
 import type { SourceItem } from './SourceUnderstandingCard';
 
 export type KnowledgeModalTab = 'link' | 'upload' | 'text' | 'qna' | 'images';
 export type UploadStage = 'select' | 'processing' | 'preview' | 'full_processing';
 type LinkStage = 'entry' | 'preview';
 
+function ImagePreview({ file }: { file: File }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const value = URL.createObjectURL(file);
+    setUrl(value);
+    return () => URL.revokeObjectURL(value);
+  }, [file]);
+  return url ? <img src={url} alt={file.name} className="h-16 w-16 shrink-0 rounded-md object-contain" /> : null;
+}
+
 interface AddKnowledgeModalProps {
   isOpen: boolean;
   initialTab?: KnowledgeModalTab;
   onClose: () => void;
-  onAddLink: (url: string, title?: string, background?: boolean) => Promise<SourceItem | void>;
-  onUploadFile: (file: File) => Promise<string | void>;
-  onAddText: (title: string, text: string) => Promise<void>;
+  onAddLink: (url: string, title?: string, background?: boolean, options?: SourceUseOptions) => Promise<SourceItem | void>;
+  onUploadFile: (file: File, options?: SourceUseOptions) => Promise<string | void>;
+  onAddText: (title: string, text: string, options?: SourceUseOptions) => Promise<void>;
   onSourceChanged?: () => Promise<void> | void;
   onProcessingStarted?: (source: SourceItem) => void;
 }
@@ -33,6 +44,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
   onSourceChanged,
   onProcessingStarted,
 }) => {
+  const [sourceUse, setSourceUse] = useState<SourceUseOptions>(DEFAULT_SOURCE_USE);
   const [activeTab, setActiveTab] = useState<KnowledgeModalTab>(initialTab);
   const [url, setUrl] = useState('');
   const [urlTitle, setUrlTitle] = useState('');
@@ -41,7 +53,13 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [images, setImages] = useState<{ file: File; status: 'queued' | 'uploading' | 'submitted' | 'failed' }[]>([]);
+  const [images, setImages] = useState<{ file: File; uploadId: string; caption: string; status: 'queued' | 'uploading' | 'submitted' | 'failed' }[]>([]);
+  const [imageMode, setImageMode] = useState<'text' | 'visual'>('visual');
+  const [visualAvailable, setVisualAvailable] = useState<boolean | null>(null);
+  const [collectionId, setCollectionId] = useState(() => crypto.randomUUID());
+  const [collectionTitle, setCollectionTitle] = useState('');
+  const [imageContext, setImageContext] = useState('');
+  const [keepTogether, setKeepTogether] = useState(true);
 
   // Two-Stage Resumable Upload Flow state
   const [uploadStage, setUploadStage] = useState<UploadStage>('select');
@@ -61,6 +79,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
 
   useEffect(() => {
     setActiveTab(initialTab);
+    setSourceUse(DEFAULT_SOURCE_USE);
     setUploadStage('select');
     setUploadProgress(0);
     setErrorMsg(null);
@@ -69,7 +88,19 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
     setLinkStage('entry');
     setLinkPreview(null);
     setImages([]);
+    setCollectionId(crypto.randomUUID()); setCollectionTitle(''); setImageContext('');
+    setKeepTogether(true); setImageMode('visual');
   }, [initialTab, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'images') return;
+    let active = true;
+    setVisualAvailable(null);
+    yulloOnboardingApi.getSourceCapabilities().then(value => {
+      if (active) setVisualAvailable(value.visual_images);
+    }).catch(() => { if (active) setVisualAvailable(false); });
+    return () => { active = false; };
+  }, [isOpen, activeTab]);
 
   if (!isOpen) return null;
 
@@ -86,17 +117,28 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
     activeTab === 'upload' ? (uploadStage === 'select' && !selectedFile) :
     activeTab === 'text' ? !textContent.trim() :
     activeTab === 'qna' ? (!question.trim() || !answer.trim()) :
-    activeTab === 'images' ? !images.some(image => image.status === 'queued' || image.status === 'failed') : false
+    activeTab === 'images' ? (!images.some(image => image.status === 'queued' || image.status === 'failed') ||
+      (sourceUse.ingest && imageMode === 'visual' && visualAvailable !== true)) : false
   );
 
   const startRealProcessing = async (file?: File) => {
     const fileToProcess = file || selectedFile;
     if (!fileToProcess) return;
+    if (!sourceUse.ingest) {
+      setIsLoading(true); setErrorMsg(null);
+      try {
+        await onUploadFile(fileToProcess, sourceUse);
+        await onSourceChanged?.();
+        onClose();
+      } catch { setErrorMsg('Could not save the original file. Please try again.'); }
+      finally { setIsLoading(false); }
+      return;
+    }
     setUploadStage('processing');
     setUploadProgress(10);
     setErrorMsg(null);
     try {
-      const sourceId = await onUploadFile(fileToProcess);
+      const sourceId = await onUploadFile(fileToProcess, sourceUse);
       if (!sourceId) {
         throw new Error('Failed to start ingestion job');
       }
@@ -166,7 +208,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      await onAddLink(formattedUrl, urlTitle.trim() || undefined, true);
+      await onAddLink(formattedUrl, urlTitle.trim() || undefined, true, sourceUse);
       await onSourceChanged?.();
       onClose();
     } catch (err: any) {
@@ -182,10 +224,14 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
         if (image.status === 'submitted') continue;
         setImages(previous => previous.map((item, i) => i === index ? { ...item, status: 'uploading' } : item));
         try {
-          const id = await onUploadFile(image.file);
+          const id = await onUploadFile(image.file, { ...sourceUse, image_mode: imageMode,
+            upload_id: image.uploadId, image_context: imageContext, image_caption: image.caption,
+            collection_id: keepTogether && images.length > 1 ? collectionId : undefined,
+            collection_title: collectionTitle, image_order: index });
           if (!id) throw new Error('Upload unavailable');
           setImages(previous => previous.map((item, i) => i === index ? { ...item, status: 'submitted' } : item));
         } catch {
+          setErrorMsg('Some images could not be added. Retry keeps images already accepted.');
           setImages(previous => previous.map((item, i) => i === index ? { ...item, status: 'failed' } : item));
         }
       }
@@ -233,7 +279,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
         if (!/^https?:\/\//i.test(formattedUrl)) {
           formattedUrl = `https://${formattedUrl}`;
         }
-        const source = await onAddLink(formattedUrl, urlTitle.trim() || undefined, true);
+        const source = await onAddLink(formattedUrl, urlTitle.trim() || undefined, true, sourceUse);
         if (!source) throw new Error('Could not create the source');
         await onSourceChanged?.();
         onClose();
@@ -241,12 +287,12 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
       } else if (activeTab === 'text') {
         if (!textContent.trim()) throw new Error('Please enter text content');
         const title = textTitle.trim() || 'Pasted text';
-        await onAddText(title, textContent.trim());
+        await onAddText(title, textContent.trim(), sourceUse);
       } else if (activeTab === 'qna') {
         if (!question.trim() || !answer.trim()) throw new Error('Please provide both question and answer');
         const title = `Q&A: ${question.trim()}`;
         const combined = `Question: ${question.trim()}\nAnswer: ${answer.trim()}`;
-        await onAddText(title, combined);
+        await onAddText(title, combined, sourceUse);
       }
       onClose();
     } catch (err: any) {
@@ -407,17 +453,35 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
             <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-soft)] p-5 text-center text-sm focus-within:outline focus-within:outline-2 focus-within:outline-[var(--accent)]">
               <ImageIcon size={24} className="text-[var(--accent-ink)]" aria-hidden="true" />Choose up to 10 images
               <span className="text-xs text-[var(--text-secondary)]">PNG, JPG or WebP · Each image becomes a source for this Space</span>
-              <input type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={isLoading} className="sr-only" onChange={event => {
+              <input type="file" multiple accept="image/png,image/jpeg,image/webp" disabled={isLoading || images.some(image => image.status === 'submitted')} className="sr-only" onChange={event => {
                 const files = Array.from(event.target.files || []);
                 if (files.length > 10 || files.some(file => !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 20 * 1024 * 1024)) {
                   setErrorMsg('Choose up to 10 PNG, JPG or WebP images, each up to 20 MB.'); return;
                 }
-                setImages(files.map(file => ({ file, status: 'queued' }))); setErrorMsg(null); event.target.value = '';
+                setImages(files.map(file => ({ file, uploadId: crypto.randomUUID(), caption: '', status: 'queued' }))); setErrorMsg(null); event.target.value = '';
               }} />
             </label>
-            {images.map((image, index) => <div key={`${image.file.name}:${index}`} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] p-3 text-sm"><span className="min-w-0 break-words">{image.file.name}<span className="mt-1 block text-xs text-[var(--text-secondary)]">{formatFileSize(image.file.size)}</span></span><span role="status" className={`shrink-0 text-xs ${image.status === 'failed' ? 'text-[var(--critical)]' : 'text-[var(--text-secondary)]'}`}>{image.status === 'submitted' ? 'Added · processing' : image.status === 'uploading' ? 'Uploading…' : image.status === 'failed' ? 'Failed · retry' : 'Ready to upload'}</span></div>)}
-            <p className="text-xs leading-5 text-[var(--text-secondary)]">Images use the existing source-processing flow. Review extracted information before approving it. Retry skips images already added.</p>
+            <fieldset disabled={isLoading || images.some(image => image.status === 'submitted')} className="space-y-3 text-sm text-[var(--text-primary)]">
+              <legend className="mb-2 font-medium">How Aura reads these images</legend>
+              <label className="flex min-h-11 items-center gap-3"><input type="radio" name="image-mode" checked={imageMode === 'visual'} onChange={() => setImageMode('visual')} className="accent-[var(--accent)]" />Learn from the whole image</label>
+              <label className="flex min-h-11 items-center gap-3"><input type="radio" name="image-mode" checked={imageMode === 'text'} onChange={() => setImageMode('text')} className="accent-[var(--accent)]" />Read text only</label>
+              {imageMode === 'visual' && visualAvailable === false && <p role="status" className="text-xs text-[var(--text-secondary)]">Visual learning is not available yet. You can save images without ingestion or choose Read text only.</p>}
+              {imageMode === 'visual' && visualAvailable === null && <p role="status" className="text-xs text-[var(--text-secondary)]">Checking visual learning…</p>}
+              {images.length > 1 && imageMode === 'visual' && <label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={keepTogether} onChange={event => setKeepTogether(event.target.checked)} className="accent-[var(--accent)]" />Keep together as a collection</label>}
+              {imageMode === 'visual' && <details className="rounded-lg border border-[var(--border)] p-3">
+                <summary className="min-h-8 cursor-pointer font-medium">Add context (optional)</summary>
+                <label className="mt-3 block">{images.length > 1 && keepTogether ? 'Collection title' : 'Context title'}<input value={collectionTitle} maxLength={200} onChange={event => setCollectionTitle(event.target.value)} className="mt-1 h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] px-3 focus:border-[var(--accent)] focus:outline-none" /></label>
+                <label className="mt-3 block">Text for these images<textarea value={imageContext} maxLength={10000} onChange={event => setImageContext(event.target.value)} rows={3} className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] p-3 focus:border-[var(--accent)] focus:outline-none" /></label>
+              </details>}
+            </fieldset>
+            {images.map((image, index) => <div key={image.uploadId} className="space-y-3 rounded-lg border border-[var(--border)] p-3 text-sm">
+              <div className="flex items-center gap-3"><ImagePreview file={image.file} /><span className="min-w-0 flex-1 break-words">{index + 1}. {image.file.name}<span className="mt-1 block text-xs text-[var(--text-secondary)]">{formatFileSize(image.file.size)}</span></span><span role="status" className={`shrink-0 text-xs ${image.status === 'failed' ? 'text-[var(--critical)]' : 'text-[var(--text-secondary)]'}`}>{image.status === 'submitted' ? 'Added' : image.status === 'uploading' ? 'Uploading…' : image.status === 'failed' ? 'Failed · retry' : 'Ready'}</span></div>
+              {imageMode === 'visual' && <details><summary className="min-h-8 cursor-pointer text-[var(--text-secondary)]">Caption (optional)</summary><label className="block"><span className="sr-only">Caption for {image.file.name}</span><textarea value={image.caption} maxLength={2000} disabled={isLoading || images.some(item => item.status === 'submitted')} onChange={event => setImages(previous => previous.map((item, i) => i === index ? { ...item, caption: event.target.value } : item))} rows={2} className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] p-3 focus:border-[var(--accent)] focus:outline-none" /></label></details>}
+            </div>)}
+            <p className="text-xs leading-5 text-[var(--text-secondary)]">Originals are retained. Aura uses readable compressed copies for visual learning. Review and pause individual images in your sources.</p>
           </div>}
+
+          <SourceUseFields value={sourceUse} onChange={setSourceUse} disabled={isLoading || uploadStage !== 'select' || linkStage !== 'entry'} />
 
           {/* TAB 1: PASTE KNOWLEDGE (DESIGN SPEC COMPOSITION WITH LIVE PREVIEW BELOW) */}
           {activeTab === 'text' && (
@@ -453,7 +517,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
               <div className="flex items-center justify-between text-[13px] text-[var(--text-secondary)] pt-1 font-[Instrument_Sans]">
                 <span>{textContent.length} characters</span>
                 <span className="flex items-center gap-1.5 font-medium">
-                  <Lock className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Private to this Space
+                  {sourceUse.public_resource ? <Globe className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />} {sourceUse.public_resource ? 'Original available to visitors' : 'Original not shared'}
                 </span>
               </div>
 
@@ -908,7 +972,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
               >
                 Cancel
               </button>
-              {activeTab === 'link' && linkStage === 'entry' && !isLoading && (
+              {activeTab === 'link' && sourceUse.ingest && linkStage === 'entry' && !isLoading && (
                 <button
                   type="button"
                   onClick={handleRunLinkInBackground}
@@ -944,10 +1008,10 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
               >
                 {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                 {activeTab === 'images' ? (isLoading ? 'Uploading images…' : 'Upload images') : activeTab === 'upload'
-                  ? (isLoading ? 'Uploading…' : 'Upload & process') 
+                  ? (isLoading ? 'Uploading…' : sourceUse.ingest ? 'Upload & process' : 'Save file')
                   : activeTab === 'link' 
-                  ? (isLoading ? 'Adding to Aura…' : 'Add to Aura')
-                  : (isLoading ? 'Adding…' : 'Add to Aura')}
+                  ? (isLoading ? 'Saving…' : sourceUse.ingest ? 'Add to Aura' : 'Save source')
+                  : (isLoading ? 'Saving…' : sourceUse.ingest ? 'Add to Aura' : 'Save source')}
               </button>
             </div>
           )}

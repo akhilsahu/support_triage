@@ -37,7 +37,7 @@ export function BookingForm({ spaceId, spaceName, entity, onClose, onSaved }: {
     defaultValues: {
       label: entity?.payload_json.label ?? 'Book a call',
       url: entity?.payload_json.destination_url ?? '',
-      enabled: entity?.is_public ?? false,
+      enabled: entity?.is_public ?? true,
     },
   });
 

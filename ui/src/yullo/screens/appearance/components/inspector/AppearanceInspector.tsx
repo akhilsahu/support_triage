@@ -5,6 +5,8 @@ import { ChevronDown, ChevronUp, RefreshCw } from 'lucide-react'
 import type { AppearanceAsset, AppearanceCandidate } from '../../../../api/appearance'
 import type { SpacePurpose } from '../../presentation/presets'
 import type { SpacePresentationConfig } from '../../presentation/schema'
+import { ReaderSettings } from './ReaderSettings'
+import type { PublicSpace } from '../../../../services/aura/types'
 import { AccentPicker } from './AccentPicker'
 import { AssetManager } from './AssetManager'
 import { BackgroundPicker } from './BackgroundPicker'
@@ -98,12 +100,12 @@ function Group({ title, children, open = false }: { title: string; children: Rea
 }
 
 export function AppearanceInspector({ 
-  spaceId, purpose, config, films = [], assets, coverUrl, isSubspace, assetUploading, assetError, assetNotice,
+  spaceId, purpose, config, films = [], readerResources = [], assets, coverUrl, isSubspace, assetUploading, assetError, assetNotice,
   previewStatus, previewGenerating, previewGroundedCount, previewLastUpdate, previewExplanation, previewContent, onPreviewRebuild,
   previewDraftType, previewDraftTypes, previewApplying, exampleSections, onToggleExample, onBuildSection, onApplySection, onDiscardSection, onReviewDraftSection,
   onChange: applyConfig, onCardAction, onAuraApply, onUpload, onRemoveAsset, onAssetAltText, onOpenAssetPicker
 }: { 
-  films?: { id: string; title: string }[]; spaceId: string; purpose: SpacePurpose; config: SpacePresentationConfig; assets: AppearanceAsset[]; coverUrl?: string | null; isSubspace?: boolean; assetUploading?: boolean; assetError?: string; assetNotice?: string;
+  readerResources?: PublicSpace['readerResources']; films?: { id: string; title: string }[]; spaceId: string; purpose: SpacePurpose; config: SpacePresentationConfig; assets: AppearanceAsset[]; coverUrl?: string | null; isSubspace?: boolean; assetUploading?: boolean; assetError?: string; assetNotice?: string;
   previewStatus: 'idle' | 'ready' | 'insufficient_context' | 'unavailable'; previewGenerating: boolean; previewGroundedCount: number; previewLastUpdate: number; previewExplanation?: string; previewContent?: AppearancePreviewContent; onPreviewRebuild: () => void;
   previewDraftType?: PreviewSectionType; previewDraftTypes?: PreviewSectionType[]; previewApplying: boolean; exampleSections: PreviewSectionType[]; onToggleExample: (type: PreviewSectionType) => void; onBuildSection: (type: PreviewSectionType) => void; onApplySection: (type?: PreviewSectionType) => void; onDiscardSection: (type?: PreviewSectionType) => void; onReviewDraftSection?: (type: PreviewSectionType) => void;
   onCardAction: CardAction; onChange: (next: SpacePresentationConfig) => void; onAuraApply: (candidate: AppearanceCandidate) => void; onUpload: (files: File[]) => void; onRemoveAsset: (asset: AppearanceAsset) => void; onAssetAltText: (asset: AppearanceAsset, altText: string) => void;
@@ -125,16 +127,31 @@ export function AppearanceInspector({
         <PreviewDirection status={previewStatus} isGenerating={previewGenerating} groundedCount={previewGroundedCount} lastUpdate={previewLastUpdate} explanation={previewExplanation} onRebuild={onPreviewRebuild} />
         <label className="appearance-inspector-section flex items-center gap-2"><input type="checkbox" checked={!!config.keepDesign}
           onChange={event => applyConfig({ ...config, keepDesign: event.target.checked })} />Keep my design on rebuild</label>
+        <Section title="Aura replies">
+          <label className="appearance-field-label block">Reply style
+            <select className="block w-full" value={config.replyStyle || 'default'}
+              onChange={event => update('replyStyle', event.target.value as SpacePresentationConfig['replyStyle'])}>
+              <option value="default">Clear and helpful</option>
+              <option value="concise">Concise</option>
+              <option value="detailed">Detailed</option>
+              <option value="friendly">Friendly</option>
+            </select>
+          </label>
+          <p className="mt-2 text-xs text-[var(--text-secondary)]">Save appearance to apply this style to new replies.</p>
+        </Section>
+        <Section title="Document and photo reader">
+          <ReaderSettings value={config.reader} resources={readerResources} assets={assets} onChange={value => applyConfig({ ...config, reader: value })} />
+        </Section>
         <Section title="Theme"><ThemePresetPicker purpose={purpose} value={config.themePreset} onChange={(value) => update('themePreset', value)} /></Section>
         <Section title="Content layout"><ContentLayoutPicker value={config.contentLayout || 'center'} onChange={(value) => update('contentLayout', value)} /></Section>
         <Section title="Landing emphasis"><LandingEmphasisPicker purpose={purpose} value={config.landingEmphasis} onChange={(value) => update('landingEmphasis', value)} /></Section>
         <Section title="Accent"><AccentPicker value={config.accent} customColor={config.accentColor} onChange={(value) => onChange({ ...config, accent: value, accentColor: null })} onCustomColor={value => update('accentColor', value)} /></Section>
         <Section title="Background"><BackgroundPicker value={config.backgroundTreatment} imageEnabled={Boolean(config.hero.assetId) || Boolean(coverUrl)} imageLabel={isSubspace ? 'Artwork tint' : undefined} onChange={(value) => onChange({ ...config, backgroundTreatment: value, backgroundColor: null })} /></Section>
         <Section title="Canvas and halo">
-          {purpose === 'creator' && <label className="appearance-field-label block mb-2">Artwork for design rebuilds
+          <label className="appearance-field-label block mb-2">Artwork for design rebuilds
             <select className="block w-full" value={config.artworkSource || 'auto'} onChange={event => applyConfig({ ...config, artworkSource: event.target.value as SpacePresentationConfig['artworkSource'], keepDesign: false })}>
               <option value="auto">Automatic</option><option value="instagram">Instagram posts</option><option value="uploads">Uploaded artwork</option><option value="links">Other linked artwork</option><option value="none">Space details only</option>
-            </select></label>}
+            </select></label>
           {purpose === 'creator' && <p className="mb-2 text-xs text-[var(--text-secondary)]">Rebuild to match your artwork. For an Instagram look, add public post links in Knowledge or upload an image of your grid in Assets.</p>}
           <div className="flex flex-wrap gap-2">
             {([['Dusk', '#202137', '#AD9CFF'], ['Lagoon', '#E7F4F2', '#418F9B'], ['Clay', '#F9EFE7', '#C16C52']] as const).map(([name, canvas, halo]) =>

@@ -12,6 +12,7 @@ import {
 } from '../screens/appearance/preview/types'
 
 export interface AppearanceSpaceSummary {
+  readerResources?: (NonNullable<PublicSpace['readerResources']>[number] & { public_resource?: boolean; resource_revision?: number; source_version?: number })[]
   previewPageDetails?: PublicSpace['pageDetails']
   galleryVideos?: PublicSpace['galleryVideos']
   upcomingEvents?: PublicSpace['upcomingEvents']
@@ -66,6 +67,7 @@ export interface AppearanceResponse {
   revision: number
   editorDraft?: AppearanceRebuildLayoutResponse | null
   appearanceInitialized?: boolean
+  waitingForKnowledge?: boolean
 }
 
 export const appearanceApi = {

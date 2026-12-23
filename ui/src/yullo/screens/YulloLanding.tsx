@@ -1,51 +1,31 @@
 import { YulloCanvasNetwork } from '../components/YulloCanvasNetwork'
 import { YulloPublicLayout } from '../components/YulloPublicLayout'
 import { YulloHero } from '../components/YulloHero'
-import { YulloOldVsNew } from '../components/YulloOldVsNew'
-import { YulloAuraInteractive } from '../components/YulloAuraInteractive'
-import { YulloDifferentiator } from '../components/YulloDifferentiator'
-import { YulloNextStep } from '../components/YulloNextStep'
-import { YulloNetworkGraph } from '../components/YulloNetworkGraph'
-import { YulloUseCases } from '../components/YulloUseCases'
 import { YulloClaimHandle } from '../components/YulloClaimHandle'
-import { YulloFinalCTA } from '../components/YulloFinalCTA'
+
+const steps = [
+  ['Choose what to share', 'Add a project, a price list or a link to your work. You choose which files visitors can open.'],
+  ['Preview the answers', 'Choose what Aura, your AI assistant, can use. Ask a question a client or recruiter would ask and review the answer before you publish.'],
+  ['Share your link', 'Add your Yullo link to your résumé, bio or email signature. Visitors can ask questions as guests.'],
+]
 
 export function YulloLanding() {
   return (
     <YulloPublicLayout>
-      {/* Dynamic Interactive HTML5 Canvas Network Background */}
       <YulloCanvasNetwork />
-
-      {/* Main Content Arc */}
       <main id="main-content" tabIndex={-1} className="relative z-10">
-        {/* Section 1: Hero */}
         <YulloHero />
-
-        {/* Section 2: Old Internet vs Next Internet Transformation */}
-        <YulloOldVsNew />
-
-        {/* Section 3: Meet your Aura (yullo.co/northstarstudio) */}
-        <YulloAuraInteractive />
-
-        {/* Section 4: Key Differentiator (You -> Aura -> Network) */}
-        <YulloDifferentiator />
-
-        {/* Section 5: Converging Links to Right Next Step */}
-        <YulloNextStep />
-
-        {/* Section 6: Network Ecosystem */}
-        <YulloNetworkGraph />
-
-        {/* Section 7: Real Scenarios & Use Cases */}
-        <YulloUseCases />
-
-        {/* Section 8: Interactive Handle Availability Checker */}
+        <section id="how-it-works" className="mx-auto max-w-7xl bg-white/80 px-5 py-12 sm:px-9 lg:px-12">
+          <h2 className="font-satoshi text-3xl font-bold tracking-tight">How it works</h2>
+          <ol className="mt-8 grid gap-8 md:grid-cols-3">
+            {steps.map(([title, text], i) => <li key={title}>
+              <h3 className="text-lg font-semibold"><span className="mr-3 font-mono text-sm text-slate-600">0{i + 1}</span>{title}</h3>
+              <p className="mt-2 leading-relaxed text-slate-600">{text}</p>
+            </li>)}
+          </ol>
+        </section>
         <YulloClaimHandle />
-
-        {/* Section 9: Cinematic Dark Final CTA */}
-        <YulloFinalCTA />
       </main>
-
     </YulloPublicLayout>
   )
 }

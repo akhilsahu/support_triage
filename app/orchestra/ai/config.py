@@ -351,6 +351,8 @@ class IngestionConfig:
     vision_on_error: str = "skip"
 
     # ── PDF ───────────────────────────────────────────────────────────────────
+    pdf_ocr_language:             str = "eng"
+    pdf_scan_table_limit: int = 2
     pdf_table_aware:              bool = True
     # Reconstruct strongly aligned, borderless column tables into atomic rows.
     # Slide decks commonly draw tables as independent text boxes, which the
@@ -407,6 +409,8 @@ def build_ingestion_config() -> IngestionConfig:
         vision_prompt      = _env ("INGESTION_VISION_PROMPT") or IngestionConfig.vision_prompt,
         vision_on_error    = _env ("INGESTION_VISION_ON_ERROR",      "skip"),
 
+        pdf_ocr_language            = _env("INGESTION_PDF_OCR_LANGUAGE", "eng"),
+        pdf_scan_table_limit        = max(0, min(8, _int("INGESTION_PDF_SCAN_TABLE_LIMIT", 2))),
         pdf_table_aware             = _bool("INGESTION_PDF_TABLE_AWARE",             True),
         pdf_borderless_column_tables = _bool("INGESTION_PDF_BORDERLESS_COLUMN_TABLES", True),
         pdf_heading_detection       = _bool("INGESTION_PDF_HEADING_DETECTION",       True),

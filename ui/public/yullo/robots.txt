@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /yullo/auth
+Disallow: /yullo/account
+Disallow: /yullo/home
+Disallow: /yullo/onboarding
+Disallow: /yullo/spaces/
+Sitemap: https://yullo.co/sitemap.xml

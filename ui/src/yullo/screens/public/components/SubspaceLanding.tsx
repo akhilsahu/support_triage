@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowUpRight, CalendarDays, Clock3, MapPin } from 'lucide-react'
 import type { PublicSpace } from '../../../services/aura/types'
 import { SubspaceInfo } from '../../../forms/subspaces/SubspaceInfo'
+import { OverviewMarkdown } from '../../../forms/subspaces/OverviewMarkdown'
 import type { SpacePresentationConfig } from '../../appearance/presentation/schema'
 import { LocationMapPreview } from '../../../forms/LocationMapPreview'
 import { useSectionEditor } from '../../appearance/preview/SectionEditorContext'
@@ -27,7 +28,7 @@ export function SubspaceLanding({ space, presentation, artworkUrl, artworkAlt = 
   const [failedImage, setFailedImage] = useState<string>()
   const publicDetails = space.pageDetails
   const ownerDetails = editor?.pageDetailsPreview
-  const venue = publicDetails?.locationLabel ? publicDetails : ownerDetails || publicDetails
+  const venue = publicDetails
   const details = {
     ...publicDetails,
     startsAt: publicDetails?.startsAt ?? ownerDetails?.startsAt,
@@ -40,13 +41,11 @@ export function SubspaceLanding({ space, presentation, artworkUrl, artworkAlt = 
   }
   const privateStart = !publicDetails?.startsAt && Boolean(ownerDetails?.startsAt)
   const privateEnd = !publicDetails?.endsAt && Boolean(ownerDetails?.endsAt)
-  const privateVenue = !publicDetails?.locationLabel && Boolean(ownerDetails?.locationLabel)
   const type = details.spaceType || 'other'
   const label = details?.typeLabel || (type === 'posting' ? 'Post' : type === 'other' ? 'Details' : type.charAt(0).toUpperCase() + type.slice(1))
   const description = space.description.trim()
-  const summary = description.length > 220 ? `${description.slice(0, 200).trimEnd()}…` : description
+  const hasOverview = description.length > 220 || description.includes('\n')
   const longDescription = description.length > 1200
-  const shownDescription = longDescription && !expanded ? `${description.slice(0, 1150).trimEnd()}…` : description
   const rawStart = details?.startsAt
   const start = rawStart ? new Date(rawStart) : null
   const validStart = start && !Number.isNaN(start.getTime()) ? start : null
@@ -66,27 +65,38 @@ export function SubspaceLanding({ space, presentation, artworkUrl, artworkAlt = 
   const compact = presentation.visualDensity === 'minimal'
   const alignment = presentation.contentLayout === 'center' ? 'text-center' : presentation.contentLayout === 'right' ? 'text-right' : 'text-left'
 
-  return <article className={`w-full rounded-[var(--presentation-radius)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--presentation-artwork-accent,var(--presentation-accent))_18%,var(--presentation-canvas))_0%,var(--presentation-canvas)_65%)] ${compact ? 'space-y-5 p-4 sm:p-5' : 'space-y-7 p-5 sm:p-7'}`}>
+  const overlapping = Boolean(hasArtwork && panelHasContent && split)
+  const overview = hasOverview ? <section className={`order-3 min-w-0 space-y-4 ${overlapping ? imageRight ? 'min-[800px]:pl-6' : 'min-[800px]:pr-6' : 'max-w-3xl'}`}>
+    <h2 className="text-xl font-semibold">Overview</h2>
+    <OverviewMarkdown text={description} className={`text-base text-[var(--presentation-text)] ${longDescription && !expanded ? 'max-h-80 overflow-hidden' : ''}`} />
+    {longDescription && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)} className="min-h-11 text-sm font-semibold text-[var(--presentation-accent-ink)] underline underline-offset-4">{expanded ? 'Show less' : 'Read more'}</button>}
+  </section> : null
+
+  return <article className={`w-full ${compact ? 'space-y-5' : 'space-y-7'}`}>
     <header className={`space-y-3 ${alignment}`}>
       <span className="inline-flex rounded-full bg-[var(--presentation-accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--presentation-accent-ink)]">{label}</span>
       <h1 className="break-words text-[clamp(30px,4.5vw,48px)] leading-tight" style={{ fontFamily: 'var(--presentation-heading-font)', fontWeight: 'var(--presentation-heading-weight)', letterSpacing: 'var(--presentation-heading-tracking)' }}>{space.displayName}</h1>
-      {summary && <p className="text-base leading-relaxed text-[var(--presentation-text)]">{summary}</p>}
+      {description && !hasOverview && <OverviewMarkdown text={description} className="max-w-3xl text-base text-[var(--presentation-text)]" />}
     </header>
 
-    {(hasArtwork || panelHasContent) && <div className={`grid items-start gap-6 ${hasArtwork && panelHasContent && split ? imageRight ? 'min-[800px]:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.3fr)]' : 'min-[800px]:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.8fr)]' : ''}`}>
-      {hasArtwork && <figure className={`flex min-w-0 justify-center min-[800px]:justify-start ${imageRight ? 'min-[800px]:order-2' : ''}`}>
-        <img src={artworkUrl} alt={artworkAlt || `${space.displayName} artwork`} onError={() => setFailedImage(artworkUrl)} className={`${compact ? 'max-h-[280px]' : presentation.visualDensity === 'expressive' ? 'max-h-[560px]' : 'max-h-[460px]'} w-auto max-w-full rounded-[var(--presentation-radius)] object-contain`} />
-      </figure>}
-      {!!panelHasContent && <aside aria-label={`${label} details`} className={`space-y-5 rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] bg-[color-mix(in_srgb,var(--presentation-accent)_8%,var(--presentation-surface))] p-5 text-left sm:p-6 ${imageRight ? 'min-[800px]:order-1' : ''}`}>
+    <div className={`grid items-start gap-6 ${overlapping ? imageRight ? 'min-[800px]:grid-cols-[minmax(260px,0.7fr)_minmax(0,1.3fr)]' : 'min-[800px]:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]' : ''}`}>
+      {/* Desktop keeps overview under artwork; mobile inserts details between them. */}
+      <div className={`contents ${overlapping ? `min-[800px]:block min-[800px]:space-y-7 ${imageRight ? 'min-[800px]:order-2' : 'min-[800px]:order-1'}` : ''}`}>
+        {hasArtwork && <figure className="order-1 min-w-0">
+          <img src={artworkUrl} alt={artworkAlt || `${space.displayName} artwork`} onError={() => setFailedImage(artworkUrl)} className={`${compact ? 'max-h-[360px]' : presentation.visualDensity === 'expressive' ? 'max-h-[600px]' : 'max-h-[520px]'} h-auto w-full rounded-[var(--presentation-radius)] object-contain object-left-top`} />
+        </figure>}
+        {overview}
+      </div>
+      {!!panelHasContent && <aside aria-label={`${label} details`} className={`relative z-10 order-2 space-y-5 rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] bg-[var(--presentation-surface)] p-5 text-left shadow-[0_12px_40px_-24px_rgba(0,0,0,0.35)] sm:p-6 ${hasArtwork ? '-mt-10 mx-3 min-[800px]:mx-0' : ''} ${overlapping ? imageRight ? 'min-[800px]:order-1 min-[800px]:-mr-10 min-[800px]:mt-8' : 'min-[800px]:order-2 min-[800px]:-ml-10 min-[800px]:mt-8' : hasArtwork ? 'min-[800px]:-mt-10 min-[800px]:mx-5' : ''}`}>
         <h2 className="text-base font-semibold">{label} details</h2>
-        {(privateStart || privateEnd || privateVenue) && <p className="rounded-lg border border-[var(--presentation-border)] bg-[var(--presentation-surface)] px-3 py-2 text-xs leading-relaxed text-[var(--presentation-muted)]">Studio preview only · Details marked private stay hidden from visitors.</p>}
+        {(privateStart || privateEnd) && <p className="rounded-lg border border-[var(--presentation-border)] bg-[var(--presentation-surface)] px-3 py-2 text-xs leading-relaxed text-[var(--presentation-muted)]">Studio preview only · Details marked private stay hidden from visitors.</p>}
         {(validStart || validEnd || details?.locationLabel) && <dl className="grid gap-5 text-sm min-[420px]:grid-cols-2">
           {validStart && <>
             <div className="flex gap-3"><CalendarDays size={19} className="shrink-0 text-[var(--presentation-accent-ink)]" aria-hidden="true" /><div><dt className="text-xs text-[var(--presentation-muted)]">Date{privateStart && <span className="ml-2 text-[10px]">Private</span>}</dt><dd className="mt-1 font-medium">{validStart.toLocaleDateString(undefined, { dateStyle: 'long' })}</dd></div></div>
             <div className="flex gap-3"><Clock3 size={19} className="shrink-0 text-[var(--presentation-accent-ink)]" aria-hidden="true" /><div><dt className="text-xs text-[var(--presentation-muted)]">Start time{privateStart && <span className="ml-2 text-[10px]">Private</span>}</dt><dd className="mt-1 font-medium">{validStart.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short' })}</dd></div></div>
           </>}
           {validEnd && <div className="flex gap-3 min-[420px]:col-span-2"><Clock3 size={19} className="shrink-0 text-[var(--presentation-accent-ink)]" aria-hidden="true" /><div><dt className="text-xs text-[var(--presentation-muted)]">Ends{privateEnd && <span className="ml-2 text-[10px]">Private</span>}</dt><dd className="mt-1 font-medium">{validEnd.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short' })}</dd></div></div>}
-          {details?.locationLabel && <div className="flex gap-3 min-[420px]:col-span-2"><MapPin size={19} className="shrink-0 text-[var(--presentation-accent-ink)]" aria-hidden="true" /><div className="min-w-0"><dt className="text-xs text-[var(--presentation-muted)]">Location{privateVenue && <span className="ml-2 text-[10px]">Private</span>}</dt><dd className="mt-1 break-words font-medium">{locationUrl ? <a href={locationUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{details.locationLabel}</a> : details.locationLabel}</dd></div></div>}
+          {details?.locationLabel && <div className="flex gap-3 min-[420px]:col-span-2"><MapPin size={19} className="shrink-0 text-[var(--presentation-accent-ink)]" aria-hidden="true" /><div className="min-w-0"><dt className="text-xs text-[var(--presentation-muted)]">Location</dt><dd className="mt-1 break-words font-medium">{locationUrl ? <a href={locationUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{details.locationLabel}</a> : details.locationLabel}</dd></div></div>}
         </dl>}
         {details?.locationLabel && !details.isRemote && <LocationMapPreview name={`${space.displayName} location`} address={details.locationLabel} latitude={details.latitude} longitude={details.longitude} />}
         {space.subspaceFields?.price_amount != null && <p className="text-xs font-medium text-[var(--presentation-muted)]">Price</p>}
@@ -97,12 +107,6 @@ export function SubspaceLanding({ space, presentation, artworkUrl, artworkAlt = 
         </div>}
         {!!otherActions.length && <div className="flex flex-wrap gap-4 text-sm">{otherActions.map(link => <div key={link.id}><a href={link.url} target="_blank" rel="noopener noreferrer" className="text-[var(--presentation-accent-ink)] underline underline-offset-4">{link.label}</a>{!link.visibleOnPage && <p className="mt-1 text-xs text-[var(--presentation-muted)]">Studio preview only</p>}</div>)}</div>}
       </aside>}
-    </div>}
-
-    {description.length > summary.length && <section className="max-w-3xl space-y-3">
-      <h2 className="text-xl font-semibold">About {type === 'event' ? 'this event' : type === 'service' ? 'this service' : 'this page'}</h2>
-      <p className="whitespace-pre-wrap text-base leading-relaxed text-[var(--presentation-text)]">{shownDescription}</p>
-      {longDescription && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)} className="min-h-11 text-sm font-semibold text-[var(--presentation-accent-ink)] underline underline-offset-4">{expanded ? 'Show less' : 'Read more'}</button>}
-    </section>}
+    </div>
   </article>
 }

@@ -7,6 +7,10 @@ import yulloLogo from '../../assets/images/logos/yullo/logo_transparent.png'
  * Arc: Yullo Link -> Aura -> Yullo Network
  */
 
+const heroLead = 'A world of things'
+const heroEnding = 'you can talk to'
+const heroTitle = `${heroLead} ${heroEnding}`
+
 export const yulloConfig = {
   brandName: 'Yullo',
   domain: 'yullo.co',
@@ -33,14 +37,16 @@ export const yulloConfig = {
 
   // Nomenclature
   nomenclature: {
-    title: 'Yullo — Let people connect with what makes you, you.',
+    title: `Yullo — ${heroTitle}`,
     link: 'Yullo Link',
     aura: 'Aura',
     network: 'Yullo Network',
     tagline: 'Claim your Link. Build your Aura. Join the Network.',
     heroEyebrow: 'THE INTERNET IS CHANGING',
-    heroTitle: 'Let people connect with what makes you, you.',
-    heroSubtitle: 'You’ve built something worth discovering. Give people a place where they can understand what you do, explore what matters, and find their way closer to you.',
+    heroLead,
+    heroEnding,
+    heroTitle: `${heroTitle}.`,
+    heroSubtitle: 'Discover people, places, businesses and ideas through conversation. Create your own Space and let others discover yours.',
   },
 
   // Typography Tokens

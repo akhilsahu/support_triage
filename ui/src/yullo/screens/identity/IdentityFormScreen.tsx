@@ -1,4 +1,5 @@
-import { SUBSPACE_DESCRIPTION_LIMIT } from '../../api/spaces';
+import { useYulloAppStore } from '../../store/useYulloAppStore';
+import { hierarchyKey, SUBSPACE_DESCRIPTION_LIMIT } from '../../api/spaces';
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -18,6 +19,13 @@ export function IdentityFormScreen() {
   const { spaceId } = useParams<{ spaceId: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const ownerId = useYulloAppStore(state => state.user?.id);
+  const refreshSpaceLinks = () => {
+    void queryClient.invalidateQueries({ queryKey: hierarchyKey(ownerId) });
+    void queryClient.invalidateQueries({ queryKey: ['yullo', 'appearance', spaceId] });
+    void queryClient.invalidateQueries({ queryKey: ['yullo-home'] });
+    void queryClient.invalidateQueries({ queryKey: ['yullo-public-directory'] });
+  };
   const { token } = useAppStore();
   
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
@@ -86,6 +94,7 @@ export function IdentityFormScreen() {
     },
     onSuccess: (data) => {
       queryClient.setQueryData(['identity', spaceId], data);
+      refreshSpaceLinks();
       setSaveStatus('saved');
       setTimeout(() => {
         navigate(`/yullo/spaces/${spaceId}`);
@@ -132,6 +141,7 @@ export function IdentityFormScreen() {
     try {
       const updated = await formsApi.changeHandle(spaceId, newHandle.trim(), identity.revision);
       queryClient.setQueryData(['identity', spaceId], updated);
+      refreshSpaceLinks();
       setShowHandleModal(false);
       setNewHandle('');
       setHandleCheck(null);
@@ -258,7 +268,7 @@ export function IdentityFormScreen() {
               generationContext={identity.event_context}
               isLive={identity.status === 'live'}
               onChangeHandle={() => {
-                setNewHandle(identity.slug);
+                setNewHandle(identity.slug.startsWith('draft-') ? '' : identity.slug);
                 setShowHandleModal(true);
               }}
               onSubmit={onSubmit}

@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { yulloApiClient } from '../api/client'
 import { auraProvider } from '../services/aura'
-import { AuraMessage, AuraUINode, PublicSpace, AuraEvent } from '../services/aura/types'
-import { cachePendingQuestion, listConversationHistory, readConversationCache, writeConversationCache, type ConversationHistoryItem } from '../services/aura/conversationCache'
+import { AuraMessage, AuraUINode, PublicSpace, ReaderSelection, AuraEvent } from '../services/aura/types'
+import { guestProof, cachePendingQuestion, listConversationHistory, readConversationCache, writeConversationCache, type ConversationHistoryItem } from '../services/aura/conversationCache'
 
 import { accountHistory, accountTranscript, claimBrowserHistory } from '../services/aura/accountHistory'
 
@@ -11,12 +12,35 @@ function failedQuestion(messages: AuraMessage[]) {
     : null
 }
 
+function followUpSelection(messages: AuraMessage[], text: string) {
+  if (text.length > 500) return
+  const recent = messages.slice(-10)
+  const last = [...recent].reverse().find(message => message.role === 'user')
+  const attached = [...recent].reverse().find(message => message.role === 'user' && message.selection)
+  const selection = attached?.selection
+  if (!selection || /\b(new topic|change topic|ignore (the|this) (image|map|selection))\b/i.test(text)) return
+  const page = text.match(/\bpage\s*#?\s*(\d+)\b/i)
+  if (page && Number(page[1]) !== selection.page) return
+  if (page || /\b(this|that|selected|same|original|previous|the) (map|image|diagram|picture|selection|photo|page|drawing|chart|plan)\b/i.test(text)) return selection
+  if (!last?.selection) return
+  const prior = new Set(recent.slice(-2).flatMap(message => message.text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []))
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []
+  const repeated = words.some(word => word.length >= 4 && !/^(what|which|where|when|with|from|about|does|have|could|would|please|show|project|give|tell)$/.test(word)
+    && prior.has(word))
+  const visual = /\b(above|below|left|right|between|opposite|nearest|closer|farther|further|position|adjacent|marked|visible|depicted|diagonal|scale|landmarks?|markers?|pins?|colou?r|top|bottom)\b/i.test(text)
+  const continuation = /^(and|what about|how about|compare|how far|which one|which side)\b|\b(those|these|them|former|latter|the other|that one)\b/i.test(text)
+  if (!visual && /\b(price|cost|payment|book|booking|contact|opening hours|availability|rent|discount|phone|email)\b/i.test(text) && !repeated) return
+  if (visual || continuation || repeated || (words.length <= 6 && /\b(this|that|it|its|there|they|their)\b/i.test(text))) return selection
+}
+
 export function useAuraChat(space: PublicSpace, options: { persist?: boolean; network?: boolean; accountId?: string | null; authReady?: boolean } = {}) {
   const persist = options.persist ?? true
   const network = options.network ?? true
   const accountId = options.accountId || null
   const authReady = options.authReady ?? true
-  const scope = accountId || 'guest'
+  const scope = JSON.stringify([space.id, accountId, persist])
+  // Keep owner drafts in this preview only, outside visitor storage and sync.
+  const previewChats = useRef(new Map<string, AuraMessage[]>())
   const scopeRef = useRef<string | null>(null)
   const versionRef = useRef(0)
   const streamAbortRef = useRef<AbortController | null>(null)
@@ -79,6 +103,15 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
 
   const cacheMessages = useCallback((next: AuraMessage[]) => {
     const id = conversationIdRef.current
+    if (!persist && id && next.length) {
+      const chats = previewChats.current
+      chats.delete(id)
+      chats.set(id, next)
+      if (chats.size > 20) chats.delete(chats.keys().next().value!)
+      const title = next.find(message => message.role === 'user')?.text.trim().slice(0, 100) || 'Preview chat'
+      const updatedAt = Date.now()
+      setHistory(items => [{ id, title, updatedAt }, ...items.filter(item => item.id !== id)].slice(0, 20))
+    }
     if (persist && id && !accountId) writeConversationCache(space, id, next)
     if (persist && id && accountId) cachePendingQuestion(space, id, next, accountId)
   }, [accountId, persist, space.id, space.handle])
@@ -102,7 +135,13 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
   }, [setConversationId])
 
   const selectConversation = useCallback(async (id: string) => {
-    if (!persist || !authReady || inFlightRef.current || restoringRef.current) return false
+    if (!authReady || inFlightRef.current || restoringRef.current) return false
+    if (!persist) {
+      const messages = previewChats.current.get(id)
+      if (!messages) return false
+      displayConversation(id, { messages, before: null })
+      return true
+    }
     const version = versionRef.current
     restoringRef.current = true
     setIsRestoring(true)
@@ -227,6 +266,7 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
     failedMessageRef.current = null
     setIsSending(false)
     setIsTyping(false)
+    previewChats.current.clear()
     setHistory([])
     setHistoryLoading(false)
     setHistoryBefore(null)
@@ -251,7 +291,7 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
     return () => { versionRef.current += 1; streamAbortRef.current?.abort() }
   }, [scope, authReady, persist, space.id, space.handle, displayConversation, refreshHistory, restoreAccountHistory, setConversationId])
 
-  const runMessage = useCallback(async (text: string, addUserMessage: boolean) => {
+  const runMessage = useCallback(async (text: string, addUserMessage: boolean, selection?: ReaderSelection) => {
     if (!text.trim() || !space.id || !authReady || inFlightRef.current || restoringRef.current) return
     const version = versionRef.current
     const controller = new AbortController()
@@ -261,11 +301,28 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
     const spaceId = space.id
     try {
 
+      const previous = addUserMessage ? undefined : [...messagesRef.current].reverse().find(m => m.role === 'user')
+      selection ??= previous?.selection
+      if (addUserMessage && !selection) selection = followUpSelection(messagesRef.current, text)
+      const exchanges = selection ? messagesRef.current.flatMap((message, index, all) => {
+        const answer = all[index + 1]
+        return message.role === 'user' && message.selection && answer?.role === 'aura' && answer.status === 'complete'
+          && message.selection.sourceId === selection?.sourceId && message.selection.page === selection.page
+          && message.selection.version === selection.version && message.selection.rotation === selection.rotation
+          && JSON.stringify(message.selection.box) === JSON.stringify(selection.box)
+          ? [{ question: message.text.slice(0, 500), answer: answer.text.slice(0, 1500) }] : []
+      }).slice(-4) : []
+      const requestId = previous?.id.startsWith('turn_') ? previous.id.slice(5) : crypto.randomUUID()
+      if (previous && previous.id !== `turn_${requestId}`) {
+        setMessagesWithCache(prev => prev.map(m => m.id === previous.id ? { ...m, id: `turn_${requestId}` } : m))
+      }
+      if (!network && !conversationIdRef.current && space.ownerPreview) setConversationId(requestId)
       if (addUserMessage) {
         const userMessage: AuraMessage = {
-          id: `user_${Date.now()}`,
+          id: `turn_${requestId}`,
           role: 'user',
           text,
+          selection,
           ui: [],
           citations: [],
           status: 'complete'
@@ -273,6 +330,67 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
         setMessagesWithCache(prev => [...prev, userMessage])
       }
 
+      if (selection) {
+        setIsTyping(true)
+        const { sourceId, box, page, version: sourceVersion } = selection
+        const path = space.ownerPreview
+          ? `/spaces/${spaceId}/sources/${sourceId}`
+          : `/public/spaces/${spaceId}/resources/${sourceId}`
+        try {
+          if (network && !conversationIdRef.current) {
+            const id = await auraProvider.startConversation(spaceId, accountId)
+            if (controller.signal.aborted || version !== versionRef.current) return
+            setConversationId(id)
+          }
+          const id = conversationIdRef.current
+          const token = network && id && !accountId ? guestProof(spaceId, id) : null
+          const { data } = await yulloApiClient.post(path + '/region-question', {
+            ...(network && id ? { session_id: id, request_id: requestId } : {}),
+            question: text, box, page, version: sourceVersion, rotation: selection.rotation, exchanges,
+          }, { signal: controller.signal, timeout: 60000, headers: token ? { 'X-Yullo-Chat-Token': token } : {} })
+          if (controller.signal.aborted || version !== versionRef.current) return
+          if (!data.answer?.trim()) throw new Error('Empty answer')
+          failedMessageRef.current = null
+          setMessagesWithCache(prev => [...prev, { id: requestId, role: 'aura', text: data.answer,
+            ui: [], citations: [], status: 'complete' }])
+        } catch {
+          if (controller.signal.aborted || version !== versionRef.current) return
+          failedMessageRef.current = text
+          setMessagesWithCache(prev => [...prev, { id: requestId, role: 'aura',
+            text: 'Couldn’t read the selected area. Try again or select a clearer section.',
+            ui: [], citations: [], status: 'error' }])
+        }
+        return
+      }
+      if (!network && space.ownerPreview && space.draftChat) {
+        setIsTyping(true)
+        const previous = messagesRef.current.slice(0, -1)
+        const exchanges = previous.flatMap((message, index) => {
+          const reply = previous[index + 1]
+          if (message.role !== 'user' || reply?.role !== 'aura' || reply.status !== 'complete') return []
+          return [{ question: message.text.slice(0, 500), answer: reply.text.slice(0, 800) }]
+        }).slice(-24)
+        try {
+          const { data } = await yulloApiClient.post(`/onboarding/draft/${spaceId}/ask`, {
+            question: text,
+            exchanges: exchanges.map((turn, i) => i < exchanges.length - 5 ? { question: turn.question } : turn),
+          }, { signal: controller.signal, timeout: 50000 })
+          if (!controller.signal.aborted && version === versionRef.current) {
+            setMessagesWithCache(prev => [...prev, {
+              id: requestId, role: 'aura', text: data.answer || 'Open the source to see the details.',
+              ui: [], citations: data.citations ?? [], status: 'complete',
+            }])
+          }
+        } catch {
+          if (!controller.signal.aborted && version === versionRef.current) {
+            setMessagesWithCache(prev => [...prev, {
+              id: requestId, role: 'aura', text: 'Couldn’t answer this preview question. Try again shortly.',
+              ui: [], citations: [], status: 'error',
+            }])
+          }
+        }
+        return
+      }
       if (!network) {
         const normalized = text.toLowerCase()
         const sectionType = normalized.includes('work') || normalized.includes('portfolio')
@@ -357,6 +475,7 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
 
         try {
           await auraProvider.sendMessage(spaceId, sessionId, text, {
+            requestId,
             onEvent: (event: AuraEvent) => {
               if (controller.signal.aborted || version !== versionRef.current) return
               if (event.type === 'message.start') {
@@ -445,9 +564,9 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
         void refreshHistory()
       }
     }
-  }, [accountId, authReady, cacheMessages, network, refreshHistory, setConversationId, setMessagesWithCache, space.displayName, space.id, space.landingContent])
+  }, [accountId, authReady, cacheMessages, network, refreshHistory, setConversationId, setMessagesWithCache, space.displayName, space.id, space.landingContent, space.ownerPreview, space.draftChat])
 
-  const sendMessage = useCallback((text: string) => runMessage(text, true), [runMessage])
+  const sendMessage = useCallback((text: string, selection?: ReaderSelection) => runMessage(text, true, selection), [runMessage])
 
   const retryLastMessage = useCallback(() => {
     const text = failedMessageRef.current

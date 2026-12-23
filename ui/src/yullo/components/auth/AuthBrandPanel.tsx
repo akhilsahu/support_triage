@@ -42,7 +42,7 @@ export function AuthBrandPanel() {
           className="text-2xl md:text-3xl lg:text-[32px] font-bold text-[#0B1220] tracking-tight leading-[1.14]"
           style={{ fontFamily: 'Satoshi, sans-serif' }}
         >
-          Your place starts here.
+          One link for your work.
         </motion.h1>
 
         {/* Supporting Copy - 10–14px under headline */}
@@ -53,7 +53,7 @@ export function AuthBrandPanel() {
           className="mt-3 text-sm md:text-base text-slate-600 font-normal leading-relaxed"
           style={{ fontFamily: 'Instrument Sans, sans-serif' }}
         >
-          Step into Yullo and continue building the space people discover, understand and connect with.
+          Create a free profile or sign in to update what people can ask about you.
         </motion.p>
       </div>
 

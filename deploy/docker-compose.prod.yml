@@ -3,6 +3,20 @@
 
 services:
 
+  # Activate after restoring an offline copy of the existing index into the bind mount.
+  chroma:
+    profiles: [shared-search]
+    image: chromadb/chroma:1.5.9
+    restart: always
+    volumes:
+      - type: bind
+        source: /var/lib/support247/chroma-server
+        target: /data
+        bind:
+          create_host_path: false
+    networks:
+      - support247
+
   postgres:
     image: pgvector/pgvector:pg15
     restart: always

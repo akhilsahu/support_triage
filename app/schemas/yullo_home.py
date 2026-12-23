@@ -46,6 +46,7 @@ class YulloHomeSpace(BaseModel):
     logoUrl: Optional[str] = Field(None, alias="logoUrl")
     lifecycle: str
     auraStatus: Literal["draft", "learning", "updating", "live", "needs_review", "unavailable"] = Field(alias="auraStatus")
+    conversationCount7d: int = 0
     conversationCountToday: int = Field(alias="conversationCountToday")
     newConversationCount: int = Field(alias="newConversationCount")
     attentionCount: int = Field(alias="attentionCount")

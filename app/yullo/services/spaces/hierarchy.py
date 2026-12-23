@@ -1,10 +1,10 @@
-"""Space hierarchy and the explicitly shared public child-event listing."""
+"""Space hierarchy and explicitly shared public direct-child listings."""
 import logging
 import uuid
 from typing import Literal
 
 from fastapi import HTTPException
-from sqlalchemy import select, update, text
+from sqlalchemy import select, update, text, and_, or_, func
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from app.models.space import Space
@@ -186,16 +186,20 @@ def _event_timestamp(raw):
         return None
 
 
-async def list_public_child_events(db, space_id, *, search="", starts_after=None, starts_before=None, limit=10, config, scan_all=False, timeframe: EventTimeframe = "all", window: EventWindow | None = None, sort_by: EventSort = "date_asc", time_zone: str = "UTC"):
-    """Narrow public-listing exception: direct event children, never their sources."""
+async def list_public_child_spaces(db, space_id, *, search="", starts_after=None, starts_before=None, limit=10, config, space_type: SpaceType | None = None, offset=0, undated_offset=0, timeframe: EventTimeframe = "all", window: EventWindow | None = None, sort_by="created_desc", time_zone: str = "UTC"):
+    """Public direct-child listings only; child sources and private fields stay scoped."""
     from datetime import datetime, timezone, timedelta
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     from app.models.yullo_config import YulloConfig
-    from app.yullo.services.entities.service import get_public_entities
+    from app.yullo.services.entities.service import public_entity_predicates
+    from app.yullo.services.entities.presentation import public_booking_links
+    from app.models.yullo_space_entity import YulloSpaceEntity
     from app.yullo.services.entities.payloads import project_public_entity_payload
 
-    if timeframe not in ("all", "upcoming", "past") or sort_by not in ("date_asc", "date_desc", "created_desc") or window not in (None, "today", "24_hours", "week", "month", "year"):
+    if timeframe not in ("all", "upcoming", "past") or sort_by not in ("date_asc", "date_desc", "created_desc", "name_asc") or window not in (None, "today", "24_hours", "week", "month", "year"):
         raise HTTPException(422, "Invalid event listing filters")
+    if not 1 <= limit <= 20 or offset < 0 or undated_offset < 0:
+        raise HTTPException(422, "Invalid listing page")
     if window and ((timeframe == "past" and window != "today") or starts_after or starts_before):
         raise HTTPException(422, "Choose a relative window or explicit date bounds")
     try:
@@ -219,31 +223,51 @@ async def list_public_child_events(db, space_id, *, search="", starts_after=None
     ).where(Space.id == space_id, Space.product == "yullo", Space.active.is_(True),
             Space.status == "live", YulloSpace.lifecycle_status == "live"))).first()
     if not parent:
-        return {"status": "unavailable", "events": []}
+        return {"status": "unavailable", "subspaces": []}
     parent_path = await live_branch_path(db, parent[0], parent[1])
     if not parent_path:
-        return {"status": "unavailable", "events": []}
-    statement = select(Space, YulloConfig).join(YulloSpace, YulloSpace.space_id == Space.id).outerjoin(
+        return {"status": "unavailable", "subspaces": []}
+    statement = select(Space, YulloConfig, YulloSpace).join(YulloSpace, YulloSpace.space_id == Space.id).outerjoin(
         YulloConfig, YulloConfig.space_id == Space.id,
-    ).where(YulloSpace.parent_space_id == space_id, YulloSpace.space_type == "event",
+    ).where(YulloSpace.parent_space_id == space_id,
             Space.owner_user_id == parent[0].owner_user_id, Space.product == "yullo",
             Space.active.is_(True), Space.status == "live", YulloSpace.lifecycle_status == "live")
+    if space_type is not None:
+        statement = statement.where(YulloSpace.space_type == space_type)
     if search:
         statement = statement.where(Space.display_name.icontains(search, autoescape=True))
-    statement = statement.order_by(Space.created_at.desc(), Space.id) if sort_by == "created_desc" else statement.order_by(Space.id)
-    if not scan_all:
-        statement = statement.limit(config.max_candidates + 1)
+    if sort_by == "created_desc":
+        statement = statement.order_by(Space.created_at.desc(), Space.display_name, Space.id)
+    elif sort_by == "name_asc":
+        statement = statement.order_by(func.lower(Space.display_name), Space.id)
+    else:
+        statement = statement.order_by(Space.id)
+    database_paged = sort_by in ("created_desc", "name_asc") and timeframe == "all" and not (window or starts_after or starts_before)
+    total_matches = None
+    if database_paged:
+        total_matches = await db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
+        statement = statement.offset(offset).limit(limit)
     rows = (await db.execute(statement)).all()
+    # max_candidates controls query batch size, never a truncation before date filtering.
+    records_by_space = {}
+    for index in range(0, len(rows), config.max_candidates):
+        batch = rows[index:index + config.max_candidates]
+        records = (await db.execute(select(YulloSpaceEntity).where(
+            or_(*(and_(*public_entity_predicates(child.id)) for child, _, _ in batch)),
+            YulloSpaceEntity.entity_type.in_(("event", "location", "action")),
+        ).order_by(YulloSpaceEntity.sort_order, YulloSpaceEntity.id))).scalars().all()
+        for record in records:
+            if record.disclosure_mode in (None, "direct"):
+                records_by_space.setdefault(record.space_id, []).append(record)
     events, undated = [], []
     created = {}
-    for child, child_config in (rows if scan_all else rows[:config.max_candidates]):
-        records = [record for record in await get_public_entities(db, child.id, entity_types=("event", "location"))
-                   if record.disclosure_mode in (None, "direct")]
+    for child, child_config, extension in rows:
+        records = records_by_space.get(child.id, [])
         # Match this event's title; unrelated extracted events cannot supply its dates.
         payloads = [(record, project_public_entity_payload(record, direct_only=True)) for record in records if record.entity_type == "event"]
         canonical = next((payload for record, payload in payloads if record.identity_key == "space-event"), None)
         matching = [payload for _, payload in payloads if str(payload.get("title", "")).strip().casefold() == child.display_name.strip().casefold()]
-        event = canonical if canonical is not None else matching[0] if len(matching) == 1 else {}
+        event = (canonical if canonical is not None else matching[0] if len(matching) == 1 else {}) if extension.space_type == "event" else {}
         start = _event_timestamp(event.get("starts_at"))
         end = _event_timestamp(event.get("ends_at"))
         if end and start and end < start:
@@ -251,13 +275,21 @@ async def list_public_child_events(db, space_id, *, search="", starts_after=None
         status = "schedule_unavailable" if start is None else "ended" if end and end <= now else "upcoming" if start > now else "ongoing" if end else "started_end_unknown"
         location = next((project_public_entity_payload(record, direct_only=True) for record in records
                          if record.entity_type == "location" and str(record.id) == event.get("location_entity_id")), {})
-        identity = (child_config.settings or {}).get("identity", {}) if child_config else {}
-        item = {"title": child.display_name, "url": f"{parent_path}/{child.slug}", "cover_url": child.logo_url,
+        if not event and not location and extension.space_type == "event":
+            location = next((project_public_entity_payload(record, direct_only=True) for record in records
+                             if record.entity_type == "location" and record.identity_key == "event-venue"), {})
+        settings = child_config.settings if child_config and isinstance(child_config.settings, dict) else {}
+        identity = settings.get("identity") or {}
+        if not isinstance(identity, dict):
+            identity = {}
+        booking_links = public_booking_links(records, include_other=True)
+        item = {"id": str(child.id), "space_type": extension.space_type,
+                       "type_label": saved_type_label(extension.space_type, settings), "title": child.display_name, "url": f"{parent_path}/{child.slug}", "cover_url": child.logo_url,
                        "description": identity.get("description") or "",
                        "starts_at": start.isoformat() if start else None,
                        "ends_at": end.isoformat() if end else None, "event_status": status, "is_remote": event.get("is_remote"),
                        "location": {key: location[key] for key in ("name", "address", "map_url") if key in location} or None,
-                       "registration_url": event.get("registration_url")}
+                       "registration_url": event.get("registration_url"), "booking_links": booking_links}
         if (starts_after or starts_before or timeframe != "all") and start is None:
             undated.append(item)
             continue
@@ -273,18 +305,35 @@ async def list_public_child_events(db, space_id, *, search="", starts_after=None
             continue
         created[item["url"]] = child.created_at.timestamp() if child.created_at else 0
         events.append(item)
-    if sort_by == "created_desc":
-        events.sort(key=lambda item: (-created[item["url"]], item["title"]))
-    else:
+    if not database_paged and sort_by == "created_desc":
+        events.sort(key=lambda item: (-created[item["url"]], item["title"], item["id"]))
+    elif not database_paged and sort_by == "name_asc":
+        events.sort(key=lambda item: (item["title"].casefold(), item["id"]))
+    elif not database_paged:
         direction = -1 if sort_by == "date_desc" else 1
-        events.sort(key=lambda item: (direction * datetime.fromisoformat(item["starts_at"]).timestamp() if item["starts_at"] else float("inf"), item["title"]))
+        events.sort(key=lambda item: (direction * datetime.fromisoformat(item["starts_at"]).timestamp() if item["starts_at"] else float("inf"), item["title"], item["id"]))
+    total = total_matches if database_paged else len(events)
+    page_start = 0 if database_paged else offset
     result = {"status": "success", "as_of": now.isoformat(),
-              "events": events[:limit], "has_more": len(events) > limit or (not scan_all and len(rows) > config.max_candidates),
-              "undated_events": undated[:limit], "undated_has_more": len(undated) > limit,
+              "subspaces": events[page_start:page_start + limit], "total": total,
+              "has_more": total > offset + limit,
+              "next_offset": offset + limit if total > offset + limit else None,
+              "undated_subspaces": undated[undated_offset:undated_offset + limit], "undated_total": len(undated),
+              "undated_has_more": len(undated) > undated_offset + limit,
+              "undated_next_offset": undated_offset + limit if len(undated) > undated_offset + limit else None,
               "sort_by": sort_by, "time_zone": time_zone, "starts_after": starts_after.isoformat() if starts_after else None,
               "starts_before": starts_before.isoformat() if starts_before else None,
               "date_filter_excludes_unknown_dates": bool(starts_after or starts_before or timeframe != "all")}
-    logger.info("yullo.events.listed", extra={"space_id": str(space_id), "returned": len(result["events"]), "has_more": result["has_more"]})
+    logger.info("yullo.subspaces.listed", extra={"space_id": str(space_id), "returned": len(result["subspaces"]), "has_more": result["has_more"]})
+    return result
+
+
+async def list_public_child_events(db, space_id, *, config, scan_all=False, **filters):
+    """Keep the event/public-page contract while sharing complete listing reads."""
+    result = await list_public_child_spaces(db, space_id, config=config, space_type=SpaceType.event,
+                                          **{"sort_by": "date_asc", **filters})
+    result["events"] = result.pop("subspaces", [])
+    result["undated_events"] = result.pop("undated_subspaces", [])
     return result
 
 
@@ -310,22 +359,39 @@ async def upcoming_public_child_events(db, space_id, *, parent_slug, is_subspace
 
 
 def build_event_listing_tools(db, context, *, config):
-    """Bind scope outside model arguments and use the existing Agno Function adapter."""
+    """Register compatible event search plus paginated listings for every child type."""
     from agno.tools.function import Function
-    from pydantic import AwareDatetime, BaseModel, Field, ValidationError, model_validator
+    from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
     if not config.enabled:
         return []
 
-    class Filters(BaseModel):
+    class SubspaceFilters(BaseModel):
+        model_config = ConfigDict(extra="forbid")
         search: str = Field(default="", max_length=200)
-        starts_after: AwareDatetime | None = None
-        starts_before: AwareDatetime | None = None
+        space_type: SpaceType | None = None
         limit: int = Field(default=10, ge=1, le=20)
-        timeframe: EventTimeframe = "all"
-        window: EventWindow | None = None
+        offset: int = Field(default=0, ge=0)
+        sort_by: Literal["name_asc", "created_desc"] = "name_asc"
+
+    class EventFilters(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        search: str = Field(default="", max_length=200, description="Event title search only. Leave empty for general listings; do not search the parent business name.")
+        starts_after: AwareDatetime | None = Field(default=None, description="Timezone-aware ISO timestamp only for an explicitly requested date range; otherwise omit or use null.")
+        starts_before: AwareDatetime | None = Field(default=None, description="Timezone-aware ISO timestamp only for an explicitly requested date range; otherwise omit or use null.")
+        limit: int = Field(default=10, ge=1, le=20)
+        offset: int = Field(default=0, ge=0)
+        undated_offset: int = Field(default=0, ge=0)
+        timeframe: EventTimeframe = Field(default="all", description="Use all for general event questions. Use upcoming or past only when the visitor requests it.")
+        window: EventWindow | None = Field(default=None, description="Use null or omit unless the visitor explicitly requests today, the next 24 hours, week, month or year.")
         sort_by: EventSort = "date_asc"
         time_zone: str = Field(default="UTC", min_length=1, max_length=64)
+
+        @field_validator("starts_after", "starts_before", mode="before")
+        @classmethod
+        def unset_blank_filter(cls, value):
+            # Some model clients serialize unused optional strings as empty text.
+            return None if isinstance(value, str) and not value.strip() else value
 
         @model_validator(mode="after")
         def ordered(self):
@@ -335,32 +401,51 @@ def build_event_listing_tools(db, context, *, config):
                 raise ValueError("Date range is reversed")
             return self
 
-    async def list_events(search: str = "", starts_after: str | None = None, starts_before: str | None = None, limit: int = 10, timeframe: EventTimeframe = "all", window: EventWindow | None = None, sort_by: EventSort = "date_asc", time_zone: str = "UTC") -> dict:
-        """List this Space's published child events. General questions use all; upcoming/past use timeframe. Live controls listing availability; upcoming includes not-yet-ended events. Relative window: today/24_hours/week/month/year from the server clock. Today spans the whole date in time_zone (IANA; UTC default); other ranges use timezone-aware ISO bounds. Sort date_asc/date_desc/created_desc. Unknown schedules return separately. No private child knowledge is read."""
+    async def lookup(filters, *, events_only):
         try:
-            filters = Filters(search=search, starts_after=starts_after, starts_before=starts_before, limit=limit, timeframe=timeframe, window=window, sort_by=sort_by, time_zone=time_zone)
-        except ValidationError:
-            return {"status": "invalid_filters", "message": "Use a valid date range with timezone and a limit from 1 to 20."}
-        try:
-            # Model tools can run after another retrieval left its transaction failed.
-            # Keep this public, read-only lookup independent while reusing the same DB bind.
+            # Independent read-only session also survives failed retrieval transactions.
             bind = db.bind.engine if isinstance(db.bind, AsyncConnection) else db.bind
             if bind is None:
-                raise RuntimeError("Event lookup database is not configured")
+                raise RuntimeError("Listing database is not configured")
             async with AsyncSession(bind=bind, expire_on_commit=False, autoflush=False) as listing_db:
-                await listing_db.execute(text("SET TRANSACTION READ ONLY"))
-                return await list_public_child_events(listing_db, context.space_id, search=filters.search,
-                    starts_after=filters.starts_after, starts_before=filters.starts_before,
-                    limit=min(filters.limit, config.max_results), config=config, timeframe=filters.timeframe,
-                    window=filters.window, sort_by=filters.sort_by, time_zone=filters.time_zone)
+                await listing_db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY"))
+                values = filters.model_dump()
+                values["limit"] = min(filters.limit, config.max_results)
+                reader = list_public_child_events if events_only else list_public_child_spaces
+                return await reader(listing_db, context.space_id, config=config, **values)
         except Exception as error:
             if isinstance(error, HTTPException) and error.status_code == 422:
-                return {"status": "invalid_filters", "message": "Choose a valid date range, timeframe and sort order."}
-            logger.warning("yullo.events.list_failed space_id=%s error_type=%s", context.space_id, type(error).__name__,
+                return {"status": "invalid_filters", "message": "Choose valid listing filters."}
+            logger.warning("yullo.subspaces.list_failed space_id=%s error_type=%s", context.space_id, type(error).__name__,
                            extra={"space_id": str(context.space_id), "error_type": type(error).__name__})
-            return {"status": "unavailable", "message": "Event listings are temporarily unavailable."}
+            return {"status": "unavailable", "message": "Space listings are temporarily unavailable."}
 
-    return [Function.from_callable(list_events)]
+    async def list_events(search: str = "", starts_after: str | None = None, starts_before: str | None = None, limit: int = 10, timeframe: EventTimeframe = "all", window: EventWindow | None = None, sort_by: EventSort = "date_asc", time_zone: str = "UTC", offset: int = 0, undated_offset: int = 0) -> dict:
+        """List published direct-child events. General questions use all; upcoming/past use timeframe. Relative windows: today/24_hours/week/month/year in time_zone. ISO bounds must include timezone. Continue with next_offset; undated events have independent undated_next_offset. No private child knowledge is read."""
+        try:
+            filters = EventFilters(search=search, starts_after=starts_after, starts_before=starts_before, limit=limit, timeframe=timeframe, window=window, sort_by=sort_by, time_zone=time_zone, offset=offset, undated_offset=undated_offset)
+        except ValidationError as error:
+            logger.warning("yullo.events.invalid_filters", extra={
+                "space_id": str(context.space_id),
+                "fields": [".".join(map(str, item["loc"])) or "filters" for item in error.errors(include_input=False)],
+            })
+            return {"status": "invalid_filters", "message": "Correct the filters and retry. General event questions use timeframe=all with window, starts_after and starts_before omitted or null. Explicit dates require a timezone; limit is 1 to 20 and offsets are nonnegative."}
+        return await lookup(filters, events_only=True)
+
+    async def list_subspaces(search: str = "", space_type: SpaceType | None = None, limit: int = 10, offset: int = 0, sort_by: Literal["name_asc", "created_desc"] = "name_asc") -> dict:
+        """List this Space's published direct children of every type: events, posts, services, projects, locations, communities, jobs, other and generic spaces. Omit space_type to include all. Returns public identity, verified page URLs and public action links. Continue with next_offset while has_more; total counts matching children. Use list_events for date filters. Never searches child sources or grandchildren."""
+        try:
+            filters = SubspaceFilters(search=search, space_type=space_type, limit=limit, offset=offset, sort_by=sort_by)
+        except ValidationError:
+            return {"status": "invalid_filters", "message": "Choose a supported Space type, nonnegative offset and a limit from 1 to 20."}
+        return await lookup(filters, events_only=False)
+
+    event_tool = Function.from_callable(list_events)
+    subspace_tool = Function.from_callable(list_subspaces)
+    # Agno's callable inference drops null from optional unions. Publish the same
+    # Pydantic contract used for validation so models can actually leave dates unset.
+    event_tool.parameters = EventFilters.model_json_schema()
+    return [event_tool, subspace_tool]
 
 
 async def live_branch_path(db, space, extension, *, ancestor_cache=None):
@@ -387,3 +472,18 @@ async def live_branch_path(db, space, extension, *, ancestor_cache=None):
         if not row:
             return None
         space, extension = row
+
+
+async def require_live_branch(db: AsyncSession, space_id: uuid.UUID, *, owner_id: uuid.UUID | None = None) -> str:
+    """Use the same disclosure rule for deep links, assets, chat and owner sharing."""
+    statement = select(Space, YulloSpace).join(YulloSpace, YulloSpace.space_id == Space.id).where(
+        Space.id == space_id, Space.product == "yullo", Space.active.is_(True),
+        Space.status == "live", YulloSpace.lifecycle_status == "live",
+    )
+    if owner_id is not None:
+        statement = statement.where(Space.owner_user_id == owner_id)
+    row = (await db.execute(statement)).first()
+    path = await live_branch_path(db, *row) if row else None
+    if not path:
+        raise HTTPException(404, "Space not found")
+    return path

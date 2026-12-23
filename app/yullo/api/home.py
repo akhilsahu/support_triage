@@ -1,10 +1,13 @@
 from datetime import datetime, timezone
+from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.auth import current_user
 from app.models.user import User
+from app.yullo.adapters.home_events import append_domain_event
+from app.yullo.services.spaces.hierarchy import require_live_branch
 from app.yullo.services.home.service import get_yullo_home
 from app.yullo.services.home.preferences import update_home_preferences
 from app.schemas.yullo_home import YulloHomeResponse, HomePreferencePatch, HomeSectionPatch
@@ -17,6 +20,24 @@ from app.yullo.schemas.user_location import LocationObservation
 from app.yullo.services.home.nearby.user_location import save_user_location
 
 router = APIRouter(prefix="/yullo/home", tags=["yullo-home"])
+
+
+@router.post("/spaces/{space_id}/link-copy", status_code=204, response_class=Response)
+async def record_link_copy(
+    space_id: UUID,
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """One owner copy signal per live profile per UTC day. Never infer a recipient."""
+    await require_live_branch(db, space_id, owner_id=user.id)
+    now = datetime.now(timezone.utc)
+    await append_domain_event(
+        db, space_id=space_id, event_type="space.link_copied",
+        subject_type="space", subject_id=str(space_id),
+        operation_key=f"space.link_copied:{space_id}:{now.date()}",
+        occurred_at=now, metadata={},
+    )
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/location", response_model=NearbyArea)

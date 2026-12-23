@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import asyncio
 import base64
 import io
@@ -12,6 +13,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .category import category_brief
+from app.orchestra.ai.prompts.yullo.industry import with_guidance
 from app.core.llm_provider import get_async_openai_clients
 from app.models.space import Space
 from app.models.yullo_config import YulloConfig
@@ -25,6 +28,8 @@ from app.yullo.schemas.forms.identity import validate_logo_url
 from app.yullo.schemas.appearance import (
     AppearanceCandidateResponse,
     AppearanceCommandRequest,
+    LandingEmphasis,
+    PresentationSection,
     PresentationSource,
     SpacePresentationConfig,
 )
@@ -76,7 +81,7 @@ async def _appearance_context(
         selected_asset = next((asset for asset in assets if asset.id == hero_asset_id), None)
         reference_image = await _reference_image(space.logo_url, selected_asset)
     style = None
-    if include_image and artwork_source != "none" and get_appearance_runtime_config().assistant_image_enabled and (yullo_space.purpose or space.purpose) == 'creator':
+    if include_image and artwork_source != "none" and get_appearance_runtime_config().assistant_image_enabled:
         from app.orchestra.ai.appearance_preview.visual_style import creator_visual_style
         from app.yullo.services.persistence.appearance_catalog import visual_works
         works = [] if artwork_source == "uploads" else await visual_works(db, space_id)
@@ -85,7 +90,7 @@ async def _appearance_context(
         uploads = assets if artwork_source in {"uploads", "auto"} else []
         style = await creator_visual_style(works, uploads, get_appearance_runtime_config())
     return {
-        "creatorVisualStyle": style,
+        "artworkVisualStyle": style,
         "referenceImage": reference_image,
         "space": {
             "name": space.display_name,
@@ -104,6 +109,7 @@ async def _appearance_context(
                 "width": asset.width,
                 "height": asset.height,
                 "hasAltText": bool(asset.alt_text),
+                "title": (asset.alt_text or asset.filename or "")[:160],
             }
             for asset in assets
         ],
@@ -159,6 +165,7 @@ def _allowed_values() -> dict:
         "contentLayout": ["left", "center", "right", "stretch"],
         "headingFont": ["theme", "sans", "serif", "mono"],
         "cardCorners": ["theme", "square", "soft", "round"],
+        "reader": "Optional object with label (1–80 characters) and ordered ids (0–64 exact UUIDs from readerFiles)",
         "galleryLayout": ["collage", "pairs", "stack"],
         "sectionTypes": ["identity", "services", "portfolio", "products", "location", "featured", "upcoming_events", "prompt_starters"],
         "sectionVariants": ["grid_2col", "grid_3col", "list"],
@@ -180,6 +187,9 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
 
     last_error: Exception | None = None
     context = dict(payload.get("context", {}))
+    space = context.get("space", {})
+    system = with_guidance(SYSTEM_PROMPT, "appearance", category=space.get("category"),
+                           description=space.get("description"), name=space.get("name"))
     reference_image = context.pop("referenceImage", None)
     payload = {**payload, "context": context}
     message = json.dumps(payload, separators=(",", ":"))
@@ -192,7 +202,7 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
             response = await client.chat.completions.create(
                 model=model,
                 messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "system", "content": system},
                     {"role": "user", "content": user_content},
                 ],
                 response_format={"type": "json_object"},
@@ -200,13 +210,41 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
                 max_tokens=1400,
             )
             content = response.choices[0].message.content or "{}"
-            candidate = AppearanceCandidateResponse.model_validate_json(content)
+            raw = json.loads(content)
+            if isinstance(raw, dict) and isinstance(raw.get("config"), dict):
+                # The service owns provenance; a provider may omit this bookkeeping field.
+                if "presentation_source" not in raw["config"]:
+                    raw["config"]["presentationSource"] = PresentationSource.aura.value
+            selected = raw.pop("plotFactIds", []) if isinstance(raw, dict) else []
+            candidate = AppearanceCandidateResponse.model_validate(raw)
+            if isinstance(selected, list):
+                allowed = {row["id"] for row in context.get("plotAreas", [])}
+                candidate.plot_fact_ids = list(dict.fromkeys(
+                    key for key in selected if isinstance(key, str) and key in allowed
+                ))[:4]
             # Generation cannot change the owner's rebuild preferences. Older providers
             # can omit newer display controls, so retain their current values too.
             current = SpacePresentationConfig.model_validate(payload["currentConfig"])
             retained = {name: getattr(current, name) for name in (
-                "keep_design", "keep_sections", "artwork_source", "manual_section_order",
+                "reply_style", "keep_design", "keep_sections", "artwork_source", "manual_section_order",
             )}
+            retained["reader"] = current.reader
+            if current.reader is None and context.get("readerFiles") and payload.get("mode") in {"initial", "rebuild"}:
+                reader = candidate.config.reader
+                if reader is not None:
+                    kinds = {file["id"]: file["kind"] for file in context["readerFiles"]}
+                    ids = [str(file_id) for file_id in reader.ids]
+                    if (len(ids) == len(set(ids)) and all(key in kinds for key in ids)
+                            and (len(ids) <= 1 or all(kinds[key] == "image" for key in ids))):
+                        retained["reader"] = reader
+                        # Explicit sheet/series numbers take precedence over model ordering.
+                        titles = {file["id"]: file["title"] for file in context["readerFiles"]}
+                        numbered = [re.match(r"^(.*?)[ _.-]+(\d+)(?:\b|_)", titles[key].casefold()) for key in ids]
+                        if (len(ids) > 1 and all(numbered)
+                                and len({m[1] for m in numbered}) == 1
+                                and len({int(m[2]) for m in numbered}) == len(ids)):
+                            ordered = sorted(zip(numbered, reader.ids), key=lambda pair: int(pair[0][2]))
+                            retained["reader"] = reader.model_copy(update={"ids": [key for _, key in ordered]})
             for name in ("heading_font", "card_corners", "gallery_layout"):
                 if name not in candidate.config.model_fields_set:
                     retained[name] = getattr(current, name)
@@ -236,13 +274,49 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
     raise HTTPException(status_code=503, detail="Appearance assistant could not create a suggestion") from last_error
 
 
+def plot_areas(facts):
+    """Keep an area tied to one numbered parcel. Skip ambiguous or conflicting measurements."""
+    areas = {}
+    for fact in facts:
+        subject = str(fact["subject"]).strip()
+        if not re.fullmatch(r"(?:plot|unit|lot|parcel|[a-z]{1,6})[ -]?\d{1,6}[a-z]?", subject, re.I):
+            continue
+        if not re.fullmatch(r"(?:(?:plot|land|unit|parcel|lot) )?area", str(fact["label"]).strip(), re.I):
+            continue
+        value = str(fact["value"]).strip()
+        if not re.fullmatch(r"\d+(?:[.,]\d+)*(?:\s*(?:sq\.?\s*(?:m|mt|ft|yd)|m²|ft²|acres?))?", value, re.I):
+            continue
+        key = subject.casefold()
+        if key in areas and areas[key] != fact:
+            if areas[key] is None or areas[key]["value"] != fact["value"]:
+                areas[key] = None
+        else:
+            areas[key] = fact
+    return sorted(({"id": f["id"], "plot": f["subject"], "area": str(f["value"])}
+                   for f in areas.values() if f), key=lambda f: int(re.search(r"\d+", f["plot"])[0]))
+
+
 async def recommend_appearance(
     db: AsyncSession, *, user_id: UUID, space_id: UUID, current: SpacePresentationConfig, mode: str = "recommendation"
 ) -> AppearanceCandidateResponse:
     context = await _appearance_context(db, user_id=user_id, space_id=space_id, include_image=True, hero_asset_id=current.hero.asset_id, artwork_source=current.artwork_source)
+    if mode in {"initial", "rebuild"} and current.reader is None and not current.keep_design:
+        from app.yullo.services.sources.resources import reader_resources
+        shared = await reader_resources(db, space_id, owner_preview=True)
+        context["readerFiles"] = [
+            {"id": row["id"], "kind": row["kind"], "title": row["title"][:160], "pageCount": row.get("pageCount")} for row in shared
+        ] + [
+            {"id": row["id"], "kind": "image", "title": row["title"]} for row in context["eligibleAssets"]
+        ]
     payload = {"mode": mode, "context": context, "currentConfig": current.model_dump(mode="json", by_alias=True),
                "allowedValues": _allowed_values()}
-    style = context.get('creatorVisualStyle')
+    brief = category_brief(context["space"]["category"], context["space"]["description"], context["space"]["name"])
+    if brief and brief.plot_cards and mode in {"initial", "rebuild"}:
+        from app.yullo.services.persistence.appearance import collect_preview_facts
+        context["plotAreas"] = plot_areas(await collect_preview_facts(db, space_id))[:64]
+    if brief:
+        payload["categoryGuidance"] = brief.composition
+    style = context.get('artworkVisualStyle')
     try:
         candidate = await _complete(payload)
     except HTTPException as exc:
@@ -259,6 +333,8 @@ async def recommend_appearance(
         'visual_density': 'expressive' if style['contrast'] > 60 else 'balanced',
         'presentation_source': PresentationSource.aura,
     }
+    if context["space"]["purpose"] != "creator":
+        sampled["theme_preset"] = candidate.config.theme_preset
     palette = {'background_color': style['canvas'], 'halo_color': style['accent'], 'accent_color': style['accent']}
     sampled['sampled_colors'] = {}
     for field, color in palette.items():
@@ -270,7 +346,7 @@ async def recommend_appearance(
             sampled[field] = existing
     config = SpacePresentationConfig.model_validate({**candidate.config.model_dump(), **sampled})
     origin = f" including {style['instagramImages']} from Instagram" if style['instagramImages'] else ''
-    return AppearanceCandidateResponse(config=config, explanation=(
+    return AppearanceCandidateResponse(config=config, plot_fact_ids=candidate.plot_fact_ids, explanation=(
         f"Matched the palette and contrast to {style['sampleCount']} artwork {'image' if style['sampleCount'] == 1 else 'images'}{origin}."
     ), changedPaths=sorted(set(candidate.changed_paths) | {field.alias for name, field in SpacePresentationConfig.model_fields.items()
                         if name in sampled and getattr(config, name) != getattr(current, name) and field.alias}))
@@ -316,8 +392,17 @@ async def rebuild_space_layout(
     appearance = await get_appearance(db, user_id=user_id, space_id=space_id)
     current = current_config or appearance.effective_config
 
+    brief = category_brief(appearance.space.category, appearance.space.description, appearance.space.display_name)
+    first_layout = not force and current.presentation_source == PresentationSource.default and not current.keep_design
+    if first_layout and brief:
+        sections = list(current.sections)
+        if not any(s.type == brief.section for s in sections):
+            sections.insert(1, PresentationSection(type=brief.section))
+        current = current.model_copy(update={"theme_preset": brief.preset, "sections": sections})
+
     candidate_config: SpacePresentationConfig
     explanation = ""
+    selected_plots = []
     if current.keep_design:
         candidate_config = current.model_copy(deep=True)
         explanation = "Kept your design while refreshing eligible sections."
@@ -327,6 +412,7 @@ async def rebuild_space_layout(
                 db, user_id=user_id, space_id=space_id, current=current, mode="rebuild" if force else "initial"
             )
             candidate_config = candidate.config
+            selected_plots = candidate.plot_fact_ids
             explanation = candidate.explanation
         except HTTPException as exc:
             if exc.status_code != 503:
@@ -338,10 +424,23 @@ async def rebuild_space_layout(
             explanation = "Kept the current theme and rebuilt the content from Space knowledge."
             candidate_config = current.model_copy()
 
+        if first_layout and brief and not any(s.type == brief.section and s.visible for s in candidate_config.sections):
+            sections = [s for s in candidate_config.sections if s.type != brief.section]
+            sections.insert(1, PresentationSection(type=brief.section))
+            candidate_config = candidate_config.model_copy(update={"sections": sections})
+
+        if first_layout and brief and brief.plot_cards and not any(
+                section.type.value == 'featured' and section.visible for section in candidate_config.sections):
+            sections = [section for section in candidate_config.sections if section.type.value != 'featured']
+            sections.insert(2, PresentationSection(type='featured'))
+            candidate_config = candidate_config.model_copy(update={'sections': sections})
+
         # Intelligently ensure grid box layouts (2x2, 2x3 cards) for services and products
         updated_sections = []
         for s in candidate_config.sections:
-            if s.type.value in ("services", "products") and not s.variant:
+            if first_layout and brief and s.type == brief.section:
+                s = s.model_copy(update={"variant": brief.variant})
+            elif s.type.value in ("services", "products") and not s.variant:
                 s = s.model_copy(update={"variant": "grid_2col"})
             elif s.type.value == "portfolio" and not s.variant:
                 s = s.model_copy(update={"variant": "grid_3col"})
@@ -401,6 +500,96 @@ async def rebuild_space_layout(
             for item in s.items
             if item.source_entity_id
         ]
+
+    if not preview_content.sections and not current.keep_sections and not current.keep_design:
+        # When no section survives model validation, show the actual approved
+        # values, retaining the subject, label, units and qualification together.
+        from app.yullo.services.persistence.appearance import collect_preview_facts
+        from app.yullo.schemas.appearance_preview import AppearancePreviewSection
+        facts = await collect_preview_facts(db, space_id)
+        unique = set()
+        items = []
+        for fact in sorted(facts, key=lambda f: (
+                str(f['subject']).casefold() not in ' '.join([appearance.space.display_name,
+                    *(doc.title for doc in appearance.space.reader_resources)]).casefold(),
+                str(f['subject']), str(f['label']))):
+            title = f"{fact['subject']} · {fact['label']}"
+            description = ' · '.join(str(value) for value in [fact['value'], fact.get('note')] if value)
+            signature = re.sub(r'\s+', '', title + description).casefold()
+            if (signature in unique or not description or len(title) > 120 or len(description) > 240
+                    or re.search(r'\b(?:bank|account|ifsc|remittance)\b', title, re.I)):
+                continue
+            unique.add(signature)
+            items.append(dict(key='fact:' + fact['id'], title=title, description=description,
+                              source='grounded', sourceFactIds=[fact['id']]))
+            if len(items) == 4:
+                break
+        if items:
+            preview_content.sections.append(AppearancePreviewSection.model_validate(
+                dict(type='featured', heading='At a glance', items=items)))
+            if not any(s.type.value == 'featured' and s.visible for s in candidate_config.sections):
+                candidate_config.sections = [s for s in candidate_config.sections if s.type.value != 'featured']
+                candidate_config.sections.insert(1, PresentationSection(type='featured'))
+
+    if brief and brief.plot_cards and not current.keep_design:
+        from app.yullo.services.persistence.appearance import collect_preview_facts
+        from app.yullo.schemas.appearance_preview import AppearancePreviewSection
+        areas = plot_areas(await collect_preview_facts(db, space_id))
+        by_id = {row["id"]: row for row in areas}
+        picks = [by_id[key] for key in selected_plots if key in by_id]
+        if not picks and areas:
+            picks = areas if len(areas) <= 4 else [areas[0], areas[1], areas[-2], areas[-1]]
+        if picks and "products" not in current.keep_sections:
+            cards = AppearancePreviewSection.model_validate({
+                "type": "products", "heading": "Plot areas",
+                "items": [{"key": "plot:" + row["id"], "title": row["plot"],
+                           "description": "Area · " + row["area"], "source": "grounded",
+                           "sourceFactIds": [row["id"]]} for row in picks],
+            })
+            existing = next((s for s in preview_content.sections if s.type.value == "products"), None)
+            if existing is None:
+                preview_content.sections.append(cards)
+            elif all(any(row["plot"].casefold() in item.title.casefold() for row in areas)
+                     for item in existing.items):
+                existing.items = cards.items
+                existing.heading = cards.heading
+            if not any(s.type.value == "products" for s in candidate_config.sections):
+                candidate_config.sections.insert(1, PresentationSection(type="products"))
+
+    if brief and brief.section == "products" and not current.keep_design and "products" not in current.keep_sections:
+        from app.yullo.services.persistence.appearance_evidence import pricing_table_highlights
+        from app.yullo.schemas.appearance_preview import AppearancePreviewSection
+        try:
+            prices = await pricing_table_highlights(db, space_id)
+        except Exception as exc:
+            prices = []
+            logger.warning("yullo.appearance.price_rows_unavailable", extra={"error_type": type(exc).__name__})
+        if prices:
+            section = AppearancePreviewSection.model_validate(dict(type="products", heading="Listed prices", items=prices))
+            products = next((s for s in preview_content.sections if s.type.value == "products"), None)
+            if products:
+                titles = {item.title.casefold() for item in products.items}
+                available = max(0, 4 - len(products.items))
+                additions = [item for item in section.items if item.title.casefold() not in titles][:available]
+                if additions and not any(item.key.startswith("plot:") for item in products.items):
+                    products.items.extend(additions)
+                    products.heading = "Offerings and prices"
+            else:
+                preview_content.sections.append(section)
+            if not any(s.type.value == "products" and s.visible for s in candidate_config.sections):
+                candidate_config.sections = [s for s in candidate_config.sections if s.type.value != "products"]
+                candidate_config.sections.insert(1, PresentationSection(type="products"))
+
+    # On first open, lead with the category section only when it has real content.
+    # An agency without listings, for example, can still open with its services.
+    if first_layout and brief and not current.manual_section_order and any(
+        section.type == brief.section and section.items for section in preview_content.sections
+    ):
+        order = {"identity": 0, brief.section: 1}
+        candidate_config = candidate_config.model_copy(update={
+            "sections": sorted(candidate_config.sections, key=lambda section: order.get(section.type.value, 2)),
+            "landing_emphasis": LandingEmphasis.visual if brief.section == "portfolio" else LandingEmphasis.balanced,
+        })
 
     if not explanation:
         explanation = f"Generated {candidate_config.theme_preset.capitalize()} layout with {len(preview_content.sections)} content sections from Space knowledge."

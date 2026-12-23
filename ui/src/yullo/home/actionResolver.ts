@@ -30,7 +30,7 @@ export function resolveHomeAction(
     case 'review_knowledge':
     case 'add_sources':
     case 'continue_setup':
-      return `/manage/${spaceId}/knowledge`;
+      return `/yullo/spaces/${spaceId}/aura-knowledge`;
       
     case 'retry_source':
       if (!targetId) return null;

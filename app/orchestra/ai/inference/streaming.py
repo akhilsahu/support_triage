@@ -4,7 +4,7 @@ import json
 import time
 import structlog
 
-from app.orchestra.ai.ui_render.source_images import ChatImagePresentation, validated_image_node
+from app.orchestra.ai.ui_render.source_images import ChatImagePresentation, matches_medium, requests_physical_object, validated_image_node
 
 
 logger = structlog.get_logger()
@@ -12,8 +12,9 @@ logger = structlog.get_logger()
 async def stream_prepared_response(
     executor, message, *, cfg, messages, images, gallery_limit,
     pending_events, nodes, displayed_images, add_node, deferred, started,
-    reset_buffer_on_event=None,
+    reset_buffer_on_event=None, check_text=None,
     references=None,
+    input_images=None, finish_citations=None, attached_ids=None, physical_object=False,
 ):
     """Stream text/UI events using request-local state shared with validated tools.
 
@@ -23,18 +24,32 @@ async def stream_prepared_response(
     from app.orchestra.ai.ui_render.source_assets import LinkReferencePresentation
     presentation = ChatImagePresentation(images, references=references)
     links = LinkReferencePresentation(references) if references is not None else None
+    if attached_ids is not None:
+        attached_ids.update(image.id for image in input_images or [])
     buffered, generated, model_text = '', '', ''
+    checked_parts = []
+    final_started = False
     success, error_type = False, None
     try:
-        async for kind, value in executor.stream(message):
-            if reset_buffer_on_event is not None and reset_buffer_on_event(kind, value):
+        async for kind, value in executor.stream(message, **({'images': input_images} if input_images else {})):
+            if check_text is not None and kind == 'tool.start':
+                checked_parts.clear()
+                final_started = False
+            elif reset_buffer_on_event is not None and reset_buffer_on_event(kind, value):
                 # The adapter decides which events invalidate buffered text.
                 buffered = ''
-            elif kind == 'content':
+            elif kind in ('content', 'final_content'):
                 model_text += value
-                if (deferred() if callable(deferred) else deferred):
+                if check_text is not None:
+                    if kind == 'final_content' and not final_started:
+                        checked_parts.clear()
+                        final_started = True
+                    checked_parts.append(value)
+                elif kind == 'content' and (deferred() if callable(deferred) else deferred):
                     buffered += value
                 else:
+                    if kind == 'final_content':
+                        buffered = ''  # Discard any provisional preamble before the final answer.
                     visible = presentation.feed(value)
                     if links is not None:
                         visible = links.feed(visible)
@@ -43,6 +58,8 @@ async def stream_prepared_response(
                         yield json.dumps({'type': 'text.delta', 'delta': visible}) + '\n'
             while pending_events:
                 yield json.dumps(pending_events.pop(0)) + '\n'
+        if check_text is not None:
+            buffered = check_text(''.join(checked_parts))
         visible = presentation.feed(buffered, final=True)
         if links is not None:
             visible = links.feed(visible, final=True)
@@ -50,7 +67,8 @@ async def stream_prepared_response(
         if visible:
             yield json.dumps({'type': 'text.delta', 'delta': visible}) + '\n'
         remaining = gallery_limit - len(displayed_images)
-        allowed_images = {image['id'] for image in images}
+        allowed_images = {image['id'] for image in images if not physical_object
+                          or matches_medium(image, 'photograph', attached_ids or ())}
         add_node(validated_image_node([key for key in presentation.image_ids
                                      if key not in displayed_images and key in allowed_images][:max(0, remaining)], images, max_images=gallery_limit))
         while pending_events:
@@ -58,6 +76,9 @@ async def stream_prepared_response(
         if not generated.strip() and not nodes:
             raise RuntimeError('Empty model response')
 
+        if finish_citations is not None:
+            for citation in finish_citations(generated):
+                yield json.dumps(citation) + '\n'
         success = True
     except Exception as error:
         error_type = type(error).__name__
@@ -89,6 +110,7 @@ async def generate_response(context, message, history, request_model=None, execu
     from app.orchestra.ai.inference.factory import build_prepared_executor
 
     prepared = await prepare(context, message, history)
+    message = prepared.pop('turn_input', message)
     messages = prepared.pop('messages')
     tools = prepared.pop('tools')
     initial_events = prepared.pop('initial_events')
@@ -119,7 +141,8 @@ async def generate_response(context, message, history, request_model=None, execu
 
 async def prepare_response(context, message, history, *, retrieve, expand, load_profile,
                            load_entities, compose, gallery_limit, select_records=None, allow_search=False,
-                           format_passage=None, references=None, extra_tools=None):
+                           format_passage=None, references=None, extra_tools=None, load_images=None,
+                           retrieval_query=None, calculation_check=None):
     """Prepare one response from product callbacks; execute no product-specific queries."""
     from app.orchestra.ai.knowledge.base import prepare_retrieval_query
     from app.orchestra.ai.knowledge.retrieval.retrieve_chunks import passage_context
@@ -136,18 +159,26 @@ async def prepare_response(context, message, history, *, retrieve, expand, load_
 
     # The existing Agent history resolves follow-ups through the same retrieval tool.
     query = message if allow_search else prepare_retrieval_query(message, [entry for entry in history if entry.role == 'user'])
-    retrieved, entities = await load_context(query)
+    retrieved, entities = await load_context(retrieval_query or query)
     prepared = prepare_response_tools(
-        entities, retrieved, expand=lambda ids: expand(context, retrieved, ids),
-        gallery_limit=gallery_limit,
+        entities, retrieved, question=message, calculation_check=calculation_check, expand=lambda ids: expand(context, retrieved, ids),
+        gallery_limit=gallery_limit, physical_object=requests_physical_object(message),
         search=(lambda query: load_context(query, refresh=True)) if allow_search else None,
         format_passage=format_passage or passage_context,
         references=references,
+        load_images=(lambda images: load_images(context, images)) if load_images else None,
     )
     if extra_tools is not None:
         prepared['tools'].extend(extra_tools(context))
     tool_names = [tool.name for tool in prepared['tools']]
     prepared['messages'] = compose(profile, retrieved, entities, tool_names)
+    if load_images is not None:
+        prepared['input_images'] = await load_images(context, retrieved.images)
+        if prepared['input_images']:
+            labels = [{'id': image.id, 'caption': image.alt_text} for image in prepared['input_images']]
+            label_context = references.compact(labels) if references is not None else labels
+            prepared['messages'].append({'role': 'system', 'content':
+                'Attached source images, in attachment order (source data): ' + json.dumps(label_context)})
     logger.info('inference.context_prepared', space_id=str(context.space_id), tools=tool_names,
                 passages=len(retrieved.passages), source_links=len(retrieved.links),
                 images=len(retrieved.images), cards=len(entities),

@@ -1,11 +1,17 @@
+import { GalleryFilm } from './GalleryFilm'
 import { ChatSourceImage } from '../../../components/generative-ui/cards/SourceImagesCard'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { safeUrl } from '../../../components/generative-ui/shared/safeUrl'
-import { AuraMessage as AuraMessageType } from '../../../services/aura/types'
+import { AuraMessage as AuraMessageType, PublicSpace } from '../../../services/aura/types'
 import { AuraRenderer } from '../../../components/generative-ui/AuraRenderer'
 
-export function AuraMessage({ spaceId, message, onRetry }: { spaceId: string, message: AuraMessageType, onRetry: () => void }) {
+export function AuraMessage({ spaceId, space, message, onRetry }: { space?: PublicSpace; spaceId: string, message: AuraMessageType, onRetry: () => void }) {
+  const pageLinks = new Map<string, string>()
+  for (const citation of message.citations ?? []) {
+    const href = safeUrl(citation.sourceUrl)
+    if (href && /#page=\d+$/.test(href)) pageLinks.set(href, citation.label)
+  }
   return (
     <div className="flex gap-4 w-full mx-auto py-6">
       <div className="w-8 h-8 rounded-full bg-[var(--presentation-accent-soft)] border border-[var(--presentation-border)] flex-shrink-0 flex items-center justify-center text-[var(--presentation-accent-ink)] font-bold text-xs shadow-sm mt-1">
@@ -36,9 +42,31 @@ export function AuraMessage({ spaceId, message, onRetry }: { spaceId: string, me
           </div>
         )}
         
+        {message.status === 'complete' && pageLinks.size > 0 && (
+          <div aria-label="Source pages" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            {Array.from(pageLinks, ([href, label]) => (
+              <a key={href} href={href} target="_blank" rel="noopener noreferrer" className="text-[var(--presentation-accent-ink)] underline underline-offset-4">
+                {label}
+              </a>
+            ))}
+          </div>
+        )}
+
         {!!message.ui.length && (
-          <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {message.ui.flatMap((node, i) => node.type === 'images'
+          <div className={message.ui.length === 1 && message.ui[0].type === 'images' && message.ui[0].imageIds.length === 1
+            ? 'max-w-[760px]' : 'grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3'}>
+            {message.ui.flatMap((node, i) => node.type === 'publishedWorks'
+              ? node.keys.map(key => {
+                const config = space?.presentationConfig
+                if (!config?.sections.some(s => s.type === 'portfolio' && s.visible)) return null
+                const section = space?.landingContent?.sections.find(s => s.type === 'portfolio')
+                const ids = config.galleryVideoIds ?? section?.galleryVideoIds
+                const film = space?.galleryVideos?.find(v => key === 'film:' + v.id && (!ids || ids.includes(v.id)))
+                if (film) return <GalleryFilm key={key} film={film} />
+                const item = section?.items.find(item => item.source === 'grounded' && key === 'item:' + item.key)
+                return item?.imageUrl ? <img key={key} src={item.imageUrl} alt={item.title} className="w-full rounded-lg" /> : null
+              })
+              : node.type === 'images'
               ? node.imageIds.map(id => (
                 <div key={`${i}-${id}`} className="min-w-0 motion-safe:animate-in motion-safe:fade-in duration-300">
                   <ChatSourceImage spaceId={spaceId} imageId={id} />

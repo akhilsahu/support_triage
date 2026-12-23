@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 ALLOWED_METADATA_KEYS = {
     "source.updated": {"version", "item_id", "job_id"},
     "source.failed": {"version", "item_id", "job_id", "error_code"},
+    "space.link_copied": set(),
     "space.published": {"published_version"},
     "entity.published": {"entity_type", "revision"}
 }

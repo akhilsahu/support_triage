@@ -2,12 +2,13 @@ import { useInView } from 'react-intersection-observer'
 import { GalleryFilm } from './GalleryFilm'
 import type { GalleryVideo, PublicSpace } from '../../../services/aura/types'
 import { UpcomingEvents } from './UpcomingEvents'
+import { CollectionReader } from './CollectionReader'
 import { IdentityBlock } from './IdentityBlock'
 import { SubspaceLanding, subspacePrompts } from './SubspaceLanding'
 import { PromptStarters } from './PromptStarters'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SectionConfirmDialog, type SectionConfirmation } from '../../appearance/preview/SectionConfirmDialog'
-import { Eye, EyeOff, RotateCw, ImagePlus, ImageIcon, Loader2 } from 'lucide-react'
+import { Eye, EyeOff, RotateCw, ImagePlus, Loader2 } from 'lucide-react'
 import type { SpacePresentationConfig } from '../../appearance/presentation/schema'
 import { useSectionEditor } from '../../appearance/preview/SectionEditorContext'
 import type { AppearancePreviewContent, AppearancePreviewItem, PreviewSectionType } from '../../appearance/preview/types'
@@ -44,7 +45,7 @@ function PlaceholderSection({
     : 'self-center mx-auto'
 
   return (
-    <div className={`w-full flex flex-col gap-5 ${selfAlign}`} style={{ maxWidth: 'var(--presentation-content-width)', marginTop: 'var(--presentation-section-gap)' }}>
+    <div className={`w-full flex flex-col gap-5 ${selfAlign}`} style={{ maxWidth: 'var(--presentation-content-width)', marginTop: 'var(--landing-section-gap, var(--presentation-section-gap))' }}>
       <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${isRight ? 'justify-end' : 'justify-start'}`}>
         {isRight && controls}
         {sectionType && sectionEditor?.updateSectionHeading ? (
@@ -207,7 +208,8 @@ function MockPortfolioItem({
 }) {
   const sectionEditor = useSectionEditor()
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const isFeatured = index === 0
+  const textOnly = !film && !item.imageUrl
+  const isFeatured = !textOnly && index === 0
   const [isUploading, setIsUploading] = useState(false)
   const tooltipText = item.imageUrl
     ? `Change image for ${item.title}`
@@ -241,7 +243,7 @@ function MockPortfolioItem({
   return (
     <div
       key={item.key || index}
-      className={`aura-portfolio-card ${film ? 'aura-portfolio-film' : ''} group relative overflow-hidden rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] transition-all duration-200 ${
+      className={textOnly ? 'aura-portfolio-entry' : `aura-portfolio-card ${film ? 'aura-portfolio-film' : ''} group relative overflow-hidden rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] transition-all duration-200 ${
         isFeatured ? 'col-span-2 row-span-2 min-h-[300px]' : 'min-h-[160px]'
       } aspect-square flex flex-col justify-between p-4 md:p-5`}
       style={{
@@ -270,7 +272,7 @@ function MockPortfolioItem({
           <InlineEditableText
             as="span"
             value={item.meta}
-            placeholder="TAG"
+            placeholder={textOnly ? '' : 'TAG'}
             onSave={(val) => sectionEditor.updateSectionItem?.(sectionType, item.key, { meta: val })}
             ariaLabel="portfolio tag"
             className={`inline-block rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider backdrop-blur-sm ${
@@ -325,13 +327,6 @@ function MockPortfolioItem({
           </div>
         )}
       </div>
-
-      {/* Center Subtle Icon placeholder when no image */}
-      {!item.imageUrl && (
-        <div className="relative z-0 flex flex-1 items-center justify-center py-2 opacity-20 pointer-events-none">
-          <ImageIcon size={isFeatured ? 44 : 28} strokeWidth={1.2} />
-        </div>
-      )}
 
       {/* Bottom Content: Title & AI Generated Description / Alt Text */}
       <div className="aura-portfolio-caption relative z-10 flex flex-col gap-1.5 pt-2">
@@ -389,7 +384,7 @@ function MockPortfolio({ title = "Portfolio", items = [], films = [], align }: {
     const remaining = new Set(films)
     return (
       <PlaceholderSection title={title} sectionType="portfolio" align={align}>
-        <div className="aura-portfolio-grid grid grid-cols-2 sm:grid-cols-3 gap-4">
+        <div className={films.length || items.some(item => item.imageUrl) ? 'aura-portfolio-grid grid grid-cols-2 sm:grid-cols-3 gap-4' : 'aura-portfolio-list'}>
           {items.map((item, i) => {
             const film = films.find(video => remaining.has(video) && video.poster && video.poster === item.imageUrl)
             if (film) remaining.delete(film)
@@ -432,17 +427,18 @@ function MockProducts({
   const sectionEditor = useSectionEditor()
   if (items && items.length > 0) {
     const isGrid = variant === 'grid_2col' || variant === 'grid_3col'
+    const plotCards = items.every(item => item.key.startsWith('plot:'))
     return (
       <PlaceholderSection title={title} sectionType={sectionType} align={align}>
         {isGrid ? (
-          <div className={`grid gap-4 ${variant === 'grid_3col' ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'}`}>
+          <div className={`grid gap-4 ${plotCards ? 'grid-cols-2 lg:grid-cols-4' : variant === 'grid_3col' ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'}`}>
             {items.map((item, i) => (
               <div
                 key={item.key || i}
                 className="group relative flex flex-col justify-between p-5 rounded-[var(--presentation-radius)] bg-[var(--presentation-surface)] border border-[var(--presentation-border)] shadow-xs hover:border-[var(--presentation-accent)] transition-all"
               >
                 <SectionItemImage item={item} sectionType={sectionType} />
-                <div className="flex items-center justify-between gap-2 mb-3">
+                <div hidden={plotCards && !item.meta} className="flex items-center justify-between gap-2 mb-3">
                   <span className="h-2.5 w-2.5 rounded-full bg-[var(--presentation-accent)] shrink-0" />
                   {item.meta && (
                     <span className="text-xs text-[var(--presentation-muted)] font-mono">
@@ -658,6 +654,7 @@ function MockFeatured({
 interface AuraIntroProps {
   space: PublicSpace
   presentation: SpacePresentationConfig
+  headerIdentity?: boolean
   heroAssetUrl?: string
   heroAssetAltText?: string
   onSelectPrompt: (text: string) => void
@@ -665,7 +662,7 @@ interface AuraIntroProps {
   previewContent?: AppearancePreviewContent
 }
 
-export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText = '', onSelectPrompt, onIdentityVisibilityChange, previewContent }: AuraIntroProps) {
+export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, heroAssetAltText = '', onSelectPrompt, onIdentityVisibilityChange, previewContent }: AuraIntroProps) {
   const sectionEditor = useSectionEditor()
   const [confirmation, setConfirmation] = useState<SectionConfirmation | null>(null)
   const editableTypes = ['services', 'portfolio', 'products', 'location', 'featured']
@@ -709,6 +706,13 @@ export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText 
   // Preserve emphasis ordering for existing sections while honoring the event position.
   if (upcomingSection) visibleSections.splice(Math.max(0, upcomingIndex), 0, upcomingSection)
 
+  const plots = previewContent?.sections.find(s => s.type === 'products')?.items.filter(item => item.key.startsWith('plot:')) || []
+  const prompts = plots.length ? [
+    `What is the area of ${plots[plots.length - 1].title}?`,
+    ...(plots.length > 1 ? [`Compare ${plots[0].title} and ${plots[plots.length - 1].title}.`] : []),
+    'Where is the project located?',
+  ] : space.promptStarters
+
   const sectionSource = (items?: AppearancePreviewItem[]) => items?.some((item) => item.source === 'grounded') ? 'grounded' as const : 'example' as const
 
   const contentLayout = presentation.contentLayout || 'center'
@@ -733,7 +737,8 @@ export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText 
     : 'self-center mx-auto'
 
   return (
-    <div data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : openingPadding}`}>
+    <div data-header-identity={headerIdentity || undefined} data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : headerIdentity ? 'pt-4' : openingPadding}`}>
+      <CollectionReader space={space} leading />
       {visibleSections.map((section, index) => {
         const renderSection = () => {
         const previewSection = previewContent?.sections.find(s => s.type === section.type)
@@ -741,6 +746,7 @@ export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText 
         const title = previewSection?.heading
 
         if (section.type === 'identity') {
+          if (headerIdentity) return null
           if (space.isSubspace) return <div key={section.type} ref={identityRef} className={`w-full ${sectionAlignSelf}`} style={{ maxWidth: 'var(--presentation-content-width)' }}><SubspaceLanding key={space.id || space.handle} space={space} presentation={presentation} artworkUrl={heroAssetUrl} artworkAlt={heroAssetAltText} /></div>
           const hasSideImage = heroAssetUrl && presentation.hero.layout !== 'centered'
           const artwork = heroAssetUrl ? <img src={heroAssetUrl} alt={heroAssetAltText} className="max-h-[min(440px,45vh)] w-auto max-w-full justify-self-center rounded-[var(--presentation-radius)] object-contain" /> : null
@@ -781,7 +787,7 @@ export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText 
         if (section.type === 'products') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockProducts title={title} items={items} sectionType="products" align={contentLayout} variant={section.variant} /></PreviewSection> : null
         if (section.type === 'location') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockLocation title={title} items={items} sectionType="location" align={contentLayout} /></PreviewSection> : null
         if (section.type === 'featured') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockFeatured title={title} items={items} sectionType="featured" align={contentLayout} /></PreviewSection> : null
-        if (section.type === 'prompt_starters') return <PromptStarters key={section.type} prompts={space.isSubspace ? subspacePrompts(space) : space.promptStarters} onSelect={onSelectPrompt} align={space.isSubspace ? 'left' : contentLayout} />
+        if (section.type === 'prompt_starters') return <PromptStarters key={section.type} prompts={space.isSubspace ? subspacePrompts(space) : prompts} onSelect={onSelectPrompt} align={space.isSubspace ? 'left' : contentLayout} />
         return null
         }
         if (sectionEditor && editableTypes.includes(section.type)) {
@@ -808,6 +814,7 @@ export function AuraIntro({ space, presentation, heroAssetUrl, heroAssetAltText 
         }
         return renderSection()
       })}
+      <CollectionReader space={space} />
       {sectionEditor && <SectionConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />}
     </div>
   )

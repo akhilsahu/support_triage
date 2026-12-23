@@ -1,6 +1,7 @@
 """Shared continuation metadata and bounded exact chunk retrieval with injected source policy."""
 import asyncio
 import json
+import re
 
 import structlog
 
@@ -51,7 +52,7 @@ async def select_records(context, query, pack, entities, *, config):
 SEARCH_KNOWLEDGE_TOOL = {
     'type': 'function', 'function': {
         'name': 'search_space_knowledge',
-        'description': 'Search the current Space when supplied evidence is missing or does not match the question. Resolve follow-ups using conversation history and supply a standalone search query before answering. One search per reply; only authorized evidence is returned.',
+        'description': 'Search the current Space when supplied evidence is missing or incomplete. If a comparison supports only some claims, search for the unresolved claim and its qualifiers before rejecting it. Resolve follow-ups into a standalone query. One search per reply; only authorized evidence is returned.',
         'parameters': {
             'type': 'object', 'additionalProperties': False,
             'properties': {'query': {'type': 'string', 'minLength': 1, 'maxLength': 1000}},
@@ -159,6 +160,8 @@ def passage_context(passage, *, asset_visible=None):
         if (key in _INTERNAL_PASSAGE_METADATA or key in structure
                 or key.startswith(('_', 'chroma:'))):
             continue
+        if key == 'source_text' and isinstance(value, str) and value in passage['content']:
+            continue  # The same source words are already in the model's content field.
         name = key
         if key.endswith('_json') and isinstance(value, str):
             try:
@@ -283,6 +286,62 @@ async def retrieve_passages(backend, context, query, limit, sources_by_doc, pack
     return 'unavailable'
 
 
+
+_COST_QUERY = re.compile(r'\b(?:all[ -]in|fees?|tax(?:es)?|levy|extras?|separate|surcharges?|charges?|total cost|including|excluded)\b', re.I)
+_COST_CONDITION = re.compile(r'\b(?:tax(?:es)?|VAT|GST|levy|surcharges?|fees?|waived|exempt|discount|extra|included|excluded)\b', re.I)
+
+
+async def _cost_conditions(backend, context, query, pack, sources, config):
+    """Look beside retrieved prices for omitted qualifications in the same source."""
+    if not _COST_QUERY.search(query) or not pack.passages:
+        return
+    seen = set()
+    candidates = {}
+    for passage in pack.passages:
+        meta = passage['meta']
+        index = _integer(meta, 'chunk_index')
+        doc = meta.get('doc_id')
+        if not doc or index is None:
+            continue
+        seen.add((doc, index))
+        if re.search(r'[₹$€£]|\b(?:rs\.?|inr|usd|gbp|eur)\s*\d', passage['content'], re.I):
+            candidates.setdefault(doc, set()).update(range(max(0, index - 2), index + 4))
+    if not candidates:
+        return
+    try:
+        remaining = config.max_expansion_tokens
+        added = 0
+        for doc, indices in list(candidates.items())[:2]:
+            missing = [i for i in sorted(indices) if (doc, i) not in seen][:12]
+            if not missing or doc not in sources:
+                continue
+            rows = await asyncio.to_thread(backend.read_chunks, str(context.space_id), doc, missing)
+            for row in rows:
+                meta = row['metadata']
+                index = _integer(meta, 'chunk_index')
+                if (str(meta.get('client_id')) != str(context.space_id) or meta.get('doc_id') != doc
+                        or index not in missing or (doc, index) in seen):
+                    continue
+                content = row.get('text') or ''
+                if not _COST_CONDITION.search(content):
+                    continue
+                size = count_chunk_tokens(content)
+                if size > remaining:
+                    continue
+                pack.passages.append({'content': content, 'meta': {
+                    **meta, 'title': sources[doc].title or meta.get('title'),
+                    'source_locator': sources[doc].source_locator,
+                }})
+                remaining -= size
+                seen.add((doc, index))
+                added += 1
+                if added >= config.max_expansion_chunks:
+                    return
+    except Exception as exc:
+        logger.warning('knowledge.cost_context_unavailable', error_type=type(exc).__name__)
+
+
+
 async def retrieve_evidence(context, query, limit=None, *, backend, load_sources, load_facts,
                             attach_assets, config, evidence_factory, refresh=False):
     """Assemble evidence once using injected product authorization and projection."""
@@ -298,6 +357,8 @@ async def retrieve_evidence(context, query, limit=None, *, backend, load_sources
         pack.structured_facts.extend(await load_facts(context, kb_ids))
     if config.chunks_enabled:
         pack.retrieval_status = await retrieve_passages(backend, context, query, limit, sources_by_doc, pack)
+        if config.continuations_enabled:
+            await _cost_conditions(backend, context, query, pack, sources_by_doc, config)
         attach_assets(sources_by_doc, query, pack)
         if config.continuations_enabled:
             prepare_continuations(context, pack)

@@ -236,3 +236,52 @@ Removed the Show in Explore apps checkbox and explanatory text from `ui/src/yull
 ### 2026-11-17 — Icon-only delete action in identity editor
 
 Identity editor now requests the existing shared FormActions delete action as a 44px icon-only button with Delete space accessible label/title. Other forms retain their text labels by default. Existing confirmation/archive/delete behavior is unchanged. Files: `ui/src/yullo/forms/core/FormActions.tsx`, `ui/src/yullo/screens/identity/IdentityFormScreen.tsx`. TypeScript and diff whitespace checks passed; tests skipped by request. Not deployed.
+
+
+### 2026-11-17 — Generate from owner inputs instead of hard-blocking on search
+
+- Corrected the owner-priority guard: conflicting/uncertain external matches, or clarification/insufficient-context with a meaningful owner category/description, now trigger at most one owner-only model retry instead of returning the fixed mismatch message immediately.
+- Retry context excludes external excerpts/search candidates, prior AI drafts and assistant history; retains current owner name/purpose/category/presence/description and user feedback. Category stays pinned; source claims are empty because no external evidence was supplied. Candidate match URLs are suppressed for this path. Provider failure remains unavailable; genuinely insufficient owner detail can still ask for more.
+- Prompt `identity-v4-owner-draft` permits concise general drafts from an owner category such as Lawyer, without demanding an optional official website, padding to 120 characters or inventing specialties/credentials/locations/company details. Normal compatible-source generation and configured provider fallback stay intact.
+- Files: `app/orchestra/ai/data_generation/identity_generate.py`, `app/orchestra/ai/prompts/yullo/about.py`.
+- Verification: changed About context/prompt/API imports and diff whitespace passed. Tests remain skipped by request; no live model or data writes for verification. Actual model output remains unverified. No migration, commit, push or deployment.
+
+
+### 2026-11-17 — Onboarding source-use choices
+
+Step 4 source inputs now offer independent Use as knowledge and Available to visitors choices, with original sharing off by default. Existing onboarding sources expose the same independent controls. The official-channel selection remains separate; knowledge/source-sharing choices do not silently replace it. See `03-knowledge-forms.md` for canonical service/public chatbot integration, file list and verification.
+
+### 2026-11-17 — Remove mobile/pop-up identity choice
+
+Removed Mobile / Pop-up service from the identity editor Presence Type choices, matching onboarding. A hidden disabled compatibility option preserves an existing saved mobile value until the owner replaces it; schema/backend compatibility remains intact. File: `ui/src/yullo/forms/identity/IdentityForm.tsx`. Diff whitespace checked; tests and browser behavior not run. No deployment.
+
+### 2026-11-17 — Click Space title to edit
+
+Dashboard Space title is now a keyboard-accessible link with a pencil indicator to the existing `/yullo/spaces/:spaceId/identity/edit` editor. Reuses canonical identity saving; no backend changes. File: `ui/src/yullo/screens/SpaceDashboard.tsx`. TypeScript and diff whitespace checks passed; browser interaction not verified. Not deployed.
+
+### 2026-12-18 — Free profile onboarding and private question preview
+
+Implemented locally in `ui/src/yullo/screens/NewSpaceScreen.tsx`, `components/AuraQuestion.tsx`, `api/onboarding.ts`, `screens/YulloHome.tsx`, `screens/knowledge/AuraKnowledgeScreen.tsx`, `app/api/v1/yullo_onboarding.py` and `app/schemas/yullo_onboarding.py`. See the [launch checklist](../home/08-implementation-completion-plan.md#2026-12-18--yullo-launch-plan-and-first-100-active-owners).
+
+1. Add a link, file or note, or skip. Existing ingestion, review and independent original-sharing choices remain. Draft responses now preserve owner source sharing revisions and review metadata.
+2. Choose purpose, name and handle. Category, presence and website are optional. Existing identity generation and review remain available. PATCH draft accepts an optional Space ID and rejects a stale draft mismatch.
+3. Review, optionally ask a private single question through POST /api/v1/yullo/onboarding/draft/{space_id}/ask, then explicitly publish. This is a text preview using currently available evidence. The real public conversation still uses its normal authorization, history, streaming and rich cards. On first publication Home offers copy, open and the existing portfolio image uploader. Explicit additional-Space destinations remain unchanged.
+
+Frontend build, focused lint, API imports and diff checks passed. Browser, ingestion, deployment and provider integration pending. Tests skipped at the owner’s request. No production write.
+
+### 2026-12-18 — Pilot draft safety
+
+Both first and additional profile creation now resume the owned draft on refresh. The additional profile flow offers **Keep draft and start another**. POST /api/v1/yullo/onboarding/draft checks the expected keep_draft_id under the owner lock and retains the old private Space for editing by ID in Home. Older DELETE /draft clients still get a clean wizard while the prior Space stays private. Intentional, ID-specific archive and delete actions remain separate. Existing drafts are no longer reset by duplicate creation. Handle reservation accepts a draft ID and blocks stale writes and collisions with other products. The review step explains that knowledge may be used in answers even if originals are hidden.
+
+Files include `app/api/v1/yullo_onboarding.py`, `app/schemas/yullo_onboarding.py`, `app/yullo/services/spaces/handles.py`, `ui/src/yullo/api/onboarding.ts` and `ui/src/yullo/screens/NewSpaceScreen.tsx`. Build, focused lint and OpenAPI generation passed. Verify two browser tabs, refresh, stale reservation, retained sources, failed creation rollback, old reset clients and a subsequent publish in isolated staging. No live database change or test run.
+
+### Day 2 execution — mobile draft recovery verified
+
+See the Home plan's **Five-day plan — Days 1 and 2 execution and verified gaps** entry. Fixed refresh loss of edited handle, optional website and presence using bounded owner-only staged inputs in existing YulloConfig settings. Public identity and handle authority still pass through the canonical publication writers; unfinished values are not public fields. Draft writes serialize, and clearing description/category now persists. Authenticated draft GET/PATCH responses carry optional `profile_inputs` compatibly. No migration or extraction/review changes.
+
+Verified real existing-account creation at 375×667 in Chrome emulation: three steps, refresh with restored fields/description, publication and signed-out short-link viewing. Local test profile is labeled Mount Everest — test profile, Explore OFF. This does not verify fresh signup or actual mobile devices. Fresh Google auth is blocked by the configured OAuth client's disallowed localhost origin; no client settings changed. Staged-input removal on launch, claim-auth routing and post-publication scroll correction have static/import validation, not a repeated fresh-account browser run. TypeScript/build, scoped lint, Python syntax/imports/schema probes and 11 existing SEO/identity tests passed. Full remaining checks are recorded in the linked Home entry. Not committed or deployed.
+
+### Address and publication follow-up
+IdentityFormScreen refreshes hierarchy, Appearance, home and directory after saves. IdentityForm, SpaceDashboard and AppearanceHeader use the saved leaf address via api/spaces.ts. Handle checks reserve draft- consistently with publication. The toggle-live endpoint reports specific readiness issues through publication.py. Browser verified the saved Wellness address. The publication service succeeded inside a rolled-back local transaction. No public launch or new address edit performed.
+
+SpaceDashboard places the compact CopyProfileLink icon beside the live URL. Clicking it on the Migsun Realty dashboard confirmed “Link copied” in the browser.

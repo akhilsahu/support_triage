@@ -1,5 +1,17 @@
 # Knowledge manager and four source inputs — UI and backend implementation plan
 
+## Approved visual image ingestion — 2026-11-17
+
+Goal: ingest single images or ordered collections without mandatory OCR/fact extraction, search a separate multimodal collection, and pass authorized image pixels to the existing Aura model. User approved implementation in chat. Preserve existing text vectors, document parsing, extraction/review and ongoing source-sharing edits. No commits/deployment or new tests without further authorization.
+
+Architecture: retain one canonical source/job per image, original blob plus safe compressed rendition, validated collection/context metadata, existing source-use/policy controls. Explicit visual mode uses Voyage multimodal embeddings; model identity/dimensions isolate its Chroma collection. Query vectors use the same visual adapter. Existing source authorization gates every visual hit and byte read. Existing text search survives visual provider failure. Unconfigured providers must be shown as unavailable, never silently replaced.
+
+- [ ] Add validated visual configuration and provider adapter under `app/orchestra/ai/embedding/`; add image preparation under `ingestion/` and explicit-vector operations to existing `knowledge/vector_store.py`.
+- [ ] Extend existing file source contract/upload and worker/finalizer with visual mode, originals/renditions, context/order; reuse leases/retries/cancellation and source deletion.
+- [ ] Add product glue in `app/yullo/services/sources/visual.py`, reuse source eligibility, and merge visual retrieval into existing public Aura composition. Send request-local image bytes through existing Agno executor; do not persist bytes in chat history or expose blob paths.
+- [ ] Extend existing Images modal with provider capability, previews, collection/context/captions and existing source-use controls; retain text-image mode.
+- [ ] Verify Python imports/syntax, TypeScript/build and diff hygiene. Ask before behavior tests or live provider calls. Record actual files/checks and remaining configuration/integration gaps here. No database migration planned.
+
 Date: 2026-09-22. Self-contained form plan. Shared requirements are embedded below; sibling plans are optional references. All paths/functions below are implementation targets unless marked existing.
 
 ## Placement and interaction
@@ -140,3 +152,49 @@ Requires existing SourceService, durable blob storage and a registered worker. I
 - Added Images chooser and knowledge-page shortcut: up to 10 PNG/JPG/WebP files, existing 20 MB per-file backend limit, individually submitted to the existing source upload/ingestion/review path. Failures are per file; retry skips uploads already accepted. Docs/link/text/Q&A flows preserved.
 - Fixed Yullo parsing to use blob filename suffix, keeping the source title as display metadata via optional pipeline display_name. Confirmed real Saved Space details failure was caused by title being used as parser filename.
 - See Home plan's 2026-11-13 event listing/images completion note for full files/checks. Type-check/build/import/whitespace checks passed. No browser/tests run. Live source retry was rejected by automatic approval review (private content to configured providers and DB mutation); no retry or data writes performed.
+
+
+## 2026-11-17 — Independent knowledge ingestion and visitor resources
+
+- [x] User selected both onboarding and existing Add sources. Shared SourceUseFields presents independent Use as knowledge (default on) and Available to visitors (default off) checkboxes for URL, file/image, text and Q&A intake. Existing sources expose separate knowledge-use and public-resource checkboxes with save/error feedback.
+- [x] Intake persists validated `ingest`/`public_resource` choices through SourceInput and canonical SourceService. With knowledge off, the original is stored with a `stored` item and intentionally cancelled, non-dispatchable job; no URL scraping or file ingestion is queued. Stored state is rendered as Saved without ingestion, never failed/processing. Enabling it later uses the real existing retry/ingestion worker; already indexed sources keep their pause/resume behavior and candidate review remains separate.
+- [x] Sharing uses the existing version/revision-checked resource writer in the same intake transaction. No duplicate file, resource table or public route. Existing idempotency hashes exclude these usage flags for compatibility; duplicate submissions preserve actual job timestamps and do not revoke previously shared originals implicitly. Existing sources are edited through their explicit sharing checkbox.
+- [x] Public chatbot resources retain Open/View and now have a Download action for shared files/notes. Existing public source endpoint accepts `download=true` to return an attachment under the same live-branch, Space, source-version and explicit-sharing authorization. Links open their original URL. Unsharing/deleting/replacing a source still revokes access under the existing resource rules.
+- [x] Original-sharing choice remains opt-in and independent of fact approval, indexed knowledge use and Space publication. Default callers still ingest and do not share originals. Existing source ingestion, fact/entity extraction and review stay on their canonical paths.
+- Backend files: `app/yullo/services/sources/contracts.py`, `service.py`, `resources.py`, `app/schemas/yullo_onboarding.py`, `app/api/v1/yullo_onboarding.py`, `app/yullo/api/public.py`. Frontend files: `ui/src/yullo/forms/core/SourceUseFields.tsx`, `api/onboarding.ts`, `api/resources.ts`, `components/AddKnowledgeModal.tsx`, `PublicResourceToggle.tsx`, `SourceUnderstandingCard.tsx`, `screens/NewSpaceScreen.tsx`, `screens/knowledge/AuraKnowledgeScreen.tsx`, `screens/public/components/PublicResources.tsx`.
+- Verification: TypeScript, source intake/sharing/public API imports and diff whitespace passed. Frontend production build passed with existing bundle/dependency warnings. Tests skipped per the user's existing instruction; no durable integration writes or downloads performed. Browser resource-only upload, later opt-in ingestion and public download/revocation remain unverified. No new migration, commit, push or deployment; existing resource-sharing schema is reused and its applied state was not checked in this task. Earlier owner-draft work in progress was preserved.
+
+
+## 2026-11-17 — Source section above chat history
+
+- Converted the existing chatbot resources area (already mounted above Chat history in ConversationSidebar) into a visible “Source” disclosure. Clicking expands the visitor-available source list; collapsed state resets when the profile drawer closes. Loading, empty and retry states are explicit. Public queries/refetch run only while expanded and the drawer is open.
+- Reuses the same filtered public-resource endpoint and existing link/view/download actions. No owner source DTOs or private originals are exposed. Note previews retain their dialog and resolve the containing native chat-profile dialog for portal placement.
+- File: `ui/src/yullo/screens/public/components/PublicResources.tsx`. TypeScript/diff whitespace passed; tests remain skipped by request. Browser drawer interaction unverified. No backend changes, migration, commit, push or deployment. Other in-progress source and multimodal changes were preserved.
+
+
+### 2026-11-17 — Colorful visitor Explore & chat sidebar
+
+- Refreshed the existing visitor drawer with a theme-accent New chat button and dark structural border, a violet Source folder badge, colorful resource/history/account icons, clear history heading and a cyan-tinted empty state. Increased drawer width to 352px capped at viewport minus 16px, heading/button text size and secondary-text contrast. The page background, existing native dialog/focus containment, animation/reduced-motion, chat navigation/sync/sign-out and source fetching/visibility/download/note behavior remain intact.
+- Files: `ui/src/yullo/screens/public/components/ConversationSidebar.tsx`, existing in-progress `PublicResources.tsx` (only visual additions), scoped `conversationSidebar.css`. Preserved unrelated source/visual/subspace/backend/workflow edits. No new dependencies or backend changes.
+- Verification: TypeScript and production build passed (existing bundle-size warnings); scoped diff whitespace passed. Fixed icon color pairs checked for contrast; theme text and accent/contrast tokens retained. Browser preview attempted but browser access host unavailable, so visual appearance/mobile interactions not browser-verified. Tests remain skipped per user instruction. Not committed, pushed or deployed; previous deployment authorization covered the Home repair.
+
+
+### 2026-11-17 — Outline yellow sidebar elements
+
+Applied the user's yellow-with-black-border rule to the visitor sidebar's New chat button, header accent strip, Source count, expanded Source control, selected chat and accent hover fills. Uses the existing accent-contrast token (black for Snapchat yellow in light and dark presentations), preserving other configured accents. Yellow note badges have an explicit black border. No behavior changes. Scoped diff whitespace passed; tests remain skipped. Browser preview unavailable; not deployed.
+
+- Olive & Ember replacement verified locally. Original PDF indexed with zero reviewable facts (candidates_rejected). Shared source extraction now offers literal name/amount rows to the existing evidence validator. Revised PDF changes only eggplant $18 to $20. Knowledge showed six page-grounded candidates. Confirmed the eggplant row through Chrome, removed the superseded PDF, and asked the authenticated draft chat endpoint from Chrome; it returned $20. Private Space remained unpublished. TypeScript, Python compilation and diff checks passed.
+
+- Enabled source-backed facts from eligible uploaded Yullo documents by default, using source authority with an owner override rather than a human verification stamp. Source review permits rejection, and retry/replacement preserves exact rejected values. Other product paths and entity publishing retain their existing authority checks.
+
+- Large-menu timing: Juniper Table private fixture has eight pages, 128 price/portion rows and repeated names across sections. Original extraction attempted provider fallbacks for over three minutes and yielded zero review facts. The source-index service now records exact validated single-line monetary rows before model enrichment, using current Space/source authority and version. Retrying the same PDF exposed 128/128 exact page/item/price matches after 5.06 seconds, and Chrome rendered all 128 review articles. Other facts/entities still use the existing model extraction path. Search, section grouping and change comparisons remain review UX gaps.
+
+- Knowledge replacements carry a visible file edition forward while keeping one active source. Owner review links document facts to an authenticated original-page image. Verified one Juniper Table PDF shown as v2 after replacement; opening its brunch price reference rendered page 8 and OCR read Sweet corn (Large) $26.50. No migration.
+
+Knowledge page layout: grouped input actions, source library and knowledge summary in AuraKnowledgeScreen.tsx. Reduced mobile padding and allowed review actions to wrap. TypeScript layout check completed. Visual verification on the signed-in page remains pending.
+
+Scanned PDF recovery: bound the raster used for scan vision and fall back to bounded local Tesseract OCR when there is no usable scan transcription. Preserve table results and the normal extraction/review path. The Wellness City layout recovered 1,232 OCR characters from its one page with vision disabled. Browser retry reached Ready with two searchable passages. The open Knowledge page continued to show extraction progress until refreshed.
+
+Reader follow-ups now reattach the recent selected region for referential questions, including restored conversations, and send up to four prior region exchanges to the vision model. Existing source/version authorization and limits remain in effect. Browser tested on Migsun page 8 with a map follow-up, a referential question, and a further question after reload. All reused the selected page. The first answer incorrectly placed Golf City above-left, so spatial accuracy remains unresolved. Follow-up routing uses wording heuristics and can miss indirect references. TypeScript passed.
+
+Map follow-up replay: useAuraChat matches recent references, shared terms and explicit pages and scopes region exchanges by source version, page, rotation and box. services/sources/visual.py supplies optional colored marker coordinates and flags close comparisons within 10%. On the Migsun browser replay, three original turns including reload correctly located the three landmarks, described the road and avoided a measured distance. An indirect road comparison reused the selection and a retail price question switched to ordinary retrieval. Heuristic marker detection and follow-up matching still need broader document evaluation.

@@ -4,15 +4,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, field_validator
 from sqlalchemy.orm import Session
-from sqlalchemy import select, and_, or_, func, text, case
+from sqlalchemy import String, cast, union_all, select, and_, func, case
 
-from app.models.space import Space
+from app.models.chat import ChatSession
+from app.models.space import Space, ConversationLog
 from app.models.yullo_space import YulloSpace
 from app.models.yullo_user_preference import YulloUserPreference
 from app.models.conversation_turn import ConversationTurn
 from app.models.conversation_event import ConversationEvent
 from app.models.knowledge_base import KnowledgeBaseItem
-from app.models.ingestion_job import IngestionJob
 from app.models.yullo_space_entity import YulloSpaceEntity, YulloSpaceEntityEvidence
 from app.models.kb_fact import KBFact
 from app.models.yullo_home_event import YulloHomeEvent
@@ -133,7 +133,7 @@ class HomeSnapshotRepository:
         local_day_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(zoneinfo.ZoneInfo("UTC"))
         
         # Convert to naive for SQLAlchemy to compare with naive DateTime columns
-        now_naive = now.replace(tzinfo=None)
+        now_naive = now.astimezone(timezone.utc).replace(tzinfo=None)
         local_day_start_naive = local_day_start.replace(tzinfo=None)
 
         spaces = HomeSnapshotRepository._load_owned_spaces(db, user_id)
@@ -187,27 +187,58 @@ class HomeSnapshotRepository:
         return db.scalar(select(YulloUserPreference).where(YulloUserPreference.user_id == user_id))
 
     @staticmethod
-    def _load_session_metrics(db: Session, space_ids: List[uuid.UUID], now: datetime, local_day_start: datetime) -> Dict[uuid.UUID, SessionMetrics]:
-        if not space_ids:
-            return {}
-            
+    def _session_metrics_query(space_ids: List[uuid.UUID], now: datetime, local_day_start: datetime):
         fifteen_mins_ago = now - timedelta(minutes=15)
         seven_days_ago = now - timedelta(days=7)
         thirty_days_ago = now - timedelta(days=30)
         
-        stmt = (
+        # Turns use aware timestamps and UUIDs. Live streaming also persists
+        # replies in the older UTC-naive log. Count a session once per window.
+        events = union_all(
             select(
                 ConversationTurn.space_id,
-                func.count(ConversationTurn.session_id.distinct()).filter(ConversationTurn.started_at >= fifteen_mins_ago).label("active_now"),
-                func.count(ConversationTurn.session_id.distinct()).filter(ConversationTurn.started_at >= local_day_start).label("today"),
-                func.count(ConversationTurn.session_id.distinct()).filter(ConversationTurn.started_at >= seven_days_ago).label("last_7d"),
-                func.count(ConversationTurn.session_id.distinct()).filter(ConversationTurn.started_at >= thirty_days_ago).label("last_30d"),
+                cast(ConversationTurn.session_id, String).label("session_id"),
+                func.timezone("UTC", ConversationTurn.started_at).label("at"),
+            ).where(
+                ConversationTurn.space_id.in_(space_ids),
+                ConversationTurn.runtime_type == "aura",
+                ConversationTurn.status.in_(("accepted", "generating", "completed")),
+                ConversationTurn.started_at.between(
+                    thirty_days_ago.replace(tzinfo=timezone.utc), now.replace(tzinfo=timezone.utc)
+                ),
+            ),
+            select(ConversationLog.space_id, ConversationLog.session_id, ConversationLog.timestamp).where(
+                ConversationLog.space_id.in_(space_ids),
+                ConversationLog.runtime_type == "aura",
+                ConversationLog.role == "assistant",
+                ConversationLog.timestamp.between(thirty_days_ago, now),
+            ),
+        ).subquery()
+        sessions = func.count(events.c.session_id.distinct())
+        return (
+            select(
+                events.c.space_id,
+                sessions.filter(events.c.at >= fifteen_mins_ago).label("active_now"),
+                sessions.filter(events.c.at >= local_day_start).label("today"),
+                sessions.filter(events.c.at >= seven_days_ago).label("last_7d"),
+                sessions.label("last_30d"),
             )
-            .where(ConversationTurn.space_id.in_(space_ids))
-            .where(ConversationTurn.started_at >= thirty_days_ago)
-            .group_by(ConversationTurn.space_id)
+            .select_from(events)
+            .join(ChatSession, and_(
+                cast(ChatSession.id, String) == events.c.session_id,
+                ChatSession.space_id == events.c.space_id,
+                ChatSession.runtime_type == "aura",
+            ))
+            .join(Space, Space.id == events.c.space_id)
+            .where(Space.product == "yullo", ChatSession.yullo_user_id.is_distinct_from(Space.owner_user_id))
+            .group_by(events.c.space_id)
         )
-        
+
+    @staticmethod
+    def _load_session_metrics(db: Session, space_ids: List[uuid.UUID], now: datetime, local_day_start: datetime) -> Dict[uuid.UUID, SessionMetrics]:
+        if not space_ids:
+            return {}
+        stmt = HomeSnapshotRepository._session_metrics_query(space_ids, now, local_day_start)
         metrics = {sid: SessionMetrics(space_id=sid, active_now_count=0, today_count=0, last_7d_count=0, last_30d_count=0) for sid in space_ids}
         for row in db.execute(stmt):
             metrics[row.space_id] = SessionMetrics(
@@ -334,6 +365,7 @@ class HomeSnapshotRepository:
             )
             .where(
                 ConversationEvent.space_id.in_(space_ids),
+                ConversationEvent.runtime_type == "aura",
                 ConversationEvent.event_type == 'intent.classified',
                 ConversationEvent.intent.is_not(None),
                 ConversationEvent.created_at >= thirty_days_ago
@@ -363,7 +395,7 @@ class HomeSnapshotRepository:
         
         domain_stmt = (
             select(YulloHomeEvent)
-            .where(YulloHomeEvent.space_id.in_(space_ids))
+            .where(YulloHomeEvent.space_id.in_(space_ids), YulloHomeEvent.event_type != "space.link_copied")
             .order_by(YulloHomeEvent.occurred_at.desc())
             .limit(limit)
         )
@@ -371,7 +403,7 @@ class HomeSnapshotRepository:
         
         aura_stmt = (
             select(ConversationEvent)
-            .where(ConversationEvent.space_id.in_(space_ids))
+            .where(ConversationEvent.space_id.in_(space_ids), ConversationEvent.runtime_type == "aura")
             .order_by(ConversationEvent.created_at.desc())
             .limit(limit)
         )

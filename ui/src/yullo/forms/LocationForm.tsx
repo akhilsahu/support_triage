@@ -40,7 +40,7 @@ export function LocationForm({ spaceId, entity, initialValues, onClose, onSaved 
 }) {
   const form = useForm<Values>({ resolver: zodResolver(schema), mode: 'onBlur', defaultValues: {
     name: entity?.payload_json.name ?? '', address: entity?.payload_json.address ?? '',
-    mapUrl: entity?.payload_json.map_url ?? '', isPublic: entity?.is_public ?? false,
+    mapUrl: entity?.payload_json.map_url ?? '', isPublic: entity?.is_public ?? true,
     latitude: entity?.payload_json.latitude ?? null, longitude: entity?.payload_json.longitude ?? null,
     city: entity?.payload_json.city ?? '', countryCode: entity?.payload_json.country_code ?? '',
     region: entity?.payload_json.region ?? '',

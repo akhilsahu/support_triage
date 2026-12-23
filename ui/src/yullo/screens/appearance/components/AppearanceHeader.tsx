@@ -1,8 +1,8 @@
 import { YulloButton } from '../../../components/core/YulloButton'
 import { ArrowLeft, ExternalLink, Eye, EyeOff, Redo2, RotateCcw, Undo2 } from 'lucide-react'
 import type { AppearanceSpaceSummary } from '../../../api/appearance'
-import { getBaseDomain } from '../../../config'
-import { spaceBranch, useSpaceHierarchy } from '../../../api/spaces'
+import { getBaseDomain, isYulloHostname } from '../../../config'
+import { spaceBranch, spacePath, useSpaceHierarchy } from '../../../api/spaces'
 
 interface Props {
   dirty: boolean
@@ -24,14 +24,14 @@ interface Props {
 export function AppearanceHeader(props: Props) {
   const hierarchy = useSpaceHierarchy()
   const branch = spaceBranch(hierarchy.data ?? [], props.space.id)
-  const publicPath = branch.length ? branch.map(node => node.slug).join('/') : props.space.isSubspace ? undefined : props.space.slug
+  const publicPath = !branch.length && props.space.isSubspace ? undefined : spacePath(branch, props.space.slug)
   return (
     <header className="appearance-toolbar">
       <div className="appearance-toolbar-title">
         <YulloButton variant="outline" type="button" size="icon" onClick={props.onBack} aria-label="Back to Space"><ArrowLeft size={19} /></YulloButton>
         <div>
         <h1 className="font-[Satoshi] text-[clamp(26px,3vw,34px)] font-medium tracking-tight">Appearance</h1>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]"><span className={`appearance-live-dot ${props.space.status === 'live' ? 'is-live' : ''}`} />{props.space.status === 'live' ? 'Live' : 'Private'} · {publicPath ? <a href={`/${publicPath}`} target="_blank" rel="noreferrer">{getBaseDomain()}/{publicPath} <ExternalLink size={12} /></a> : <span>{hierarchy.isError ? 'Public link unavailable' : 'Loading public link…'}</span>}</p>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]"><span className={`appearance-live-dot ${props.space.status === 'live' ? 'is-live' : ''}`} />{props.space.status === 'live' ? 'Live' : 'Private'} · {publicPath ? <a href={`${isYulloHostname() ? '' : '/yullo'}/${publicPath}`} target="_blank" rel="noreferrer">{getBaseDomain()}{isYulloHostname() ? '' : '/yullo'}/{publicPath} <ExternalLink size={12} /></a> : <span>{props.space.slug?.startsWith('draft-') ? 'Set your address in Edit identity' : hierarchy.isError ? 'Public link unavailable' : 'Loading public link…'}</span>}</p>
         </div>
       </div>
       <div className="appearance-toolbar-actions flex flex-wrap items-center justify-end gap-1 sm:gap-2">

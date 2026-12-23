@@ -414,7 +414,7 @@ async def suggest_about(
     description_source: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    Main entry point for generating Identity suggestion (About + Category) server-side in ONE single LLM call.
+    Generate About + Category with one primary call and at most one owner-only retry.
     Supports multi-turn interactive conversational follow-ups.
     Returns structured result dict with status: 'ready', 'insufficient_context', 'needs_clarification', or 'unavailable'.
     """
@@ -468,7 +468,9 @@ async def suggest_about(
                 candidate["category"] = owner_category
             uncertain_match = candidate.get("identity_match") in ("uncertain", "conflict")
             unconfirmed_search = bool(context.get("search_candidates")) and candidate.get("identity_match") != "consistent"
-            if owner_constraints and (uncertain_match or unconfirmed_search):
+            owner_details_available = bool(owner_category or context.get("owner_description"))
+            needs_owner_draft = owner_details_available and candidate.get("status") in ("needs_clarification", "insufficient_context")
+            if (owner_constraints and (uncertain_match or unconfirmed_search)) or needs_owner_draft:
                 search_matches_owner = False
                 # A search mismatch is not a reason to discard useful owner input.
                 # Retry once without external content or previous assistant proposals.

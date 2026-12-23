@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Link, useNavigate } from 'react-router-dom';
-import { Moon, Sun, ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AmbientWorldField } from '../components/AmbientWorldField';
-import { RightNow } from '../components/home/RightNow';
-import { ForYou } from '../components/home/ForYou';
-import { QuickInsight } from '../components/home/QuickInsight';
+import { YulloCanvasNetwork } from '../components/YulloCanvasNetwork';
 import { Nearby } from '../components/home/Nearby';
 import { YulloAppHeader } from '../components/YulloAppHeader';
+import { CopyProfileLink } from '../components/CopyProfileLink';
 import { useYulloAppStore } from '../store/useYulloAppStore';
 
 import { yulloConfig } from '../config';
@@ -18,7 +16,7 @@ import { SectionComponents } from '../home/sectionRegistry';
 import { mapYulloHomeResponse } from '../home/apiAdapter';
 import { useYulloHome } from '../api/queries';
 import { formsApi } from '../api/forms';
-import type { HomeData, HomeSpace } from '../home/types';
+import type { HomeSpace } from '../home/types';
 
 // ─── Theme Management (Moved to YulloAppProviders) ───
 
@@ -36,7 +34,10 @@ const SpaceRow = ({ space, index }: { space: HomeSpace, index: number }) => {
   let statusPhrase = "";
   if (isDraft) statusPhrase = "Draft";
   else if (needsAttention) statusPhrase = "Source needs reconnection";
-  else if (space.demandScore > 5) statusPhrase = "Interest is rising";
+  else if (space.conversationCount7d != null) {
+    const count = space.conversationCount7d;
+    statusPhrase = `${count} chat${count === 1 ? '' : 's'} in the last 7 days`;
+  }
   else statusPhrase = "Live";
 
   const actionPhrase = isDraft ? "Continue setup" : needsAttention ? "Fix connection" : "Open Space";
@@ -84,7 +85,7 @@ const SpaceRow = ({ space, index }: { space: HomeSpace, index: number }) => {
             </motion.h3>
             
             <span className={`text-[17px] font-[Instrument_Sans] ${needsAttention ? 'text-[var(--attention)]' : 'text-[var(--text-primary)]'}`}>
-              — “{statusPhrase}”
+              — {statusPhrase}
             </span>
           </div>
           
@@ -108,7 +109,8 @@ export const YulloHome = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  const { data: rawData, error, isLoading } = useYulloHome();
+  const location = useLocation();
+  const { data: rawData, error } = useYulloHome();
   const data = rawData ? mapYulloHomeResponse(rawData) : null;
 
   useEffect(() => {
@@ -161,8 +163,9 @@ export const YulloHome = () => {
   // Section Config
   const visibleSections = getVisibleSections(validateHomeSections(yulloConfig?.home?.sections));
   
+  const published = data.spaces.find(space => space.id === location.state?.publishedId && space.status === 'live');
+  const publishedUrl = published ? new URL('/' + published.handle.slice(1), window.location.origin).href : '';
   const showPulse = visibleSections.has('pulse');
-  const showRightNow = visibleSections.has('rightNow');
   
   const showAttention = visibleSections.has('attention') && data.attention.length > 0;
   const showForYou = visibleSections.has('forYou') && data.forYou.length > 0;
@@ -179,7 +182,6 @@ export const YulloHome = () => {
   
   const OrbitComponent = SectionComponents.orbit!;
   const PulseComponent = SectionComponents.pulse!;
-  const RightNowComponent = SectionComponents.rightNow!;
   const ForYouComponent = SectionComponents.forYou!;
   const QuickInsightComponent = SectionComponents.quickInsight!;
 
@@ -187,8 +189,9 @@ export const YulloHome = () => {
   return (
     <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)] transition-colors duration-200 font-[Instrument_Sans] selection:bg-[var(--accent-soft)] selection:text-[var(--text-primary)]">
       
-      {/* Hero arcs — the primary background system */}
-      <AmbientWorldField intensity="quiet" />
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-40">
+        <YulloCanvasNetwork />
+      </div>
 
       <div className="relative z-10 w-full">
         <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)]">
@@ -196,6 +199,17 @@ export const YulloHome = () => {
         </div>
 
         <main>
+          {published && <section className="mx-auto max-w-[1080px] px-6 py-5 sm:px-12">
+            <h2 className="text-xl font-semibold">Your profile is live</h2>
+            <p className="mt-2 text-sm text-[var(--text-secondary)]">Check the public page, then send it to one person. Ask what they learned and what was missing.</p>
+            <div className="mt-3 flex flex-wrap items-center gap-4">
+              <a href={publishedUrl} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-4">{publishedUrl}</a>
+              <CopyProfileLink key={publishedUrl} spaceId={published.id} url={publishedUrl} />
+              <Link to={`/yullo/spaces/${published.id}/aura-knowledge`} state={{ addPhotos: true }}
+                className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Add portfolio photos</Link>
+              <button type="button" onClick={() => navigate('/yullo/home', { replace: true })} className="min-h-11 text-sm underline">Dismiss</button>
+            </div>
+          </section>}
           {!hasSpaces ? (
             <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)] pb-[120px]">
               <motion.div 
@@ -219,22 +233,21 @@ export const YulloHome = () => {
             <div className="flex flex-col pb-[120px]">
               
               {/* ════════════ HERO / YULLO WORLD ════════════ */}
-              <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)] w-full pt-4 md:pt-8 mb-14 lg:mb-16">
-                <div className="flex flex-col lg:grid gap-x-8 lg:gap-x-16 gap-y-12" style={{ gridTemplateColumns: (showPulse && showRightNow) ? 'minmax(0, 1.85fr) minmax(260px, 1fr)' : '1fr' }}>
+              <div className="px-[clamp(24px,5vw,72px)] w-full pt-4 md:pt-8 mb-14 lg:mb-16">
                   {showPulse && (
                     <div className="flex flex-col justify-end">
                       <motion.div
                         initial={{ opacity: 0, y: 5 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.22, ease: globalEase, delay: 0.05 }}
-                        className="mb-8 md:mb-12"
+                        className="mb-6 md:mb-8"
                       >
                         <h1 className="font-[Satoshi] text-[28px] md:text-[32px] font-medium leading-tight text-[var(--text-primary)] tracking-tight">
                           Good evening.
                         </h1>
                       </motion.div>
 
-                      <div className="relative z-10 w-full max-w-[600px] mx-auto lg:mx-0 lg:max-w-none lg:w-[110%] lg:-ml-[5%]">
+                      <div className="relative z-10 w-full">
                         <PulseComponent
                           spaces={data.spaces} 
                           selectedId={selectedSpaceId}
@@ -245,13 +258,6 @@ export const YulloHome = () => {
                     </div>
                   )}
                   
-                  {showRightNow && (
-                    <div className="flex flex-col justify-end lg:pb-12">
-                      <RightNowComponent data={data.rightNow} />
-                    </div>
-                  )}
-                </div>
-
                 {/* Expanding Detail Panel for Selected Space */}
                 <AnimatePresence>
                   {selectedSpaceId && (() => {
@@ -280,9 +286,13 @@ export const YulloHome = () => {
                               </span> · {selected.signals.readiness}
                             </span>
                             <span className="text-[var(--text-secondary)]">
-                              {selected.signals.outcome}
+                              {selected.conversationCount7d == null ? selected.signals.outcome :
+                                `${selected.conversationCount7d} chat${selected.conversationCount7d === 1 ? '' : 's'} in the last 7 days`}
                             </span>
                           </div>
+                          {selected.conversationCount7d != null && <p className="mt-2 text-xs text-[var(--text-secondary)]">
+                            Chats include anonymous sessions. Your own signed-in chats are excluded.
+                          </p>}
                           <div className="flex items-center gap-4 mt-6">
                             <button 
                               onClick={() => navigate(`/yullo/spaces/${selected.id}`)}

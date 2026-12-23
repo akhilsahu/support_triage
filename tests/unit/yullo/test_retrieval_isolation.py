@@ -10,7 +10,7 @@ from app.models.kb_fact import KBFact
 from app.orchestra.ai.knowledge.base import BaseKnowledgeBackend
 from app.orchestra.ai.knowledge.bundle import KnowledgeBundle
 
-pytestmark = pytest.mark.asyncio
+pytestmark = pytest.mark.asyncio(loop_scope="session")
 
 
 @pytest.fixture

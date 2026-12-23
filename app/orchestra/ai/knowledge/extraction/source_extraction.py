@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import inspect
 import time
 from dataclasses import dataclass
@@ -37,6 +38,8 @@ def _batches(chunks: list[dict], *, config) -> list[list[dict]]:
 async def _complete(body: str, space_name: str, *, config, providers=None, log_context=None) -> dict:
     entities_enabled = config['entities_enabled']
     prompt = config['prompt']
+    if config.get("prompt_for_batch"):
+        prompt = config["prompt_for_batch"](prompt, space_name, body)
     def parse_output(raw):
         raw = raw.strip()
         if raw.startswith('```'):
@@ -62,6 +65,23 @@ async def _complete(body: str, space_name: str, *, config, providers=None, log_c
     return result
 
 
+# Price lists and catalogs often put the amount in an unlabeled last column.
+# Keep each literal row intact for the same evidence checks as model candidates.
+_LISTED_AMOUNT = re.compile(
+    r"^([^$€£¥₹|\n]{2,180}?)\s+(?:\|\s*)?([$€£¥₹]\s*\d[\d,]*(?:\.\d{1,2})?)\s*\|?$"
+)
+
+
+def _listed_amount_candidates(chunks):
+    for index, chunk in enumerate(chunks):
+        for line in _source_text(chunk).splitlines():
+            match = _LISTED_AMOUNT.fullmatch(line.strip().strip("|").strip())
+            if match:
+                subject, value = match.groups()
+                yield {"subject": subject.strip(), "label": "Listed amount", "value": value,
+                       "chunk_index": index, "evidence_excerpt": line.strip()}
+
+
 def _validate_batch(data: dict, chunks: list[dict], doc_id: str, space_name: str = "", *, config) -> SourceKnowledgeResult:
     facts = FactExtractionResult()
     entities = []
@@ -71,7 +91,7 @@ def _validate_batch(data: dict, chunks: list[dict], doc_id: str, space_name: str
         fact_error = 'invalid_facts_response'
     else:
         for fact, raw, chunk, _ in validated_fact_candidates(
-            data['facts'], chunks, seen=seen, diagnostics=facts.diagnostics,
+            ([*data['facts'], *_listed_amount_candidates(chunks)] if config['facts_enabled'] else []), chunks, seen=seen, diagnostics=facts.diagnostics,
         ):
             meta = chunk.get('metadata') or {}
             facts.append({**fact, 'topic': None, 'source_doc_id': doc_id,

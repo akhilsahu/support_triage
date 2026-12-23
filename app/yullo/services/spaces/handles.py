@@ -27,7 +27,7 @@ async def validate_handle_format_and_availability(
         return {"valid": False, "reason": "Only lowercase letters, numbers, hyphens and underscores allowed."}
         
     # 2. Reserved check
-    if is_reserved_slug(clean_handle):
+    if clean_handle.startswith("draft-") or is_reserved_slug(clean_handle):
         return {"valid": False, "reason": "This handle is reserved."}
         
     # 3. Collision check
@@ -35,15 +35,13 @@ async def validate_handle_format_and_availability(
     existing = result.scalars().first()
     
     if existing:
-        if existing.current_step == "managed":
+        if existing.product != "yullo" or existing.status != "draft" or existing.current_step == "managed":
             return {"valid": False, "reason": "Handle is taken."}
         # If it's the user's own draft, they can keep it
-        if existing.owner_user_id == owner_user_id and existing.status == "draft":
+        if existing.owner_user_id == owner_user_id:
             return {"valid": True, "reason": None}
             
-        if existing.status == "draft" and existing.handle_reserved_until and existing.handle_reserved_until > datetime.utcnow():
+        if existing.handle_reserved_until and existing.handle_reserved_until > datetime.utcnow():
             return {"valid": False, "reason": "Handle is taken or temporarily reserved."}
-        if existing.status == "live":
-            return {"valid": False, "reason": "Handle is taken."}
             
     return {"valid": True, "reason": None}

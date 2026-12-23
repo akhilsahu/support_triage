@@ -12,7 +12,7 @@ from app.schemas.yullo_home import (
 
 from app.yullo.services.home.repository import HomeSnapshotRepository
 from app.yullo.services.home.status import calculate_space_status
-from app.yullo.services.home import attention, activity, metrics
+from app.yullo.services.home import attention, activity
 from app.yullo.services.home.signals.service import select_home_signals
 from app.yullo.services.home.orbit.service import build_orbit
 from app.schemas.yullo_home import YulloHomeOrbit, YulloHomeOrbitCandidate
@@ -42,7 +42,6 @@ async def get_yullo_home(db: AsyncSession, user: User, now: datetime) -> YulloHo
         if space.parent_space_id is not None:
             continue
         # Re-derive space status from snapshot capabilities & source states
-        caps = snapshot.capabilities.get(space.id)
         source_metrics = snapshot.source_metrics.get(space.id)
         
         has_active_jobs = source_metrics.processing_items > 0 if source_metrics else False
@@ -85,6 +84,7 @@ async def get_yullo_home(db: AsyncSession, user: User, now: datetime) -> YulloHo
             logoUrl=space.logo_url,
             lifecycle=space.status,
             auraStatus=status,
+            conversationCount7d=sm.last_7d_count if sm else 0,
             conversationCountToday=convs_today,
             newConversationCount=sm.active_now_count if sm else 0,
             attentionCount=len(space_attention),

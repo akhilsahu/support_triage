@@ -111,5 +111,6 @@ class AppearanceRebuildLayoutResponse(StrictModel):
 
 class AppearanceEditorResponse(AppearanceResponse):
     editor_draft: AppearanceRebuildLayoutResponse | None = Field(default=None, alias="editorDraft")
+    waiting_for_knowledge: bool = Field(default=False, alias="waitingForKnowledge")
     appearance_initialized: bool = Field(default=False, alias="appearanceInitialized")
 

@@ -1,10 +1,36 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { readFileSync } from 'node:fs'
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'yullo-local-entry',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const pathname = (req.url || '/').split('?')[0]
+        const hostname = (req.headers.host || '').split(':')[0]
+        const yullo = /^\/yullo(?:\/|$)/.test(pathname) || hostname === 'yullo.co' || hostname.endsWith('.yullo.co')
+        if (req.method !== 'GET' || !req.headers.accept?.includes('text/html') || !yullo || path.extname(pathname)) return next()
+        try {
+          // Match the separate production HTML entry during local direct navigation.
+          const html = await server.transformIndexHtml(req.url || '/', readFileSync(path.resolve(__dirname, 'src/yullo/index.html'), 'utf8'))
+          res.setHeader('Content-Type', 'text/html; charset=utf-8')
+          res.end(html)
+        } catch (error) { next(error) }
+      })
+    },
+  }, {
+    name: 'yullo-social-image',
+    apply: 'build',
+    buildStart() {
+      this.emitFile({
+        type: 'asset', fileName: 'yullo/share.png',
+        source: readFileSync(path.resolve(__dirname, 'src/assets/images/logos/yullo/yullo.png')),
+      })
+    },
+  }],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -12,6 +38,7 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      input: ['index.html', 'src/yullo/index.html'],
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined

@@ -5,6 +5,8 @@ import { appearanceApi, type AppearanceAsset, type AppearanceCandidate, type App
 import { formsApi } from '../../api/forms'
 import { YulloAppHeader } from '../../components/YulloAppHeader'
 import { AppearanceCanvas } from './components/AppearanceCanvas'
+import { PublicResourceToggle } from '../../components/PublicResourceToggle'
+import { readerSelection, resourceTitle } from '../public/components/CollectionReader'
 import { AppearanceHeader } from './components/AppearanceHeader'
 import { AppearanceInspector } from './components/inspector/AppearanceInspector'
 import { MobileModeSwitcher, type MobileMode } from './components/MobileModeSwitcher'
@@ -31,6 +33,7 @@ export function AppearanceScreen() {
   const query = useQuery({
     queryKey: ['yullo', 'appearance', spaceId],
     queryFn: () => appearanceApi.get(spaceId),
+    refetchInterval: q => q.state.data?.waitingForKnowledge ? 5000 : false,
     enabled: Boolean(spaceId),
   })
   const history = useAppearanceHistory(defaultPresentationConfig())
@@ -39,11 +42,12 @@ export function AppearanceScreen() {
   const loadedConfig = useRef('')
   const currentSpace = useRef(spaceId)
   currentSpace.current = spaceId
-  const [device, setDevice] = useState<PreviewDevice>('desktop')
+  const [deviceOverride, setDevice] = useState<PreviewDevice | null>(null)
   const [mobileMode, setMobileMode] = useState<MobileMode>('preview')
   const [isCompactLayout, setIsCompactLayout] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia('(max-width: 899px)').matches,
   )
+  const device = deviceOverride ?? (isCompactLayout ? 'mobile' : 'desktop')
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const [assetError, setAssetError] = useState('')
@@ -315,14 +319,17 @@ export function AppearanceScreen() {
   useEffect(() => {
     if (
       query.data &&
-      !query.data.appearanceInitialized &&
+      !query.data.appearanceInitialized && !query.data.waitingForKnowledge &&
       initializedSpace.current !== spaceId &&
       query.data.publishedConfig.presentationSource === 'default'
     ) {
       initializedSpace.current = spaceId
       setIsInitializing(true)
       void appearanceApi.initialize(spaceId)
-        .then((result) => queryClient.setQueryData(['yullo', 'appearance', spaceId], result))
+        .then(result => {
+          if (result.waitingForKnowledge && currentSpace.current === spaceId) initializedSpace.current = null
+          queryClient.setQueryData(['yullo', 'appearance', spaceId], result)
+        })
         .catch(() => {
           if (currentSpace.current === spaceId) setError('Could not prepare your appearance. Try Rebuild layout.')
         })
@@ -404,7 +411,7 @@ export function AppearanceScreen() {
       queryClient.setQueryData(['identity', spaceId], identity)
       setError('')
     },
-    onError: () => setError('Could not change public link visibility.'),
+    onError: (reason: any) => setError(reason.response?.status === 409 && typeof reason.response.data?.detail === 'string' ? reason.response.data.detail : 'Could not change public link visibility.'),
   })
 
   const upload = useMutation({
@@ -500,6 +507,10 @@ export function AppearanceScreen() {
   if (query.isLoading) return <div className="yullo-app min-h-screen bg-[var(--canvas)]"><YulloAppHeader spaceId={spaceId} /><div className="p-8 text-sm text-[var(--text-secondary)]">Loading appearance…</div></div>
   if (query.isError || !query.data) return <div className="yullo-app min-h-screen bg-[var(--canvas)]"><YulloAppHeader spaceId={spaceId} /><div className="p-8"><p>Could not load appearance.</p><button className="mt-4 underline" onClick={() => navigate(-1)}>Go back</button></div></div>
 
+  const readerFiles = readerSelection(query.data.space.readerResources || [], history.draft.reader).selected
+    .filter(file => typeof file.public_resource === 'boolean')
+  const hiddenFiles = readerFiles.filter(file => !file.public_resource)
+
   const inactive = (mode: MobileMode) => (
     isCompactLayout && mobileMode !== mode ? { inert: '' } : {}
   ) as any
@@ -541,7 +552,22 @@ export function AppearanceScreen() {
         }}
         onSave={() => save.mutate()}
       />
+      {hiddenFiles.length > 0 && (
+        <section aria-label="Preview file visibility" className="mx-4 my-2 rounded-lg border border-[var(--border)] border-l-[3px] border-l-[var(--accent)] bg-[var(--surface-soft)] px-4 py-3 text-sm">
+          <p className="font-semibold">Your preview includes files visitors can’t see yet</p>
+          <p className="mt-1 text-[var(--text-secondary)]">
+            These files are active in your appearance, but their pages are hidden on your live Space. Check the box to show each file to visitors.
+          </p>
+          <ul className="max-h-64 overflow-y-auto">
+            {hiddenFiles.map(file => <li key={file.id} className="mt-3 border-t border-[var(--border)] pt-2">
+              <strong>{resourceTitle(file.title)}</strong>
+              <PublicResourceToggle spaceId={spaceId} source={file} onSaved={() => { void query.refetch() }} />
+            </li>)}
+          </ul>
+        </section>
+      )}
       {error && <div className="appearance-error" role="alert">{error}</div>}
+      {query.data.waitingForKnowledge && <p role="status" className="px-4 py-2">Reading your sources. Your first preview will build automatically when they’re ready.</p>}
       <MobileModeSwitcher value={mobileMode} onChange={setMobileMode} />
       <main className="appearance-shell">
         <div className={`appearance-mode appearance-preview-mode ${mobileMode === 'preview' ? 'is-active' : ''}`} aria-hidden={isCompactLayout && mobileMode !== 'preview'} {...inactive('preview')}>
@@ -561,7 +587,7 @@ export function AppearanceScreen() {
           </SectionEditorContext.Provider>
         </div>
         <div className={`appearance-mode appearance-customize-mode ${mobileMode === 'customize' ? 'is-active' : ''}`} aria-hidden={isCompactLayout && mobileMode !== 'customize'} {...inactive('customize')}>
-          <AppearanceInspector films={query.data.space.galleryVideos}
+          <AppearanceInspector readerResources={query.data.space.readerResources} films={query.data.space.galleryVideos}
             spaceId={spaceId} 
             coverUrl={query.data.space.logoUrl}
             isSubspace={query.data.space.isSubspace}

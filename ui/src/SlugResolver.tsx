@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react'
-import { useParams } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
 import { CustomerChat } from './screens/CustomerChat'
 import { PublicYulloLink } from './yullo/screens/public/PublicYulloLink'
+import { isYulloHostname } from './yullo/config'
 import { auraProvider } from './yullo/services/aura'
 
 export function SlugResolver() {
   const { slug, chatbotSlug, '*': rest } = useParams<{ slug: string; chatbotSlug?: string; '*': string }>()
   const publicPath = [slug, chatbotSlug || rest].filter(Boolean).join('/')
-  const [resolvedTo, setResolvedTo] = useState<'loading' | 'yullo' | 'support247'>('loading')
+  const [resolvedTo, setResolvedTo] = useState<'loading' | 'yullo' | 'example' | 'unavailable' | 'support247'>('loading')
   const [yulloSpace, setYulloSpace] = useState<Awaited<ReturnType<typeof auraProvider.getPublicSpace>>>(null)
 
   useEffect(() => {
@@ -15,7 +16,7 @@ export function SlugResolver() {
     setYulloSpace(null)
 
     if (!slug) {
-      setResolvedTo('support247')
+      setResolvedTo(isYulloHostname() ? 'unavailable' : 'support247')
       return
     }
 
@@ -28,14 +29,17 @@ export function SlugResolver() {
         if (space) {
           setYulloSpace(space)
           setResolvedTo('yullo')
+        } else if (isYulloHostname() && publicPath === 'northstarstudio') {
+          // Previous marketing materials pointed to this unclaimed handle.
+          setResolvedTo('example')
         } else {
-          setResolvedTo('support247')
+          setResolvedTo(isYulloHostname() ? 'unavailable' : 'support247')
         }
       })
       .catch((err) => {
         console.warn(`[SlugResolver] Did not resolve Yullo space for slug "${slug}", falling back:`, err)
         if (!isMounted) return
-        setResolvedTo('support247')
+        setResolvedTo(isYulloHostname() ? 'unavailable' : 'support247')
       })
 
     return () => { isMounted = false }
@@ -50,6 +54,10 @@ export function SlugResolver() {
       </div>
     )
   }
+
+  if (resolvedTo === 'unavailable') return <PublicYulloLink unavailable />
+
+  if (resolvedTo === 'example') return <Navigate to="/#aura" replace />
 
   if (resolvedTo === 'yullo') {
     return <PublicYulloLink initialSpace={yulloSpace} />

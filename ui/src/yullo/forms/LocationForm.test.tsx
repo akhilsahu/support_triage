@@ -14,7 +14,7 @@ function setup(entity?: SpaceEntity) {
   render(<QueryClientProvider client={new QueryClient()}><LocationForm spaceId="space-a" entity={entity} onClose={vi.fn()} onSaved={onSaved} /></QueryClientProvider>);
   return { user: userEvent.setup(), onSaved };
 }
-it('requires name/address and saves explicitly selected coordinates with private default', async () => {
+it('requires name/address and saves explicitly selected coordinates with public default', async () => {
   const { user, onSaved } = setup();
   await user.click(screen.getByRole('button', { name: 'Save location' }));
   expect(entitiesApi.createEntity).not.toHaveBeenCalled();
@@ -22,7 +22,7 @@ it('requires name/address and saves explicitly selected coordinates with private
   await user.click(screen.getByRole('button', { name: 'Use test pin' }));
   await user.click(screen.getByRole('button', { name: 'Save location' }));
   await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
-  expect(entitiesApi.createEntity).toHaveBeenCalledWith('space-a', expect.objectContaining({ entity_type: 'location', is_public: false, payload_json: { name: 'Branch A', address: 'Selected address', latitude: 12, longitude: 77, map_url: 'https://www.google.com/maps/search/?api=1&query=12,77' } }));
+  expect(entitiesApi.createEntity).toHaveBeenCalledWith('space-a', expect.objectContaining({ entity_type: 'location', is_public: true, payload_json: { name: 'Branch A', address: 'Selected address', latitude: 12, longitude: 77, map_url: 'https://www.google.com/maps/search/?api=1&query=12,77' } }));
 });
 it('clears stale coordinates when an address is manually changed', async () => {
   const { user, onSaved } = setup({ id: 'loc', space_id: 'space-a', entity_type: 'location', revision: 7, review_status: 'owner_confirmed', is_public: true, payload_json: { name: 'Branch A', address: 'Old address', latitude: 12, longitude: 77, map_url: 'https://www.google.com/maps/search/?api=1&query=12,77' } });

@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.yullo.services.sources.resources import gallery_videos
+from app.yullo.services.sources.resources import gallery_videos, has_pending_sources, reader_resources
 from app.yullo.services.spaces.hierarchy import upcoming_public_child_events
 from app.yullo.schemas.spaces import saved_type_label
 from app.models.space import Space
@@ -33,7 +33,7 @@ from app.yullo.services.persistence.appearance_evidence import (
 
 from pydantic import ValidationError
 from app.models.yullo_space_entity import YulloSpaceEntity
-from app.models.knowledge_base import KnowledgeBase
+from app.models.knowledge_base import KnowledgeBase, KnowledgeBaseItem
 from app.orchestra.ai.db_utils.get_facts import get_authoritative_facts
 from app.yullo.config.appearance import get_appearance_runtime_config
 from app.orchestra.ai.appearance_preview.generation import PreviewGenerationContext, generate_preview
@@ -51,6 +51,7 @@ from app.yullo.services.entities.service import public_entity_predicates
 from app.yullo.services.entities.payloads import public_entity_summary
 from app.yullo.services.entities.presentation import public_page_details, owner_preview_booking_links, owner_preview_page_details
 from app.yullo.services.entities.service import get_public_entities
+from app.orchestra.ai.prompts.yullo.industry import with_guidance
 from app.orchestra.ai.prompts.yullo.appearance import PREVIEW_SYSTEM_PROMPT as SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
@@ -124,6 +125,22 @@ def _space_summary(
     )
 
 
+async def _initial_layout_complete(db, space_id, settings, config, draft):
+    if config.presentation_source != PresentationSource.default:
+        return True
+    # Recover only untouched empty layouts generated before the readiness check.
+    if (draft and draft.config.presentation_source == PresentationSource.aura
+            and not draft.preview_content.sections and not settings.get("appearance_applied_sections")
+            and settings.get("appearance_initial_layout_version") != 2):
+        available = select(KnowledgeBaseItem.id).join(KnowledgeBase, KnowledgeBase.id == KnowledgeBaseItem.kb_id).where(
+            KnowledgeBase.space_id == space_id, KnowledgeBase.active.is_(True),
+            KnowledgeBaseItem.space_id == space_id, KnowledgeBaseItem.ingestion_status == "ready",
+        )
+        if await db.scalar(select(available.exists())):
+            return False
+    return bool(settings.get("appearance_initialized") or draft)
+
+
 async def get_appearance(
     db: AsyncSession,
     *,
@@ -143,6 +160,7 @@ async def get_appearance(
     assets = await list_assets(db, user_id=user_id, space_id=space_id)
     settings = (yullo_config.settings or {}) if yullo_config else {}
     draft = _parse_editor_draft(settings, space_id=space_id)
+    initialized = await _initial_layout_complete(db, space_id, settings, config, draft)
     if draft:
         # Persisted drafts remain candidates: recheck current disclosure policy on every read.
         context = await collect_preview_context(db, user_id=user_id, space_id=space_id)
@@ -163,6 +181,8 @@ async def get_appearance(
     summary = _space_summary(space, yullo_space, yullo_config, await get_public_entities(db, space_id, entity_types=("action", "event", "location")), owner_entities)
     if summary.page_details:
         summary.page_details.type_label = saved_type_label(yullo_space.space_type, yullo_config.settings if yullo_config else None)
+    from app.yullo.schemas.appearance import ReaderResource
+    summary.reader_resources = [ReaderResource.model_validate(row) for row in await reader_resources(db, space_id, owner_preview=True)]
     summary.gallery_videos = await gallery_videos(db, space_id)
     summary.upcoming_events = await upcoming_public_child_events(
         db, space_id, parent_slug=space.slug, is_subspace=yullo_space.parent_space_id is not None,
@@ -175,8 +195,8 @@ async def get_appearance(
         assets=assets,
         revision=yullo_space.context_version,
         editorDraft=draft,
-        appearanceInitialized=bool(settings.get("appearance_initialized")) or draft is not None
-        or config.presentation_source != PresentationSource.default,
+        appearanceInitialized=initialized,
+        waitingForKnowledge=not initialized and await has_pending_sources(db, space_id),
     )
 
 
@@ -211,16 +231,16 @@ async def initialize_appearance(
     _, yullo_space, _ = await _owned_space(db, user_id=user_id, space_id=space_id, lock=True)
     config = await _locked_editor_settings(db, space_id=space_id)
     settings = dict(config.settings or {})
-    if (
-        settings.get("appearance_initialized")
-        or _parse_editor_draft(settings, space_id=space_id)
-        or _parse_config(yullo_space).presentation_source != PresentationSource.default
-    ):
+    initial_config = _parse_config(yullo_space)
+    if await _initial_layout_complete(db, space_id, settings, initial_config, _parse_editor_draft(settings, space_id=space_id)):
         return await get_appearance(db, user_id=user_id, space_id=space_id)
 
     from app.orchestra.ai.appearance_preview.generate_appearance_suggestions import rebuild_space_layout
 
-    draft = await rebuild_space_layout(db, user_id=user_id, space_id=space_id, force=False)
+    if await has_pending_sources(db, space_id):
+        return await get_appearance(db, user_id=user_id, space_id=space_id)
+
+    draft = await rebuild_space_layout(db, user_id=user_id, space_id=space_id, force=False, current_config=initial_config)
     context = await collect_preview_context(db, user_id=user_id, space_id=space_id)
     facts = await collect_preview_facts(db, space_id)
     draft.preview_content = merge_applied_sections(
@@ -229,6 +249,7 @@ async def initialize_appearance(
         await eligible_preview_chunks(db, space_id=space_id, contents=[applied_preview(settings)]),
     )
     settings["appearance_editor_draft"] = draft.model_dump(mode="json", by_alias=True)
+    settings["appearance_initial_layout_version"] = 2
     settings["appearance_initialized"] = True
     config.settings = settings
     await db.flush()
@@ -264,6 +285,13 @@ async def update_appearance(
     config = request.config.model_copy(
         update={"presentation_source": PresentationSource.owner}
     )
+    if config.reader and config.reader.ids:
+        ids = [str(value) for value in config.reader.ids]
+        choices = {row["id"]: row["kind"] for row in await reader_resources(db, space_id, config.reader.ids, owner_preview=True)}
+        if len(set(ids)) != len(ids) or any(key not in choices for key in ids):
+            raise HTTPException(422, "Choose available files from this Space")
+        if len(ids) > 1 and any(choices[key] == "pdf" for key in ids):
+            raise HTTPException(422, "Choose one PDF or a sequence of photos")
     if config.gallery_video_ids:
         eligible_films = {film.id for film in await gallery_videos(db, space_id)}
         if any(str(fid) not in eligible_films for fid in config.gallery_video_ids):
@@ -563,11 +591,14 @@ async def generate_appearance_preview(
     passages = []
     if config.preview_generation_enabled:
         from app.config import settings as app_settings
-        topic = request.section_type.value if request.section_type else 'portfolio featured work highlights'
-        query = f'{context.space_name} {topic} {context.space_description or ""}'
+        from app.orchestra.ai.appearance_preview.category import category_brief
+        brief = category_brief(context.space_category, context.space_description, context.space_name)
+        topic = request.section_type.value if request.section_type else (brief.topic if brief else ' '.join(sorted(visible)))
+        query = f'{context.space_name} {context.space_category or ""} {topic} {context.space_description or ""}'
         passages = await retrieve_preview_passages(db, space_id=space_id, query=query,
                                                    limit=app_settings.RAG_TOP_K,
-                                                   max_characters=config.preview_max_context_characters // 2)
+                                                   max_characters=config.preview_max_context_characters // 2,
+                                                   spread_sources=not request.section_type)
         if (request.section_type == 'portfolio' or (not request.section_type and 'portfolio' in visible)):
             from app.yullo.services.persistence.appearance_catalog import portfolio_passages, visual_works
             try:
@@ -583,7 +614,9 @@ async def generate_appearance_preview(
         passages=passages,
         existing_sections=existing_section_context(other_sections, request.section_type) if request.section_type else [],
         policy=dict(
-            system_prompt=SYSTEM_PROMPT, content_model=AppearancePreviewContent,
+            system_prompt=with_guidance(SYSTEM_PROMPT, "appearance", category=context.space_category,
+                                        description=context.space_description, name=context.space_name),
+            content_model=AppearancePreviewContent,
             response_model=AppearancePreviewResponse, status=PreviewStatus,
             build_content=build_deterministic_landing_content,
             item_supported=item_has_eligible_support,

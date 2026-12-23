@@ -96,7 +96,36 @@ async def eligible_preview_chunks(db, *, space_id, contents):
     return valid
 
 
-async def retrieve_preview_passages(db, *, space_id, query, limit, max_characters):
+async def _spread_document_evidence(space_id, sources, passages, query, limit):
+    """Give distinct documents a place in the bounded first-layout prompt."""
+    from app.orchestra.ai.knowledge.vector_store import get_vector_store
+
+    first = {}
+    rest = []
+    for passage in passages:
+        key = passage['reference']['sourceItemId']
+        if key in first:
+            rest.append(passage)
+        else:
+            first[key] = passage
+    terms = set(re.findall(r'\w{3,}', query.lower()))
+    # Use bounded local chunk reads for documents absent from semantic results.
+    missing = [(doc, src) for doc, src in sources.items()
+               if src.item_type == 'document' and str(src.id) not in first]
+    for doc, src in missing[:max(0, min(limit, 5) - len(first))]:
+        rows = await asyncio.to_thread(get_vector_store().get_chunks_by_indices,
+                                       str(space_id), doc, list(range(8)))
+        rows = [r for r in rows if r.get('text') and r.get('metadata', {}).get('doc_id') == doc
+                and r['id'].startswith(f'{space_id}:{doc}:')]
+        if rows:
+            row = max(rows, key=lambda r: len(terms & set(re.findall(r'\w{3,}', r['text'][:900].lower()))))
+            first[str(src.id)] = {'content': row['text'][:800], 'isExcerpt': True,
+                                  'reference': {'sourceItemId': str(src.id), 'sourceVersion': src.source_version or 1,
+                                                'chunkId': row['id']}}
+    return list(first.values()) + rest
+
+
+async def retrieve_preview_passages(db, *, space_id, query, limit, max_characters, spread_sources=False):
     from app.orchestra.ai.config import build_config
     from app.orchestra.ai.knowledge.factory import build_knowledge_backend
     from app.orchestra.ai.knowledge.retrieval.retrieve_chunks import retrieve_passages, passage_context
@@ -131,6 +160,14 @@ async def retrieve_preview_passages(db, *, space_id, query, limit, max_character
                 'chunkId': f'{space_id}:{meta["doc_id"]}:{index}',
             }
             passages.append(payload)
+        if spread_sources and len(sources) > 1:
+            try:
+                passages = await _spread_document_evidence(space_id, sources, passages, query, limit)
+            except Exception as exc:
+                logger.warning('yullo.appearance.document_samples_unavailable', extra={'error_type': type(exc).__name__})
+            for passage in passages:
+                if len(passage['content']) > 800:
+                    passage.update(content=passage['content'][:800], isExcerpt=True)
         logger.info('yullo.appearance.passages_retrieved', extra={
             'space_id': str(space_id), 'passages': len(passages), 'status': pack.retrieval_status,
         })
@@ -140,3 +177,52 @@ async def retrieve_preview_passages(db, *, space_id, query, limit, max_character
             'space_id': str(space_id), 'error_type': type(error).__name__,
         })
         return []
+
+
+async def pricing_table_highlights(db, space_id, limit=4):
+    """Project opening rows only when labels, monetary values and headers align."""
+    from app.orchestra.ai.knowledge.vector_store import get_vector_store
+    from app.yullo.services.sources.service import load_chat_sources
+
+    _, sources = await load_chat_sources(db, YulloExecutionContext(space_id=space_id, kb_ids=[]), refresh=True)
+    cards = []
+    for doc, source in sources.items():
+        title = (source.title or '').replace('_', ' ')
+        if source.item_type != 'document' or not re.search(r'\b(pric(?:e|es|ing)|rate card|tariffs?)\b', title, re.I):
+            continue
+        rows = await asyncio.to_thread(get_vector_store().get_chunks_by_indices, str(space_id), doc, list(range(6)))
+        for row in sorted(rows, key=lambda r: r['metadata'].get('chunk_index', 0)):
+            if row['metadata'].get('doc_id') != doc or not row['id'].startswith(f'{space_id}:{doc}:'):
+                continue
+            headers = []
+            found = []
+            for line in row['text'].splitlines():
+                if not line.lstrip().startswith('|'):
+                    continue
+                cells = [cell.strip() for cell in line.strip().strip('|').split('|')]
+                if not headers:
+                    money = [i for i, cell in enumerate(cells) if re.search(r'\b(price|rate|tariff|bsp)\b', cell, re.I)]
+                    labels = [i for i, cell in enumerate(cells) if cell and money and i < money[0]]
+                    if money and len(labels) == 1:
+                        headers, label_index, value_indices = cells, labels[0], money
+                    continue
+                if all(not cell.strip('-: ') for cell in cells):
+                    continue
+                if len(cells) != len(headers) or not cells[label_index]:
+                    break
+                values = [cells[i] for i in value_indices]
+                if not all(re.fullmatch(r'(?:rs\.?|inr|usd|eur|gbp|[₹$€£])\s*[\d,]+(?:\.\d+)?(?:\s*/-)?', v, re.I) for v in values):
+                    break
+                description = ' · '.join(f'{headers[i]}: {cells[i]}' for i in value_indices)
+                if len(description) <= 240 and len(cells[label_index]) <= 120:
+                    found.append(dict(key=f'rate:{source.id}:{len(found)}', title=cells[label_index],
+                        description=description, source='grounded', sourceChunks=[dict(
+                            sourceItemId=str(source.id), sourceVersion=source.source_version or 1, chunkId=row['id'])]))
+                if len(found) == 2:
+                    break
+            if found:
+                cards.extend(found[:limit - len(cards)])
+                break
+        if len(cards) == limit:
+            break
+    return cards

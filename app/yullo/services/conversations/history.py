@@ -36,7 +36,7 @@ def browser_owns(session, token):
 
 
 async def authorize_session(db, *, space_id, session_id, user_id=None, guest_token=None,
-                            lock=False, allow_legacy=False):
+                            lock=False):
     statement = select(ChatSession).where(ChatSession.id == session_id, ChatSession.space_id == space_id,
                                          ChatSession.runtime_type == 'aura')
     if lock:
@@ -45,7 +45,7 @@ async def authorize_session(db, *, space_id, session_id, user_id=None, guest_tok
     if not session:
         raise HTTPException(404, 'Conversation not found.')
     permitted = (session.yullo_user_id == user_id if session.yullo_user_id else
-                 browser_owns(session, guest_token) or (allow_legacy and not session.guest_token_hash))
+                 browser_owns(session, guest_token))
     if not permitted:
         raise HTTPException(404, 'Conversation not found.')
     return session
@@ -97,12 +97,31 @@ def _public_blocks(raw):
         kind = node.get('type')
         if kind in ('service', 'portfolio', 'location') and isinstance(node.get('entityId'), str):
             blocks.append({'type': kind, 'entityId': node['entityId']})
+        elif kind == 'publishedWorks' and isinstance(node.get('keys'), list):
+            keys = [k for k in node['keys'] if isinstance(k, str) and k.startswith(('item:', 'film:'))]
+            if keys:
+                blocks.append({'type': kind, 'keys': keys[:36]})
         elif kind in ('images', 'actions'):
             key = 'imageIds' if kind == 'images' else 'entityIds'
             values = node.get(key)
             if isinstance(values, list) and all(isinstance(value, str) for value in values):
                 blocks.append({'type': kind, key: values[:4]})
     return blocks
+
+
+def _user_content(row):
+    text = row.message or ''
+    if row.role == 'user':
+        for block in row.blocks or []:
+            if isinstance(block, dict) and block.get('type') == 'readerSelection':
+                header, sep, question = text.partition('\n')
+                if sep and header.startswith('Selected area · '):
+                    return {'text': question, 'selection': {
+                        'sourceId': block['source_id'], 'page': block['page'],
+                        'version': block['version'], 'rotation': block['rotation'],
+                        'box': block['box'],
+                    }}
+    return {'text': text}
 
 
 async def read_transcript(db, *, session, before=None, limit=100):
@@ -118,7 +137,7 @@ async def read_transcript(db, *, session, before=None, limit=100):
     ).limit(limit + 1))).all())
     selected = list(reversed(rows[:limit]))
     return {'messages': [{
-        'id': str(row.id), 'role': 'user' if row.role == 'user' else 'aura', 'text': row.message or '',
+        'id': str(row.id), 'role': 'user' if row.role == 'user' else 'aura', **_user_content(row),
         'ui': _public_blocks(row.blocks) if row.role == 'assistant' else [],
         'citations': [citation for value in (row.citations if isinstance(row.citations, list) else [])
                       if (citation := stored_citation(value))],

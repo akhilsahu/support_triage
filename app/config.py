@@ -128,7 +128,17 @@ class Settings(BaseSettings):
     OPENAI_TEMPERATURE: float = 0.7
     OPENAI_MAX_TOKENS: int = 2000
     # Public Aura uses a server-controlled model, independent of extraction jobs.
+    YULLO_DEMO_DAILY_LIMIT: int = Field(default=200, ge=0, le=10000)
+    YULLO_AURA_DAILY_LIMIT: int | None = Field(default=None, ge=0, le=1000000)
+    YULLO_GUIDANCE_VERSION: Literal["v1", "v2"] = "v2"
     YULLO_CHAT_MODEL: str = Field(default='gpt-6-luna', min_length=1, max_length=120)
+    VOYAGE_API_KEY: str = Field(default='', repr=False)
+    YULLO_DOCUMENT_VISION_ENABLED: bool = True
+    YULLO_VISUAL_SEARCH_ENABLED: bool = False
+    YULLO_VISUAL_MODEL: Literal['voyage-multimodal-3.5'] = 'voyage-multimodal-3.5'
+    YULLO_VISUAL_MAX_IMAGES: int = Field(default=3, ge=1, le=6)
+    YULLO_IMAGE_MAX_PIXELS: int = Field(default=40_000_000, ge=1_000_000, le=80_000_000)
+    YULLO_IMAGE_MAX_EDGE: int = Field(default=2400, ge=1024, le=4096)
     YULLO_CHAT_REASONING_EFFORT: Literal['none', 'low', 'medium', 'high'] = 'low'
     YULLO_CHAT_MAX_OUTPUT_TOKENS: int = Field(default=4096, ge=512, le=16384)
 
@@ -246,6 +256,9 @@ class Settings(BaseSettings):
 
     # ChromaDB / RAG storage
     CHROMA_PERSIST_DIR: str = ".chroma_db"
+    CHROMA_SERVER_HOST: str = ""
+    CHROMA_SERVER_PORT: int = Field(default=8000, ge=1, le=65535)
+    CHROMA_SERVER_SSL: bool = False
     RAG_DOC_TTL_DAYS: int = 30
 
     # Embeddings

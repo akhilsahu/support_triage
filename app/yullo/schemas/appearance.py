@@ -98,7 +98,14 @@ class PresentationSection(StrictModel):
     visible: bool = True
 
 
+class ReaderSettings(StrictModel):
+    label: str = Field(default="View collection", min_length=1, max_length=80)
+    ids: list[UUID] = Field(default_factory=list, max_length=64)
+
+
 class SpacePresentationConfig(StrictModel):
+    reply_style: Literal["default", "friendly", "concise", "detailed"] = Field(default="default", alias="replyStyle")
+    reader: ReaderSettings | None = None
     schema_version: Literal[1] = Field(default=1, alias="schemaVersion")
     theme_preset: str = Field(alias="themePreset", min_length=1, max_length=40)
     landing_emphasis: LandingEmphasis = Field(alias="landingEmphasis")
@@ -156,6 +163,7 @@ class AppearanceCommandRequest(StrictModel):
 
 
 class AppearanceCandidateResponse(StrictModel):
+    plot_fact_ids: list[str] = Field(default_factory=list, exclude=True)
     config: SpacePresentationConfig
     explanation: str = Field(max_length=240)
     changed_paths: list[str] = Field(default_factory=list, alias="changedPaths")
@@ -200,7 +208,19 @@ class GalleryVideo(StrictModel):
     source_url: str = Field(alias="sourceUrl")
 
 
+class ReaderResource(StrictModel):
+    public_resource: bool | None = None
+    resource_revision: int | None = None
+    source_version: int | None = None
+    page_count: int | None = Field(default=None, alias="pageCount", ge=1)
+    id: str
+    title: str
+    kind: Literal["pdf", "image"]
+    href: str
+
+
 class AppearanceSpaceSummary(StrictModel):
+    reader_resources: list[ReaderResource] = Field(default_factory=list, alias="readerResources")
     gallery_videos: list[GalleryVideo] = Field(default_factory=list, alias="galleryVideos")
     preview_page_details: SpacePageDetails | None = Field(default=None, alias="previewPageDetails")
     upcoming_events: list[UpcomingEvent] = Field(default_factory=list, alias="upcomingEvents")

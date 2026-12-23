@@ -131,11 +131,14 @@ class AgentFactory:
                     model_override, self.cfg.reasoning_effort, fallback_model=model_override)
         return Agent(
             id='prepared-conversation', name='Conversation', **options,
+            # Agno awaits its optional telemetry POST before closing the stream.
+            telemetry=False,
             system_message='\n\n'.join(m['content'] for m in messages if m['role'] == 'system'),
             tools=tools, tool_call_limit=self.cfg.inference_tool_call_limit,
             db=history_db, add_history_to_context=self.cfg.history_enabled,
             num_history_runs=self.cfg.num_history_runs,
             store_history_messages=False, store_tool_messages=False,
+            store_media=False,
             search_knowledge=False, add_knowledge_to_context=False,
             update_memory_on_run=False, add_memories_to_context=False,
             enable_session_summaries=False, markdown=self.cfg.markdown,

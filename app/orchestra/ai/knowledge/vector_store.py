@@ -364,7 +364,11 @@ class VectorStore:
             return self._client
         try:
             import chromadb
-            self._client = chromadb.PersistentClient(path=self.persist_dir)
+            if settings.CHROMA_SERVER_HOST:
+                self._client = chromadb.HttpClient(host=settings.CHROMA_SERVER_HOST,
+                    port=settings.CHROMA_SERVER_PORT, ssl=settings.CHROMA_SERVER_SSL)
+            else:
+                self._client = chromadb.PersistentClient(path=self.persist_dir)
             logger.info("ChromaDB client ready", path=self.persist_dir)
         except ImportError:
             raise RuntimeError("chromadb not installed. Run: pip install chromadb")
@@ -384,10 +388,10 @@ class VectorStore:
             model = model[len("openai/"):]
         return model, dimensions
 
-    def _collection(self, name: str, *, create: bool = True, refresh: bool = False):
+    def _collection(self, name: str, *, create: bool = True, refresh: bool = False, embedding_config=None):
         """Open without a callable EF: get/count/update/delete never embed text."""
         if name not in self._collections or refresh:
-            if not create and self._client is None and not Path(self.persist_dir).exists():
+            if not create and not settings.CHROMA_SERVER_HOST and self._client is None and not Path(self.persist_dir).exists():
                 return None
             from chromadb import errors
             client = self._get_client()
@@ -402,7 +406,7 @@ class VectorStore:
                     self._collections.pop(name, None)
                     return None
                 from app.orchestra.ai.config import get_embedding_config
-                model, dimensions = self._embedding_identity(get_embedding_config())
+                model, dimensions = self._embedding_identity(embedding_config or get_embedding_config())
                 col = client.get_or_create_collection(
                     name=name, embedding_function=None,
                     metadata={"hnsw:space": "cosine", _EMBEDDING_MODEL_KEY: model,
@@ -416,6 +420,7 @@ class VectorStore:
         """Serialize compatibility recheck + upsert across local POSIX workers."""
         import fcntl
         path = Path(self.persist_dir).resolve()
+        path.mkdir(parents=True, exist_ok=True)
         key = (str(path), name)
         with _WRITE_LOCKS_GUARD:
             lock = _WRITE_LOCKS.setdefault(key, threading.RLock())
@@ -485,6 +490,41 @@ class VectorStore:
         return vectors
 
     # ── Upsert ────────────────────────────────────────────────────────────────
+
+    def upsert_visual(self, *, client_id, doc_id, vector, metadata, cfg):
+        """Explicit vectors only; never invoke or alter the text embedding adapter."""
+        import math
+        from app.orchestra.ai.embedding.multimodal import visual_collection
+        if (not client_id or not doc_id or len(vector) != cfg['dimensions']
+                or any(not math.isfinite(value) for value in vector)):
+            raise ValueError('Invalid visual vector scope/dimensions')
+        name = visual_collection(cfg)
+        self._collection(name, embedding_config=cfg)
+        with self._embedding_write_lock(name):
+            col = self._collection(name, refresh=True, embedding_config=cfg)
+            self._assert_embedding_compatible(col, name, cfg)
+            col.upsert(ids=[doc_id], embeddings=[vector],
+                       metadatas=[{**metadata, 'client_id': client_id, 'doc_id': doc_id}])
+
+    def query_visual(self, *, client_id, doc_ids, vector, limit, cfg):
+        from app.orchestra.ai.embedding.multimodal import visual_collection
+        if not client_id or not doc_ids or limit < 1:
+            return []
+        name = visual_collection(cfg)
+        col = self._collection(name, create=False, refresh=True)
+        if col is None or not col.count():
+            return []
+        self._assert_embedding_compatible(col, name, cfg)
+        result = col.query(query_embeddings=[vector], n_results=min(limit, col.count()),
+            where={'$and': [{'client_id': client_id}, {'doc_id': {'$in': list(doc_ids)}}]},
+            include=['metadatas', 'distances'])
+        return result.get('metadatas', [[]])[0]
+
+    def delete_visual_doc(self, client_id, doc_id):
+        from app.orchestra.ai.embedding.multimodal import visual_collection, visual_config
+        col = self._collection(visual_collection(visual_config()), create=False, refresh=True)
+        if col is not None:
+            col.delete(where={'$and': [{'client_id': str(client_id)}, {'doc_id': doc_id}]})
 
     def upsert(
         self,

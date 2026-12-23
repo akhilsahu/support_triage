@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import current_user
+from app.yullo.schemas.knowledge import ReaderQuestion
 from app.core.database import get_db
 from app.models.user import User
 from app.yullo.services.sources.resources import update_resource
@@ -122,3 +123,53 @@ async def update_public_resource(space_id: UUID, source_id: UUID, payload: Publi
     response: Response, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
     return await update_resource(db, user_id=user.id, space_id=space_id, source_id=source_id, data=payload)
+
+
+@router.post("/{space_id}/sources/{source_id}/appearance-cover")
+async def link_source_cover(space_id: UUID, source_id: UUID, user: User = Depends(current_user),
+                            db: AsyncSession = Depends(get_db)):
+    from app.yullo.services.sources.fact_review import _require_owned_source
+    from app.yullo.services.persistence.appearance_images import use_source_cover
+    _, source = await _require_owned_source(db, user_id=user.id, space_id=space_id, source_id=source_id)
+    await use_source_cover(db, user_id=user.id, space_id=space_id, source=source)
+    await db.commit()
+    return {"linked": True}
+
+
+@router.get("/{space_id}/sources/{source_id}/pages/{page}/image")
+async def source_page_image(space_id: UUID, source_id: UUID, page: int,
+                            user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    import asyncio
+    from pathlib import Path
+    import fitz
+    from fastapi import HTTPException
+    from app.yullo.services.sources.fact_review import _require_owned_source
+    from app.orchestra.ai.ingestion.storage import materialize
+
+    _, source = await _require_owned_source(db, user_id=user.id, space_id=space_id, source_id=source_id)
+    ext = Path(source.source_locator or source.title or "").suffix.lower()
+    if source.item_type != "document" or page < 1 or ext not in {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif"}:
+        raise HTTPException(404, "Source page unavailable")
+    async with materialize(source.source_locator) as path:
+        if ext == ".pdf":
+            from app.yullo.services.sources.resources import render_menu_pdf
+            data, count = await asyncio.to_thread(render_menu_pdf, path, page)
+            mime = "image/png"
+        else:
+            if page != 1:
+                raise HTTPException(404, "Source page unavailable")
+            data = await asyncio.to_thread(path.read_bytes)
+            mime = "image/" + ("jpeg" if ext == ".jpg" else ext[1:])
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, no-store", "X-Page-Count": str(count if ext == ".pdf" else 1),
+                                                   "Access-Control-Expose-Headers": "X-Page-Count",
+                                                   "X-Content-Type-Options": "nosniff"})
+
+@router.post("/{space_id}/sources/{source_id}/region-question")
+async def owner_region_question(space_id: UUID, source_id: UUID, body: ReaderQuestion,
+                                user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    from app.core.rate_limit import enforce_rate_limit
+    from app.yullo.services.sources.fact_review import _require_owned_source
+    from app.yullo.services.sources.visual import answer_region
+    _, source = await _require_owned_source(db, user_id=user.id, space_id=space_id, source_id=source_id)
+    await enforce_rate_limit("owner_region_question", str(user.id), limit=8, window_sec=60)
+    return await answer_region(source, body, db=db, owner_preview=True)

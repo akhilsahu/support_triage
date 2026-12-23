@@ -31,7 +31,7 @@ describe('source re-extraction progress', () => {
     await waitFor(() => expect(showProgress).toHaveBeenCalledOnce());
     rerender(<SourceReviewSheet {...props} source={{ ...source, status: 'running', stage: 'Finding facts and useful details', progress: 91, eta_seconds: 120 }} />);
     await screen.findByText('Company — Office: Delhi');
-    expect(screen.getByRole('button', { name: 'Re-extracting…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Processing…' })).toBeDisabled();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '91');
     expect(screen.getByText(/91%.*about 2m left/)).toBeInTheDocument();
     expect(screen.getByText(/Showing previous results/)).toBeInTheDocument();
@@ -53,7 +53,7 @@ describe('source re-extraction progress', () => {
     render(<SourceReviewSheet isOpen onClose={vi.fn()} spaceId="space" source={{ ...source, status: 'queued', progress: 0 }} />);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
     expect(screen.getByText(/Estimating time/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Re-extracting…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Processing…' })).toBeDisabled();
     await screen.findByText('Company — Office: Delhi');
   });
 

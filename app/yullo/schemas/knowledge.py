@@ -21,6 +21,7 @@ class SourceFactResponse(BaseModel):
     value: str
     note: str | None = None
     review_status: str
+    automatically_used: bool = False
     verified: bool
     source_page: int | None = None
     source_chunk_id: str | None = None
@@ -94,3 +95,24 @@ class PublicResourceUpdate(BaseModel):
     enabled: bool
     expected_source_version: int = Field(ge=1)
     expected_revision: int = Field(ge=0)
+
+
+class ReaderExchange(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=500)
+    answer: str = Field(min_length=1, max_length=1500)
+
+
+class ReaderQuestion(BaseModel):
+    exchanges: list[ReaderExchange] = Field(default_factory=list, max_length=4)
+    rotation: Literal[0, 90, 180, 270] = 0
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=500)
+    box: tuple[float, float, float, float]
+    page: int = Field(ge=1)
+    version: int = Field(ge=1)
+
+
+class VisitorReaderQuestion(ReaderQuestion):
+    session_id: UUID | None = None
+    request_id: UUID | None = None

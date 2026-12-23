@@ -13,6 +13,7 @@ import httpx
 from app.core.database import AsyncSessionLocal
 from app.config import settings
 from app.models.space import Space
+from app.models.yullo_space import YulloSpace
 from app.models.ingestion_job import IngestionJob
 from app.models.knowledge_base import KnowledgeBaseItem
 from app.yullo.adapters.home_events import append_domain_event
@@ -237,6 +238,19 @@ async def _ingest_knowledge_item(*, job_id: str) -> None:
             else:
                 raise ValueError("No blob_key or source_url provided")
 
+            if is_yullo and (meta.get('image') or {}).get('mode') == 'visual':
+                from app.yullo.services.sources.visual import index_image
+                visual_image = await index_image(raw_bytes, space_id=space_id, source_id=kb_item_id,
+                    source_version=source_version, kb_id=kb_id, image=meta['image'])
+                visual_result = IndexedSourceResult(doc_id=doc_id, page_count=1, chunk_count=0,
+                    ai_cost_usd=costs.total, ai_cost_details=costs.snapshot(), context_enriched=False,
+                    full_text='\n'.join(meta['image'].get(key, '') for key in ('context', 'caption')) or None,
+                    visual_image=visual_image)
+                async with AsyncSessionLocal() as visual_db:
+                    await finalize_item_success(visual_db, job_id=job_uuid, lease_token=lease_token,
+                        result=visual_result, fact_extraction_error='disabled', entity_extraction_error='disabled')
+                return
+
             loop = asyncio.get_running_loop()
             processing_started_at = datetime.utcnow()
             def _progress_cb(stage: str, current: int, total: int, **kwargs):
@@ -337,6 +351,8 @@ async def _ingest_knowledge_item(*, job_id: str) -> None:
                 **({'register_assets': register_assets, 'display_name': item.title} if is_yullo else {}),
             )
 
+            if is_yullo and not result.chunk_count:
+                raise ValueError('No searchable passages were produced')
             if is_yullo and result.chunk_count:
                 from app.yullo.services.sources.service import SourceService
                 async with AsyncSessionLocal() as index_db:
@@ -492,6 +508,12 @@ async def finalize_item_success(
         item.published_version = item.source_version
 
     meta = dict(item.source_metadata or {})
+    if result.visual_image is not None:
+        meta.update(visual_image=result.visual_image, indexing_status='done',
+                    indexed_source_version=item.source_version,
+                    fact_extraction_status='disabled', entity_extraction_status='disabled')
+        await db.execute(update(YulloSpace).where(YulloSpace.space_id == item.space_id)
+                         .values(context_version=YulloSpace.context_version + 1))
     meta["is_scanned"] = getattr(result, "is_scanned", False)
     meta["page_count"] = result.page_count
     meta["chunk_count"] = result.chunk_count
@@ -580,6 +602,25 @@ async def finalize_item_success(
                     )
                 ).all()
 
+                source_default = (
+                    product == "yullo" and item.item_type == "document"
+                    and meta.get("chunks_enabled") is True
+                    and meta.get("visibility", "public") in ("public", "public_aura")
+                    and meta.get("disclosure_mode", "direct") == "direct"
+                )
+                held_keys = set()
+                if source_default:
+                    prior = (await db.scalars(sa_select(KBFact).where(
+                        KBFact.source_item_id == item.id, KBFact.source_version == item.source_version,
+                        KBFact.superseded_by_id.is_(None),
+                    ))).all()
+                    held_keys = {(row.subject, row.label, row.value) for row in prior
+                                 if row.review_status in {"owner_confirmed", "rejected"} or row.maintenance_mode in {"owner_override", "indexed_amount"}}
+                    held_keys.update(tuple(k) for k in meta.get("excluded_fact_keys", []))
+                    existing_ids = [row.id for row in prior if row.maintenance_mode != "owner_override"
+                                    and (row.review_status == "extracted" or
+                                         (row.review_status == "source_authoritative" and row.maintenance_mode == "auto_from_source"))]
+
                 if existing_ids:
                     logger.info(
                         "ingestion.finalize.superseding_old_facts",
@@ -591,11 +632,15 @@ async def finalize_item_success(
 
                 new_facts: list[KBFact] = []
                 for f in extracted_facts:
+                    if (f.get("subject"), f.get("label"), f.get("value")) in held_keys:
+                        continue
+                    use_by_default = bool(source_default and f.get("source_chunk_id") and f.get("evidence_excerpt"))
                     new_fact = KBFact(
                         kb_id=item.kb_id,
                         space_id=item.space_id,
-                        verified=False,
-                        review_status='extracted',
+                        verified=use_by_default,
+                        maintenance_mode='auto_from_source' if use_by_default else None,
+                        review_status='source_authoritative' if use_by_default else 'extracted',
                         valid_from=datetime.utcnow(),
                         subject=f.get('subject', ''),
                         label=f.get('label', ''),
@@ -624,7 +669,7 @@ async def finalize_item_success(
                         sa_update(KBFact)
                         .where(KBFact.id.in_(existing_ids))
                         .values(
-                            review_status='superseded',
+                            review_status='superseded', verified=False,
                             superseded_by_id=sentinel_id,
                         )
                     )

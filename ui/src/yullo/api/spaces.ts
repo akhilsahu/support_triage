@@ -63,6 +63,7 @@ export interface QuickSpaceContext {
   longitude?: number;
   map_url?: string;
   starts_at?: string;
+  ends_at?: string;
   place?: string;
   destination_url?: string;
   copied_company_revision?: number;
@@ -83,6 +84,13 @@ export function formatSubspacePrice(fields?: SubspaceFields | null): string | nu
 
 
 /** Ancestors first, with a cycle guard for legacy inconsistent data. */
+// Only ancestors come from the hierarchy cache after an address change.
+export function spacePath(branch: HierarchySpace[], slug?: string) {
+  const leaf = slug || branch[branch.length - 1]?.slug;
+  if (!leaf || leaf.startsWith('draft-')) return undefined;
+  return [...branch.slice(0, -1).map(node => node.slug), leaf].join('/');
+}
+
 export function spaceBranch(nodes: HierarchySpace[], spaceId?: string): HierarchySpace[] {
   const branch: HierarchySpace[] = [];
   const seen = new Set<string>();

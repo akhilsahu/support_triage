@@ -5,7 +5,7 @@ import hashlib
 import html
 import json
 from types import SimpleNamespace
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import structlog
 from sqlalchemy import select, delete, tuple_
@@ -111,7 +111,11 @@ async def register_source_assets(db, prepared, *, user_id, space_id, source_id,
         KnowledgeSourceAsset.source_version == source_version,
         KnowledgeSourceAsset.id.not_in(list(rows)),
     ))
-    source.source_metadata = {**(source.source_metadata or {}), 'asset_registry_version': source_version}
+    metadata = {**(source.source_metadata or {}), 'asset_registry_version': source_version}
+    metadata.pop('pdf_figures', None)
+    if prepared.document.extension == '.pdf' and prepared.document.metadata.get('pdf_figures'):
+        metadata['pdf_figures'] = prepared.document.metadata['pdf_figures']
+    source.source_metadata = metadata
     await db.flush()
     logger.info('source.assets_registered', source_id=str(source_id), version=source_version,
                 links=sum(row['kind'] == 'link' for row in values), images=sum(row['kind'] == 'image' for row in values))
@@ -134,23 +138,28 @@ def _hydrate_asset(ref, records):
 
 async def load_registered_source_assets(db, sources):
     """Hydrate only already-authorized source revisions, using a single batch read."""
-    registered = [source for source in sources.values()
-                  if (source.source_metadata or {}).get('asset_registry_version') == (source.source_version or 1)]
-    if not registered:
+    from app.yullo.services.sources.resources import resource_kind, resource_settings, resource_state, resource_url
+    registered = {doc_id: src for doc_id, src in sources.items()
+                  if (src.source_metadata or {}).get('asset_registry_version') == (src.source_version or 1)}
+    pdfs = {doc_id for doc_id, src in sources.items() if resource_kind(src) == 'pdf'}
+    notes = {doc_id for doc_id, src in sources.items() if resource_kind(src) == 'note'}
+    originals = pdfs | notes
+    if not registered and not originals:
         return sources
-    revisions = [(source.id, source.space_id, source.source_version or 1) for source in registered]
+    revisions = [(source.id, source.space_id, source.source_version or 1) for source in registered.values()]
     assets = (await db.scalars(select(KnowledgeSourceAsset).where(
         tuple_(KnowledgeSourceAsset.source_item_id, KnowledgeSourceAsset.space_id,
                KnowledgeSourceAsset.source_version).in_(revisions),
-    ))).all()
+    ))).all() if revisions else []
     by_source = {}
     for asset in assets:
         by_source.setdefault(asset.source_item_id, {})[asset.id] = dict(
             id=asset.id, kind=asset.kind, url=asset.url, metadata=asset.metadata_json,
         )
     result = dict(sources)
+    sharing = await resource_settings(db, next(iter(sources.values())).space_id) if originals else {}
     for doc_id, source in sources.items():
-        if source not in registered:
+        if doc_id not in registered and doc_id not in originals:
             continue
         records = by_source.get(source.id, {})
         inventory = {'links': [], 'images': []}
@@ -160,12 +169,24 @@ async def load_registered_source_assets(db, sources):
                 if hydrated:
                     inventory['links' if record['kind'] == 'link' else 'images'].append(hydrated)
         # A data-only projection avoids mutating ORM source metadata during reads.
-        result[doc_id] = SimpleNamespace(**{
+        projection = SimpleNamespace(**{
             key: getattr(source, key, None) for key in (
-                'id', 'space_id', 'kb_id', 'title', 'source_version', 'published_version',
+                'id', 'space_id', 'kb_id', 'item_type', 'title', 'source_version', 'published_version',
                 'source_locator', 'indexed_doc_id', 'ingestion_status',
             )
-        }, source_metadata={**(source.source_metadata or {}), 'assets': inventory}, _asset_records=records)
+        }, source_metadata=source.source_metadata or {})
+        if doc_id in registered:
+            projection.source_metadata = {**projection.source_metadata, 'assets': inventory}
+            projection._asset_records = records
+        if doc_id in originals:
+            shared = resource_state(source, sharing.get(source.id))['public_resource']
+            if doc_id in notes:
+                projection.note_resource_url = resource_url(source) if shared else None
+            else:
+                projection.pdf_resource_url = resource_url(source) if shared else None
+            if shared and doc_id in pdfs and doc_id in registered:
+                projection.shared_pdf_figures = projection.source_metadata.get('pdf_figures') or []
+        result[doc_id] = projection
     return result
 
 
@@ -173,9 +194,27 @@ def hydrate_passage_assets(sources, passages):
     """Restore exact occurrence metadata for the existing asset-selection code."""
     for passage in passages:
         meta = passage.get('meta') or {}
+        source = sources.get(meta.get('doc_id'))
+        if source is not None:
+            meta['_source_item_id'] = str(source.id)
+        if hasattr(source, 'pdf_resource_url'):
+            # Never offer an internal blob key as a destination for the visitor or model.
+            meta['_pdf_citation'] = True
+            meta['source_locator'] = source.pdf_resource_url
+            meta.pop('url', None)
+        elif hasattr(source, 'note_resource_url'):
+            meta['source_locator'] = source.note_resource_url
+            meta.pop('url', None)
+        elif (getattr(source, 'item_type', None) == 'url'
+              and str(meta.get('extension', '')).lower().lstrip('.') == 'pdf'
+              and urlsplit(safe_image_url(source.source_locator) or '').path.lower().endswith('.pdf')):
+            # Only use PDF anchors when the linked file itself supplied the parsed pages.
+            meta['_pdf_citation'] = True
         if meta.get('_assets_hydrated'):
             continue
-        records = getattr(sources.get(meta.get('doc_id')), '_asset_records', {})
+        if 'asset_refs_json' not in meta and not hasattr(source, '_asset_records'):
+            continue  # Older indexes already store the passage's images and links inline.
+        records = getattr(source, '_asset_records', {})
         raw = meta.get('asset_refs_json')
         try:
             refs = json.loads(raw) if isinstance(raw, str) else raw

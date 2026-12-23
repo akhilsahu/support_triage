@@ -26,6 +26,10 @@ export function readConversationCache(space: PublicSpace, id: string, accountId?
       && ['user', 'aura'].includes(message.role) && Array.isArray(message.ui)
       && ['streaming', 'complete', 'error'].includes(message.status)
     ).map(message => ({ ...message, status: message.status === 'streaming' ? 'error' : message.status }))
+    const last = messages[messages.length - 1]
+    if (last?.role === 'user') {
+      messages.push({ id: `retry_${last.id}`, role: 'aura', text: '', citations: [], ui: [], status: 'error' })
+    }
     const updatedAt = Number.isFinite(parsed?.updatedAt) && parsed.updatedAt > 0 && parsed.updatedAt <= 8.64e15
       ? parsed.updatedAt as number : null
     return { messages, updatedAt }

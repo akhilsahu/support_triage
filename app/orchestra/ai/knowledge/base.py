@@ -53,6 +53,10 @@ class BaseKnowledgeBackend(ABC):
     inspects the bundle contents.
     """
 
+    def verify_index(self, space_id: str, doc_id: str):
+        """Only backends that can confirm a scoped search may activate a source."""
+        raise RuntimeError("Source search verification is unavailable")
+
     @abstractmethod
     def for_agent(
         self,

@@ -204,9 +204,9 @@ async def _extract_and_persist_link_preview(
                 'facts': kb_item.extracted_facts or [],
                 'is_confirmed': bool((kb_item.source_metadata or {}).get('is_confirmed'))}
 
-    if indexing_status == 'done' or facts or entity_candidates:
+    if indexing_status == 'done':
         status = "ready"
-    elif clean_text and len(clean_text) >= 30:
+    elif facts or entity_candidates or (clean_text and len(clean_text) >= 30):
         status = "ready_to_review"
     elif status != "unavailable":
         status = "insufficient_context"

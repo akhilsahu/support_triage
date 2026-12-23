@@ -16,6 +16,7 @@ from app.yullo.services.persistence.appearance import (
 
 def _preview_db():
     db = AsyncMock()
+    db.begin_nested = MagicMock(return_value=AsyncMock())
     db.scalars.return_value = SimpleNamespace(all=lambda: [])
     db.scalar.return_value = {}
     db.execute.return_value = MagicMock()

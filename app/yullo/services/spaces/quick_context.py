@@ -14,6 +14,8 @@ def context_text(name: str, space_type: str, description: str | None, context: Q
         lines.append(f"Description: {description}")
     if context.starts_at:
         lines.append(f"Starts at: {context.starts_at.isoformat()}")
+    if context.ends_at:
+        lines.append(f"Ends at: {context.ends_at.isoformat()}")
     if context.location_mode:
         lines.append(f"Event format: {context.location_mode}")
     if context.meeting_url:
@@ -38,6 +40,8 @@ async def suggest_description(request: QuickDescriptionRequest) -> QuickDescript
     if request.time_zone and request.context.starts_at:
         from zoneinfo import ZoneInfo
         payload["context"]["starts_at"] = request.context.starts_at.astimezone(ZoneInfo(request.time_zone)).isoformat()
+        if request.context.ends_at:
+            payload["context"]["ends_at"] = request.context.ends_at.astimezone(ZoneInfo(request.time_zone)).isoformat()
 
     candidate = await generate_about_candidate([
         {"role": "system", "content": QUICK_DESCRIPTION_SYSTEM_PROMPT},
@@ -59,7 +63,7 @@ async def save_event_records(db, *, user_id, space_id, name, context):
             command=EntityCommand(identity_key="event-booking", entity_type="action", payload_json={
                 "label": "Book or register", "kind": "booking",
                 "destination_url": str(context.destination_url),
-            }, is_public=False))
+            }, is_public=True))
 
     location = None
     if context.location_mode == "physical" and context.place.strip():
@@ -68,15 +72,16 @@ async def save_event_records(db, *, user_id, space_id, name, context):
                 "name": f"{name[:180]} venue", "address": context.place,
                 "latitude": context.latitude, "longitude": context.longitude,
                 "map_url": str(context.map_url) if context.map_url else None,
-            }, is_public=False))
+            }, is_public=True))
     elif context.location_mode == "online":
         location = await create_owner_entity(db, user_id=user_id, space_id=space_id,
             command=EntityCommand(identity_key="event-venue", entity_type="location",
-                payload_json={"name": "Online / Remote", "is_remote": True}, is_public=False))
+                payload_json={"name": "Online / Remote", "is_remote": True}, is_public=True))
     if context.starts_at:
         await create_owner_entity(db, user_id=user_id, space_id=space_id,
             command=EntityCommand(identity_key="space-event", entity_type="event", payload_json={
                 "title": name, "starts_at": context.starts_at.isoformat(),
+                "ends_at": context.ends_at.isoformat() if context.ends_at else None,
                 "location_entity_id": str(location.id) if location else None,
                 "is_remote": context.location_mode == "online",
             }, is_public=False))
@@ -109,7 +114,7 @@ async def read_saved_event_context(db, space_id):
     if not content:
         return None
     fields = {}
-    allowed = {"Starts at": "starts_at", "Event format": "location_mode", "Meeting link": "meeting_url", "Place": "place", "Map": "map_url"}
+    allowed = {"Starts at": "starts_at", "Ends at": "ends_at", "Event format": "location_mode", "Meeting link": "meeting_url", "Place": "place", "Map": "map_url"}
     for line in content.splitlines():
         key, separator, value = line.partition(": ")
         if separator and key in allowed:

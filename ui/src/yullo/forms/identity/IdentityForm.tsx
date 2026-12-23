@@ -2,7 +2,8 @@ import { yulloApiClient } from '../../api/client';
 import type { QuickSpaceContext } from '../../api/spaces';
 import { ImageField } from '../core/ImageField';
 import { DetailFields, emptySubspaceFields, subspaceFieldsSchema } from '../subspaces/DetailFields';
-import { SUBSPACE_DESCRIPTION_LIMIT, spaceBranch, useSpaceHierarchy } from '../../api/spaces';
+import { OverviewMarkdown } from '../subspaces/OverviewMarkdown';
+import { SUBSPACE_DESCRIPTION_LIMIT, spaceBranch, spacePath, useSpaceHierarchy } from '../../api/spaces';
 import React, { useState, useRef } from 'react';
 import { UseFormReturn } from 'react-hook-form';
 import { z } from 'zod';
@@ -111,7 +112,6 @@ const PRESENCE_OPTIONS = [
   { value: 'online', label: 'Online only' },
   { value: 'physical', label: 'Physical location' },
   { value: 'both', label: 'Online & physical location' },
-  { value: 'mobile', label: 'Mobile / Pop-up service' },
 ] as const;
 
 const POPULAR_PLATFORMS = [
@@ -159,7 +159,7 @@ export function IdentityForm({
 }: IdentityFormProps) {
   const hierarchy = useSpaceHierarchy();
   const isEventSubspace = isSubspace && (spaceType === 'event' || (!spaceType && hierarchy.data?.find(node => node.id === spaceId)?.space_type === 'event'));
-  const publicPath = spaceBranch(hierarchy.data ?? [], spaceId).map(node => node.slug).join('/') || slug;
+  const publicPath = spacePath(spaceBranch(hierarchy.data ?? [], spaceId), slug);
   const [suggestion, setSuggestion] = useState<AboutSuggestionResponse | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -513,6 +513,7 @@ interface IdentityChatMessage {
                     {...form.register('presence')}
                     className="w-full px-4 py-2.5 rounded-xl bg-[var(--surface-soft)] border border-[var(--border)] text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--accent)] focus:bg-[var(--surface)] transition-all font-[Instrument_Sans] appearance-none cursor-pointer pr-10"
                   >
+                    {currentPresence === 'mobile' && <option value="mobile" hidden disabled>Previously saved presence</option>}
                     {PRESENCE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value} className="bg-[var(--surface)] text-[var(--text-primary)]">
                         {opt.label}
@@ -788,7 +789,7 @@ interface IdentityChatMessage {
                         <div>Category: <span className="font-semibold">{suggestion.category}</span></div>
                       )}
                       {suggestion.description && (
-                        <p className="leading-relaxed opacity-90">{suggestion.description}</p>
+                        isSubspace ? <OverviewMarkdown text={suggestion.description} className="opacity-90" /> : <p className="leading-relaxed opacity-90">{suggestion.description}</p>
                       )}
                     </div>
                   )}
@@ -894,13 +895,13 @@ interface IdentityChatMessage {
 
               {/* Bio Excerpt */}
               <div className="mt-4 pt-4 border-t border-[var(--border)]">
-                <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed line-clamp-3">
-                  {currentDescription || (
+                <div className="text-[13px] text-[var(--text-secondary)] leading-relaxed line-clamp-3">
+                  {isSubspace && currentDescription ? <OverviewMarkdown text={currentDescription} /> : currentDescription || (
                     <span className="italic text-[var(--text-muted)]">
                       No description yet. Use "Suggest with Aura" or write a short bio to describe this Space.
                     </span>
                   )}
-                </p>
+                </div>
               </div>
 
               {/* Official Website Link with Coloured Icon */}

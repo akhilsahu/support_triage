@@ -1,5 +1,18 @@
 import { yulloApiClient } from './client';
 
+export interface SourceUseOptions {
+  ingest: boolean; public_resource: boolean;
+  image_mode?: 'text' | 'visual'; image_context?: string; image_caption?: string;
+  collection_id?: string; collection_title?: string; image_order?: number; upload_id?: string;
+}
+export const DEFAULT_SOURCE_USE: SourceUseOptions = { ingest: true, public_resource: false };
+
+export interface OnboardingProfileInputs {
+  handle: string;
+  website: string;
+  presence: '' | 'online' | 'physical' | 'both' | 'mobile';
+}
+
 export interface IdentityClaim {
   text: string;
   source_id: string;
@@ -34,6 +47,7 @@ export interface SourceFact {
   label: string;
   value: string;
   note?: string | null;
+  automatically_used?: boolean;
   review_status: 'extracted' | 'owner_confirmed' | 'source_authoritative' | 'rejected' | 'superseded';
   verified: boolean;
   source_page?: number | null;
@@ -84,6 +98,10 @@ export interface KnowledgeCleanupAlert {
 }
 
 export const yulloOnboardingApi = {
+  getSourceCapabilities: async (): Promise<{ visual_images: boolean }> => {
+    const { data } = await yulloApiClient.get('/onboarding/source-capabilities');
+    return data;
+  },
   getDraft: async () => {
     const res = await yulloApiClient.get('/onboarding/draft');
     return res.data;
@@ -94,12 +112,12 @@ export const yulloOnboardingApi = {
     return res.data;
   },
   
-  createDraft: async (purpose: string) => {
-    const res = await yulloApiClient.post('/onboarding/draft', { purpose });
+  createDraft: async (purpose: string, keepDraftId?: string) => {
+    const res = await yulloApiClient.post('/onboarding/draft', { purpose, keep_draft_id: keepDraftId });
     return res.data;
   },
 
-  updateDraft: async (data: { name?: string; purpose?: string; handle?: string; description?: string; description_source?: string; category?: string; category_source?: string }) => {
+  updateDraft: async (data: { space_id?: string; name?: string; purpose?: string; handle?: string; description?: string; description_source?: string; category?: string; category_source?: string; profile_inputs?: OnboardingProfileInputs }) => {
     const res = await yulloApiClient.patch('/onboarding/draft', data);
     return res.data;
   },
@@ -109,24 +127,33 @@ export const yulloOnboardingApi = {
     return res.data;
   },
   
-  reserveHandle: async (handle: string) => {
-    const res = await yulloApiClient.post('/onboarding/reserve-handle', { handle });
+  reserveHandle: async (handle: string, spaceId?: string) => {
+    const res = await yulloApiClient.post('/onboarding/reserve-handle', { handle, space_id: spaceId });
     return res.data;
   },
   
-  addSourceUrl: async (url: string, sourceType: string = 'url', spaceId?: string, title?: string, background?: boolean) => {
-    const res = await yulloApiClient.post('/onboarding/sources/url', { space_id: spaceId, url, source_type: sourceType, title, background });
+  addSourceUrl: async (url: string, sourceType: string = 'url', spaceId?: string, title?: string, background?: boolean, options?: SourceUseOptions) => {
+    const res = await yulloApiClient.post('/onboarding/sources/url', { space_id: spaceId, url, source_type: sourceType, title, background, ...options });
     return res.data;
   },
   
-  addSourceText: async (text: string, spaceId?: string, title?: string) => {
-    const res = await yulloApiClient.post('/onboarding/sources/text', { space_id: spaceId, text, title });
+  addSourceText: async (text: string, spaceId?: string, title?: string, options?: SourceUseOptions) => {
+    const res = await yulloApiClient.post('/onboarding/sources/text', { space_id: spaceId, text, title, ...options });
     return res.data;
   },
 
-  addSourceFile: async (file: File, spaceId?: string) => {
+  addSourceFile: async (file: File, spaceId?: string, options?: SourceUseOptions, replacing?: {id: string; version: number}) => {
     const formData = new FormData();
+    if (replacing) {
+      formData.append('replaces', replacing.id);
+      formData.append('expected_version', String(replacing.version));
+    }
     formData.append('file', file);
+    if (options) { formData.append('ingest', String(options.ingest)); formData.append('public_resource', String(options.public_resource)); }
+    for (const key of ['image_mode', 'image_context', 'image_caption', 'collection_id', 'collection_title', 'image_order', 'upload_id'] as const) {
+      const value = options?.[key];
+      if (value !== undefined) formData.append(key, String(value));
+    }
     if (spaceId) {
       formData.append('space_id', spaceId);
     }

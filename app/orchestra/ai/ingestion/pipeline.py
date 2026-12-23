@@ -24,6 +24,7 @@ class IndexedSourceResult(BaseModel):
     context_enriched: bool
     full_text: Optional[str] = None
     is_scanned: bool = False
+    visual_image: dict | None = None
 
 async def parse_and_index(
     *,

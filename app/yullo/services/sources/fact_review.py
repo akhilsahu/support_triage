@@ -53,6 +53,7 @@ def _to_response(fact: KBFact, source: KnowledgeBaseItem) -> SourceFactResponse:
         note=fact.note,
         review_status=fact.review_status,
         verified=fact.verified,
+        automatically_used=fact.maintenance_mode in {"auto_from_source", "indexed_amount"},
         source_page=fact.source_page,
         source_chunk_id=str(fact.source_chunk_id) if fact.source_chunk_id else None,
         source_locator=_source_locator(fact, source),
@@ -63,7 +64,7 @@ def _to_response(fact: KBFact, source: KnowledgeBaseItem) -> SourceFactResponse:
 def apply_fact_review(fact: KBFact, *, review_status: str, reviewed_at: datetime) -> bool:
     if review_status not in {"owner_confirmed", "rejected", "extracted"}:
         raise ValueError("Unsupported fact review status")
-    if fact.review_status in {"source_authoritative", "superseded"}:
+    if fact.review_status == "superseded" or (fact.review_status == "source_authoritative" and fact.maintenance_mode not in {"auto_from_source", "indexed_amount"}):
         raise ValueError(f"A {fact.review_status} fact cannot be changed here")
 
     verified = review_status == "owner_confirmed"
@@ -71,6 +72,8 @@ def apply_fact_review(fact: KBFact, *, review_status: str, reviewed_at: datetime
     if not changed:
         return False
 
+    if fact.maintenance_mode in {"auto_from_source", "indexed_amount"}:
+        fact.maintenance_mode = "owner_override"
     fact.review_status = review_status
     fact.verified = verified
     fact.last_verified_at = reviewed_at if verified else None

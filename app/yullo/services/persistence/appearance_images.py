@@ -296,3 +296,46 @@ async def resolve_preview_images(db, *, space_id, content, public=False):
         return content
     images = await load_appearance_images(db, space_id=space_id, content=content)
     return images.resolve(content, public=public)
+
+
+async def use_source_cover(db, *, user_id, space_id, source, replacing_asset=None):
+    """Derive the opening image from an explicitly linked, owner-selected file."""
+    import io
+    import fitz
+    from pathlib import Path
+    from fastapi import UploadFile
+    from app.orchestra.ai.appearance_preview.asset_persistence import upload_asset
+    from app.orchestra.ai.ingestion.storage import materialize
+    from app.yullo.services.persistence.appearance import get_appearance, update_appearance
+    from app.yullo.schemas.appearance import AppearanceUpdateRequest
+
+    state = await get_appearance(db, user_id=user_id, space_id=space_id)
+    config = state.published_config
+    if replacing_asset and str(config.hero.asset_id) != replacing_asset:
+        return  # The owner chose different artwork after linking this file.
+    if source.space_id != space_id or source.item_type != 'document':
+        raise HTTPException(422, 'Choose an uploaded PDF or image')
+    metadata = source.source_metadata or {}
+    if metadata.get('visibility', 'public') != 'public' or metadata.get('disclosure_mode', 'direct') != 'direct':
+        raise HTTPException(422, 'This source cannot be displayed as a public image')
+    title = Path(source.title or '').name
+    async with materialize(source.source_locator) as path:
+        if title.lower().endswith('.pdf'):
+            def first_page():
+                with fitz.open(path) as doc:
+                    page = doc[0]
+                    scale = min(2, 1600 / max(page.rect.width, page.rect.height))
+                    return page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False).tobytes('png')
+            try:
+                body = await asyncio.to_thread(first_page)
+            except (ValueError, RuntimeError, IndexError, ZeroDivisionError) as exc:
+                raise HTTPException(422, 'Could not render the first page') from exc
+            title = Path(title).stem + '.png'
+        else:
+            body = await asyncio.to_thread(path.read_bytes)
+    asset = await upload_asset(db, user_id=user_id, space_id=space_id,
+                               upload=UploadFile(filename=title, file=io.BytesIO(body)))
+    config = config.model_copy(update={'hero': config.hero.model_copy(update={'asset_id': asset.id, 'visible': True})})
+    await update_appearance(db, user_id=user_id, space_id=space_id,
+                            request=AppearanceUpdateRequest(config=config, expectedRevision=state.revision))
+    source.source_metadata = {**(source.source_metadata or {}), 'appearance_cover_id': str(asset.id)}

@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { yulloOnboardingApi } from '../api/onboarding';
+import { yulloOnboardingApi, DEFAULT_SOURCE_USE, type SourceUseOptions } from '../api/onboarding';
+import { SourceUseFields } from '../forms/core/SourceUseFields';
+import { PublicResourceToggle } from '../components/PublicResourceToggle';
 import {
   Check, Bot, ArrowLeft, Loader2, User as UserIcon, Briefcase,
   Building, Globe, Link as LinkIcon, Upload, FileText, ChevronRight, Info, Eye
@@ -19,15 +21,10 @@ import { isAxiosError } from 'axios';
 import { motion, useReducedMotion } from 'framer-motion';
 import * as Dialog from '@radix-ui/react-dialog';
 
-// Yellow actions are fixed by design; surfaces and text keep the app theme.
-const ONBOARDING_COLORS = {
-  '--accent': '#FFFC00',
-  '--accent-solid': '#FFFC00',
-  '--accent-on-solid': '#000000',
-} as React.CSSProperties;
+import { AuraQuestion } from '../components/AuraQuestion';
 
 const PURPOSES = [
-  { id: 'person', title: 'Myself', shortTitle: 'Myself', desc: 'A personal space for your thoughts & AI.', icon: UserIcon },
+  { id: 'person', title: 'Myself or my studies', shortTitle: 'Myself', desc: 'A personal space for your thoughts & AI.', icon: UserIcon },
   { id: 'creator', title: 'A creator', shortTitle: 'Creator', desc: 'Portfolio, resume, and professional work.', icon: Briefcase },
   { id: 'business', title: 'A business or brand', shortTitle: 'Business', desc: 'Engage customers & provide support.', icon: Building },
   { id: 'organization', title: 'A community or organization', shortTitle: 'Community', desc: 'A hub for your group or club.', icon: Globe },
@@ -41,6 +38,12 @@ export interface AboutState {
 }
 
 export function NewSpaceScreen() {
+  const ownerId = useYulloAppStore(state => state.user?.id);
+  const [draftKey, setDraftKey] = useState('');
+  return <ProfileWizard key={`${ownerId}:${draftKey}`} onNewDraft={setDraftKey} />;
+}
+
+function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const onboarding = location.pathname === '/yullo/onboarding';
@@ -49,7 +52,8 @@ export function NewSpaceScreen() {
   const claimedHandle = /^[a-z0-9_-]{3,50}$/.test(suggestedHandle) ? suggestedHandle : '';
   const queryClient = useQueryClient();
   const reducedMotion = useReducedMotion();
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [purposeSelected, setPurposeSelected] = useState(false);
   const [error, setError] = useState('');
   const [initializing, setInitializing] = useState(true);
@@ -57,7 +61,13 @@ export function NewSpaceScreen() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const customHandle = useRef(Boolean(claimedHandle));
   const sourceTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const initialization = useRef<ReturnType<typeof yulloOnboardingApi.resetDraft> | null>(null);
+  const initialization = useRef<ReturnType<typeof yulloOnboardingApi.getDraft> | null>(null);
+  const draftWrites = useRef<Promise<unknown>>(Promise.resolve());
+  const updateDraft = useCallback((data: Parameters<typeof yulloOnboardingApi.updateDraft>[0]) => {
+    const write = draftWrites.current.catch(() => undefined).then(() => yulloOnboardingApi.updateDraft(data));
+    draftWrites.current = write;
+    return write;
+  }, []);
   useEffect(() => { headingRef.current?.focus(); }, [step]);
 
   const [purpose, setPurpose] = useState<'person' | 'creator' | 'business' | 'organization'>('business');
@@ -95,6 +105,7 @@ export function NewSpaceScreen() {
   const [showTextModal, setShowTextModal] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
 
+  const [sourceUse, setSourceUse] = useState<SourceUseOptions>(DEFAULT_SOURCE_USE);
   const [inputUrl, setInputUrl] = useState('');
   const [inputText, setInputText] = useState('');
   const [addingSource, setAddingSource] = useState(false);
@@ -144,8 +155,8 @@ export function NewSpaceScreen() {
     try {
       // Prevent stale-purpose bug: Save current display name and purpose, await draft update
       if (draftId) {
-        await yulloOnboardingApi.updateDraft({
-          name: displayName.trim() || undefined,
+        await updateDraft({
+          space_id: draftId, name: displayName.trim() || undefined,
           purpose: purpose,
           description: aboutState.source === 'owner' && aboutState.value.trim() ? aboutState.value.trim() : undefined,
           category: categoryState.source === 'owner' && categoryState.value.trim() ? categoryState.value.trim() : undefined,
@@ -210,30 +221,32 @@ export function NewSpaceScreen() {
     return () => { active = false; clearTimeout(timer); };
   }, [handle]);
 
-  // Mandatory onboarding resumes saved work; explicit new-Space creation stays fresh.
+  // Opening or refreshing either route must never delete an unfinished draft.
   useEffect(() => {
     const initDraft = async () => {
       try {
-        initialization.current ??= onboarding
-          ? yulloOnboardingApi.getDraft().catch(error => {
-              if (isAxiosError(error) && error.response?.status === 404) return yulloOnboardingApi.createDraft('business');
-              throw error;
-            })
-          : yulloOnboardingApi.resetDraft();
+        initialization.current ??= yulloOnboardingApi.getDraft().catch(error => {
+          if (isAxiosError(error) && error.response?.status === 404) return yulloOnboardingApi.createDraft('business');
+          throw error;
+        });
         const freshDraft = await initialization.current;
         // Load canonical optional fields before enabling autosave so resumed values survive.
-        const identity = onboarding ? await formsApi.getIdentity(freshDraft.id) : null;
+        const identity = await formsApi.getIdentity(freshDraft.id);
         const savedName = identity?.display_name || '';
         const savedHandle = identity?.slug && !identity.slug.startsWith('draft-') ? identity.slug : '';
         setDisplayName(savedName === 'My Space' ? '' : savedName);
-        setHandle(claimedHandle || savedHandle);
-        customHandle.current = Boolean(claimedHandle || savedHandle);
-        if (identity) setPurpose(identity.purpose);
+        const inputs = freshDraft.profile_inputs;
+        setHandle(inputs?.handle ?? (claimedHandle || savedHandle));
+        customHandle.current = Boolean(inputs?.handle ?? (claimedHandle || savedHandle));
+        if (identity) {
+          setPurpose(identity.purpose);
+          setPurposeSelected(Boolean(savedName && savedName !== 'My Space'));
+        }
         setSources(freshDraft.sources || []);
         setAboutState({ value: identity?.description || '', source: identity?.description_source || 'owner' });
         setCategoryState({ value: identity?.category || '', source: 'owner' });
-        setPresence(identity?.presence || '');
-        setOfficialWebsite(identity?.website || '');
+        setPresence(inputs?.presence ?? identity?.presence ?? '');
+        setOfficialWebsite(inputs?.website ?? identity?.website ?? '');
         setDraftId(freshDraft.id);
         setClarification(null);
       } catch {
@@ -243,27 +256,28 @@ export function NewSpaceScreen() {
       }
     };
     initDraft();
-  }, [claimedHandle, onboarding]);
+  }, [claimedHandle]);
 
   // Auto-save draft on every edit with 400ms debounce
   useEffect(() => {
-    if (!draftId || isCreating) return;
+    if (!draftId || isCreating || previewBusy) return;
     const timer = setTimeout(async () => {
       try {
-        await yulloOnboardingApi.updateDraft({
-          name: displayName.trim() || undefined,
+        await updateDraft({
+          space_id: draftId, name: displayName.trim() || undefined,
           purpose: purpose,
-          description: aboutState.value.trim() || undefined,
+          description: aboutState.value.trim(),
           description_source: aboutState.source,
-          category: categoryState.value.trim() || undefined,
-          category_source: categoryState.source
+          category: categoryState.value.trim(),
+          category_source: categoryState.source,
+          profile_inputs: { handle, website: officialWebsite, presence },
         });
-      } catch (err) {
-        console.warn('Auto-save draft failed:', err);
+      } catch {
+        setError('Autosave failed. Keep this page open and try again.');
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [displayName, purpose, aboutState, categoryState, draftId, isCreating]);
+  }, [displayName, purpose, aboutState, categoryState, handle, officialWebsite, presence, draftId, isCreating, previewBusy, updateDraft]);
 
   const handleAddLink = async () => {
     if (!inputUrl.trim()) return;
@@ -283,7 +297,7 @@ export function NewSpaceScreen() {
         activeDraftId = d.id;
         setDraftId(d.id);
       }
-      const accepted = await yulloOnboardingApi.addSourceUrl(urlToAdd, 'url', activeDraftId || undefined, undefined, true);
+      const accepted = await yulloOnboardingApi.addSourceUrl(urlToAdd, 'url', activeDraftId || undefined, undefined, true, sourceUse);
       if (useLinkAsOfficial) {
         setOfficialWebsite(accepted.content_ref || (urlToAdd.startsWith('http') ? urlToAdd : `https://${urlToAdd}`));
         setUseLinkAsOfficial(false);
@@ -319,7 +333,7 @@ export function NewSpaceScreen() {
         activeDraftId = d.id;
         setDraftId(d.id);
       }
-      const accepted = await yulloOnboardingApi.addSourceText(textToAdd, activeDraftId || undefined);
+      const accepted = await yulloOnboardingApi.addSourceText(textToAdd, activeDraftId || undefined, undefined, sourceUse);
       setSources(prev => [...prev.filter(source => source.id !== accepted.id), accepted]);
       setShowGeneratePrompt(true);
     } catch (err: any) {
@@ -349,7 +363,7 @@ export function NewSpaceScreen() {
         activeDraftId = d.id;
         setDraftId(d.id);
       }
-      const newSource = await yulloOnboardingApi.addSourceFile(file, activeDraftId || undefined);
+      const newSource = await yulloOnboardingApi.addSourceFile(file, activeDraftId || undefined, sourceUse);
       setSources(prev => [...prev, newSource]);
       setShowGeneratePrompt(true);
     } catch (err: any) {
@@ -360,7 +374,7 @@ export function NewSpaceScreen() {
     }
   };
 
-  const hasProcessingSources = sources.some(source => ['queued', 'processing', 'pending', 'running'].includes(source.status));
+  const hasProcessingSources = sources.some(source => ['uploaded', 'queued', 'processing', 'pending', 'running', 'parsing_preview'].includes(source.status));
   useEffect(() => {
     if (!draftId || !hasProcessingSources) return;
     let active = true;
@@ -382,7 +396,7 @@ export function NewSpaceScreen() {
     }
   };
 
-  const isValid = displayName.trim().length > 0 && Boolean(handleStatus?.valid) && Boolean(draftId);
+  const isValid = purposeSelected && displayName.trim().length > 0 && Boolean(handleStatus?.valid) && Boolean(draftId);
   const nameQuestion = {
     person: 'What’s your name?',
     creator: 'What’s your creator name?',
@@ -390,17 +404,37 @@ export function NewSpaceScreen() {
     organization: 'What’s your community called?',
   }[purpose];
 
+  const saveProfile = () => updateDraft({
+    space_id: draftId!, name: displayName.trim(), purpose,
+    description: aboutState.value.trim(), description_source: aboutState.source,
+    category: categoryState.value.trim(), category_source: categoryState.source,
+    profile_inputs: { handle, website: officialWebsite, presence },
+  });
+
+  async function keepAndStartAnother() {
+    if (!draftId || isCreating || initializing || addingSource || isGeneratingAbout) return;
+    setIsCreating(true);
+    setError('');
+    try {
+      await saveProfile();
+      const fresh = await yulloOnboardingApi.createDraft('business', draftId);
+      if (!fresh.id || fresh.id === draftId) throw new Error();
+      void queryClient.invalidateQueries({ queryKey: ['yullo-home'] });
+      void queryClient.invalidateQueries({ queryKey: ['yullo-space-hierarchy'] });
+      onNewDraft(fresh.id);
+    } catch {
+      setError('Couldn’t start another profile. Refresh to check your saved draft.');
+      setIsCreating(false);
+    }
+  }
+
   const handleCreateSpace = async () => {
-    if (!isValid || isCreating || initializing || addingSource) return;
+    if (!isValid || isCreating || initializing || addingSource || previewBusy) return;
     setIsCreating(true);
     setError('');
     try {
       // Flush all current edits before publication; enrichment remains optional.
-      await yulloOnboardingApi.updateDraft({
-        name: displayName.trim(), purpose,
-        description: aboutState.value.trim(), description_source: aboutState.source,
-        category: categoryState.value.trim(), category_source: categoryState.source,
-      });
+      await saveProfile();
       // Use the same owner-checked identity writer as the main editor so official
       // links become canonical contact channels, independent of source ingestion.
       const currentIdentity = await formsApi.getIdentity(draftId!);
@@ -412,14 +446,16 @@ export function NewSpaceScreen() {
         presence: presence || undefined, website: officialWebsite.trim(),
         generate_missing_category: false,
       });
-      await yulloOnboardingApi.reserveHandle(handle);
+      await yulloOnboardingApi.reserveHandle(handle, draftId!);
       const res = await yulloOnboardingApi.launch(draftId!);
-      void queryClient.invalidateQueries({ queryKey: ['home'] });
+      void queryClient.invalidateQueries({ queryKey: ['yullo-home'] });
+      void queryClient.invalidateQueries({ queryKey: ['yullo-space-hierarchy'] });
       const current = useYulloAppStore.getState();
       if (current.user) useYulloAppStore.setState({ user: { ...current.user, onboarding_completed: true } });
       const returnTo = location.state?.returnTo;
       const safeReturn = typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.includes('\\') && !returnTo.startsWith('/yullo/onboarding');
-      navigate(onboarding ? '/yullo/home' : safeReturn ? returnTo : `/yullo/spaces/${res.space_id || draftId}`, { replace: true });
+      window.scrollTo(0, 0);
+      navigate(onboarding ? '/yullo/home' : safeReturn ? returnTo : `/yullo/spaces/${res.space_id || draftId}`, { replace: true, state: onboarding ? { publishedId: res.space_id } : undefined });
     } catch {
       setError('Couldn’t save and create your Space. Check your details and official link, then try again. Your entries are still here.');
       setIsCreating(false);
@@ -427,18 +463,18 @@ export function NewSpaceScreen() {
   };
 
   return (
-    <div style={ONBOARDING_COLORS} className="yullo-app relative isolate min-h-[100dvh] bg-[var(--canvas)] text-[var(--text-primary)] font-[Instrument_Sans] [&_button:focus-visible]:outline [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-4 [&_button:focus-visible]:outline-[var(--accent)]">
+    <div className="yullo-app relative isolate min-h-[100dvh] bg-[var(--canvas)] text-[var(--text-primary)] font-[Instrument_Sans] [&_button:focus-visible]:outline [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-4 [&_button:focus-visible]:outline-[var(--accent)]">
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-[0.35] sm:opacity-60" style={{ maskImage: 'radial-gradient(ellipse at center, transparent 35%, black 85%)' }}>
         <YulloCanvasNetwork />
       </div>
       <YulloAppHeader />
       <main className="relative z-10 mx-auto w-full max-w-[680px] px-5 pb-12 pt-8 sm:px-8 sm:pt-14">
         <div className="mb-10 flex items-center justify-between gap-6">
-          <span className="text-sm text-[var(--text-secondary)]">Create a Space</span>
-          <span className="text-sm text-[var(--text-muted)]" aria-live="polite">Step {step} of 4</span>
+          <span className="text-sm text-[var(--text-secondary)]">Create a free profile</span>
+          <span className="text-sm text-[var(--text-muted)]" aria-live="polite">Step {step} of 3</span>
         </div>
         <ol aria-label="Setup progress" className="mb-10 flex gap-2">
-          {['Created for', 'Name', 'Presence', 'Knowledge'].map((label, index) => (
+          {['Your work', 'Profile', 'Review'].map((label, index) => (
             <li key={label} aria-current={step === index + 1 ? 'step' : undefined} className="flex-1">
               <div className={`mb-2 h-1 rounded-full ${index < step ? 'bg-[var(--accent)]' : 'bg-[var(--border)]'}`} />
               <span className={`text-xs ${index + 1 === step ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>{label}</span>
@@ -447,41 +483,48 @@ export function NewSpaceScreen() {
         </ol>
         <motion.section key={step} initial={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reducedMotion ? 0 : 0.18 }}>
           <h1 ref={headingRef} tabIndex={-1} className="mb-3 font-[Satoshi] text-[clamp(28px,5vw,36px)] font-semibold leading-tight tracking-tight outline-none">
-            {step === 1 ? 'How do you want to show up in the world?' : step === 2 ? nameQuestion : step === 3 ? 'Online Presence & Classification' : 'Add knowledge (optional)'}
+            {step === 1 ? 'What should people be able to ask about?' : step === 2 ? 'Name your profile' : 'Try your profile before publishing'}
           </h1>
           <p className="mb-8 text-base leading-relaxed text-[var(--text-secondary)]">
-            {step === 1 ? 'Introduce yourself, showcase your work, grow your business, or bring your community together.' : step === 2 ? 'This is the name people will see.' : step === 3 ? 'Choose a category, how you operate, and your official website or channel.' : 'Links, files, and notes help Aura learn. You can add them later.'}
+            {step === 1 ? 'Start with a link, file or a few sentences. You can add more later.' : step === 2 ? 'Choose who this is for and the link you’ll share.' : 'Check your details and ask Aura a question. Only you can see this preview.'}
           </p>
 
-          {step === 1 && (
-            <fieldset disabled={initializing} className="space-y-3">
-              <legend className="mb-3 text-sm font-medium text-[var(--text-secondary)]">Please choose one</legend>
-              {PURPOSES.map(option => {
-                const Icon = option.icon;
-                const selected = purposeSelected && purpose === option.id;
-                return (
-                  <label key={option.id} className={`flex min-h-[76px] cursor-pointer items-center gap-4 rounded-xl border px-5 py-4 transition-[background-color,border-color,box-shadow,color] duration-150 motion-reduce:transition-none focus-within:ring-2 focus-within:ring-[var(--accent)] focus-within:ring-offset-2 focus-within:ring-offset-[var(--canvas)] ${selected ? 'border-black bg-gradient-to-br from-[#FFFEB0] via-[#FFFC00] to-[#F4E900] text-black shadow-[0_0_24px_rgba(255,252,0,0.35)]' : 'border-[var(--border)] hover:border-[var(--text-muted)]'}`}>
-                    <input type="radio" name="purpose" value={option.id} checked={selected} onChange={() => handlePurposeChange(option.id)} className="sr-only" />
-                    <Icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${selected ? 'text-black' : 'text-[var(--text-muted)]'}`} />
-                    <span className="flex-1 font-medium">{option.title}</span>
-                    {selected && <Check aria-hidden="true" className="h-5 w-5 text-black" />}
-                  </label>
-                );
-              })}
-            </fieldset>
+          {!onboarding && step === 1 && draftId && (displayName || sources.length > 0 || aboutState.value) && (
+            <aside className="mb-5 rounded-xl border border-[var(--border)] p-4 text-sm">
+              <p>Editing a private draft{displayName && <strong> · {displayName}</strong>}. You can keep it in Home and start a separate profile.</p>
+              <button type="button" onClick={keepAndStartAnother} disabled={isCreating || initializing || addingSource || isGeneratingAbout}
+                className="min-h-11 font-semibold underline underline-offset-4 focus-visible:outline-[var(--accent)] disabled:opacity-50">
+                Keep draft and start another
+              </button>
+            </aside>
           )}
 
           {step === 2 && (
-            <div className="space-y-8">
+            <div className="space-y-6">
+              <fieldset disabled={initializing} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <legend className="mb-3 text-sm font-medium text-[var(--text-secondary)]">This profile is for</legend>
+                {PURPOSES.map(option => {
+                  const Icon = option.icon;
+                  const selected = purposeSelected && purpose === option.id;
+                  return (
+                    <label key={option.id} className={`flex min-h-[60px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 transition-[background-color,border-color,box-shadow,color] duration-150 motion-reduce:transition-none focus-within:ring-2 focus-within:ring-[var(--accent)] focus-within:ring-offset-2 focus-within:ring-offset-[var(--canvas)] ${selected ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-on-solid)]' : 'border-[var(--border)] hover:border-[var(--text-muted)]'}`}>
+                      <input type="radio" name="purpose" value={option.id} checked={selected} onChange={() => handlePurposeChange(option.id)} className="sr-only" />
+                      <Icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${selected ? 'text-[var(--accent-on-solid)]' : 'text-[var(--text-muted)]'}`} />
+                      <span className="flex-1 font-medium">{option.title}</span>
+                      {selected && <Check aria-hidden="true" className="h-5 w-5 text-[var(--accent-on-solid)]" />}
+                    </label>
+                  );
+                })}
+              </fieldset>
               <div>
-                <label htmlFor="space-name" className="mb-3 block text-sm font-medium">{purpose === 'person' ? 'Your name' : `${PURPOSES.find(option => option.id === purpose)?.shortTitle} name`}</label>
+                <label htmlFor="space-name" className="mb-3 block text-sm font-medium">{purposeSelected ? nameQuestion : 'Display name'}</label>
                 <input id="space-name" name="spaceName" autoComplete={purpose === 'person' ? 'name' : 'organization'} value={displayName} onChange={handleNameChange} maxLength={200} autoFocus
-                  onKeyDown={event => { if (event.key === 'Enter' && isValid) setStep(3); }}
+                  onKeyDown={event => { if (event.key === 'Enter' && isValid && !event.nativeEvent.isComposing) setStep(3); }}
                   placeholder={purpose === 'business' ? 'e.g. Acme Studio' : 'Enter a name'}
                   className="h-14 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]" />
               </div>
               <div>
-                <label htmlFor="space-handle" className="mb-3 block text-sm font-medium">Your Space link</label>
+                <label htmlFor="space-handle" className="mb-3 block text-sm font-medium">Your profile link</label>
                 <div className="flex min-h-14 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]">
                   <span className="text-base text-[var(--text-muted)]">yullo.co/</span>
                   <input id="space-handle" name="handle" autoComplete="off" spellCheck={false} value={handle} maxLength={50}
@@ -493,144 +536,136 @@ export function NewSpaceScreen() {
                   {!handle ? 'Choose a link for your Space.' : !handleStatus ? 'Checking availability…' : handleStatus.valid ? 'This link is available. You can edit it.' : handleStatus.reason}
                 </p>
               </div>
-            </div>
-          )}
-
-          {step === 3 && (
-            <div className="space-y-7">
-              <p className="break-words text-sm text-[var(--text-secondary)]">For <strong className="text-[var(--text-primary)]">{displayName}</strong></p>
-              <div className="space-y-6">
-                <div>
-                  <label htmlFor="onboarding-category" className="mb-3 block text-sm font-medium">Category</label>
-                  <CategoryCombobox id="onboarding-category" value={categoryState.value} purpose={purpose} onChange={value => setCategoryState({ value, source: 'owner' })} placeholder="Choose or enter a category" />
-                  {categoryState.source === 'aura' && <p className="mt-2 text-xs text-[var(--text-secondary)]">Suggested by Aura</p>}
-                </div>
-                <div>
-                  <label htmlFor="onboarding-presence" className="mb-3 block text-sm font-medium">Presence Type</label>
-                  <select id="onboarding-presence" value={presence} onChange={event => setPresence(event.target.value as typeof presence)} className="min-h-[52px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text-primary)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]">
-                    <option value="" disabled>Choose a presence type</option>
-                    <option value="online">Online only</option>
-                    <option value="physical">Physical location</option>
-                    <option value="both">Online &amp; physical location</option>
-                    {presence === 'mobile' && <option value="mobile" hidden disabled>Previously saved presence</option>}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="official-channel" className="mb-3 block text-sm font-medium">Official Website or Channel</label>
-                  <input id="official-channel" name="website" type="url" autoComplete="url" value={officialWebsite} maxLength={500} onChange={event => setOfficialWebsite(event.target.value)} aria-describedby="official-channel-help" placeholder="https://your-website.com" className="min-h-[52px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]" />
-                  <p id="official-channel-help" className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">Your public website, brand page, or main social channel. It saves when you create your Space.</p>
-                  {sources.some(source => /^https?:\/\//i.test(source.content_ref || '')) && (
-                    <select aria-label="Use an added link as your official channel" value="" onChange={event => setOfficialWebsite(event.target.value)} className="mt-3 min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
-                      <option value="" disabled>Choose from your added links</option>
-                      {sources.filter(source => /^https?:\/\//i.test(source.content_ref || '')).map(source => <option key={source.id} value={source.content_ref}>{source.title || source.content_ref}</option>)}
-                    </select>
-                  )}
-                </div>
-              </div>
-              {/* Category Suggestion Override Banner if user already edited */}
-              {categoryState.source === 'owner' && categoryState.auraSuggestion && (
-                <div className="p-3 bg-[var(--surface-soft)] border border-[var(--border)] rounded-xl flex items-center justify-between text-[13px]">
-                  <span className="text-[var(--text-primary)]">
-                    Aura suggested category: <strong>{categoryState.auraSuggestion}</strong>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCategoryState(prev => ({ ...prev, auraSuggestion: undefined }))}
-                      className="text-[12px] font-medium text-[var(--text-muted)] cursor-pointer"
-                    >
-                      Dismiss
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCategoryState({
-                          value: categoryState.auraSuggestion || categoryState.value,
-                          source: 'aura',
-                          auraSuggestion: undefined
-                        });
-                      }}
-                      className="px-2.5 py-1 bg-[var(--accent-solid)] text-[var(--accent-on-solid)] rounded-lg font-medium text-[12px] cursor-pointer border border-black"
-                    >
-                      Use suggestion
-                    </button>
-                  </div>
-                </div>
-              )}
-
-
-            </div>
-          )}
-
-          {step === 4 && (
-            <div className="space-y-7">
-
-              {clarification && (
-                <div role="status" className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm leading-relaxed text-[var(--text-primary)]">
-                  <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              <details className="rounded-xl border border-[var(--border)] px-4">
+                <summary className="cursor-pointer py-4 text-sm font-semibold">Category, location type and website (optional)</summary>
+                <div className="space-y-6">
                   <div>
-                    <p>{clarification}</p>
-                    <p className="mt-2 text-[var(--text-secondary)]">You can still create your Space and add these details later.</p>
+                    <label htmlFor="onboarding-category" className="mb-3 block text-sm font-medium">Category</label>
+                    <CategoryCombobox id="onboarding-category" value={categoryState.value} purpose={purpose} onChange={value => setCategoryState({ value, source: 'owner' })} placeholder="Choose or enter a category" />
+                    {categoryState.source === 'aura' && <p className="mt-2 text-xs text-[var(--text-secondary)]">Suggested by Aura</p>}
+                  </div>
+                  <div>
+                    <label htmlFor="onboarding-presence" className="mb-3 block text-sm font-medium">Presence Type</label>
+                    <select id="onboarding-presence" value={presence} onChange={event => setPresence(event.target.value as typeof presence)} className="min-h-[52px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text-primary)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]">
+                      <option value="" disabled>Choose a presence type</option>
+                      <option value="online">Online only</option>
+                      <option value="physical">Physical location</option>
+                      <option value="both">Online &amp; physical location</option>
+                      {presence === 'mobile' && <option value="mobile" hidden disabled>Previously saved presence</option>}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="official-channel" className="mb-3 block text-sm font-medium">Official Website or Channel</label>
+                    <input id="official-channel" name="website" type="url" autoComplete="url" value={officialWebsite} maxLength={500} onChange={event => setOfficialWebsite(event.target.value)} aria-describedby="official-channel-help" placeholder="https://your-website.com" className="min-h-[52px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]" />
+                    <p id="official-channel-help" className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">Visitors will see this link after you publish.</p>
+                    {sources.some(source => /^https?:\/\//i.test(source.content_ref || '')) && (
+                      <select aria-label="Use an added link as your official channel" value="" onChange={event => setOfficialWebsite(event.target.value)} className="mt-3 min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
+                        <option value="" disabled>Choose from your added links</option>
+                        {sources.filter(source => /^https?:\/\//i.test(source.content_ref || '')).map(source => <option key={source.id} value={source.content_ref}>{source.title || source.content_ref}</option>)}
+                      </select>
+                    )}
                   </div>
                 </div>
-              )}
-              {/* Knowledge Sub-header matching left column */}
-              <div>
+                {/* Category Suggestion Override Banner if user already edited */}
+                {categoryState.source === 'owner' && categoryState.auraSuggestion && (
+                  <div className="p-3 bg-[var(--surface-soft)] border border-[var(--border)] rounded-xl flex items-center justify-between text-[13px]">
+                    <span className="text-[var(--text-primary)]">
+                      Aura suggested category: <strong>{categoryState.auraSuggestion}</strong>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCategoryState(prev => ({ ...prev, auraSuggestion: undefined }))}
+                        className="text-[12px] font-medium text-[var(--text-muted)] cursor-pointer"
+                      >
+                        Dismiss
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCategoryState({
+                            value: categoryState.auraSuggestion || categoryState.value,
+                            source: 'aura',
+                            auraSuggestion: undefined
+                          });
+                        }}
+                        className="px-2.5 py-1 bg-[var(--accent-solid)] text-[var(--accent-on-solid)] rounded-lg font-medium text-[12px] cursor-pointer border border-black"
+                      >
+                        Use suggestion
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </details>
+            </div>
+          )}
 
-
-                {/* Action Tiles Grid with Always-Visible One-Line Subtitles */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {step === 1 && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <button
-                    disabled={addingSource || initializing || isCreating}
+                    disabled={!draftId || addingSource || initializing || isCreating}
                     type="button"
-                    onClick={event => { sourceTriggerRef.current = event.currentTarget; setError(''); setShowLinkModal(true); }}
+                    onClick={event => { sourceTriggerRef.current = event.currentTarget; setError(''); setSourceUse(DEFAULT_SOURCE_USE); setShowLinkModal(true); }}
                     className="disabled:opacity-50 min-h-[92px] p-3.5 rounded-[14px] bg-[var(--surface)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors border border-[var(--border)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] flex flex-col items-center justify-center text-center cursor-pointer"
                   >
                     <div className="flex items-center gap-2 font-medium text-[14px]">
                       <LinkIcon className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                       <span>Add a link</span>
                     </div>
-                    <span className="text-[11px] text-[var(--text-secondary)] opacity-70 font-normal block mt-1">
+                    <span className="text-[12px] text-[var(--text-secondary)] opacity-70 font-normal block mt-1">
                       Websites, articles, or social links
                     </span>
                   </button>
 
                   <button
-                    disabled={addingSource || initializing || isCreating}
+                    disabled={!draftId || addingSource || initializing || isCreating}
                     type="button"
-                    onClick={event => { sourceTriggerRef.current = event.currentTarget; setError(''); setShowUploadModal(true); }}
+                    onClick={event => { sourceTriggerRef.current = event.currentTarget; setError(''); setSourceUse(DEFAULT_SOURCE_USE); setShowUploadModal(true); }}
                     className="disabled:opacity-50 min-h-[92px] p-3.5 rounded-[14px] bg-[var(--surface)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors border border-[var(--border)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] flex flex-col items-center justify-center text-center cursor-pointer"
                   >
                     <div className="flex items-center gap-2 font-medium text-[14px]">
                       <Upload className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                       <span>Upload</span>
                     </div>
-                    <span className="text-[11px] text-[var(--text-secondary)] opacity-70 font-normal block mt-1">
-                      PDFs, documents, or images
+                    <span className="text-[12px] text-[var(--text-secondary)] opacity-70 font-normal block mt-1">
+                      Scans, résumés or documents
                     </span>
                   </button>
 
                   <button
-                    disabled={addingSource || initializing || isCreating}
+                    disabled={!draftId || addingSource || initializing || isCreating}
                     type="button"
-                    onClick={event => { sourceTriggerRef.current = event.currentTarget; setError(''); setShowTextModal(true); }}
+                    onClick={event => { sourceTriggerRef.current = event.currentTarget; setError(''); setSourceUse(DEFAULT_SOURCE_USE); setShowTextModal(true); }}
                     className="disabled:opacity-50 min-h-[92px] p-3.5 rounded-[14px] bg-[var(--surface)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors border border-[var(--border)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] flex flex-col items-center justify-center text-center cursor-pointer"
                   >
                     <div className="flex items-center gap-2 font-medium text-[14px]">
                       <FileText className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                       <span>Paste text</span>
                     </div>
-                    <span className="text-[11px] text-[var(--text-secondary)] opacity-70 font-normal block mt-1">
+                    <span className="text-[12px] text-[var(--text-secondary)] opacity-70 font-normal block mt-1">
                       Raw notes, FAQs, or bio content
                     </span>
                   </button>
-                </div>
               </div>
 
+              {!sources.length && <p className="text-sm leading-relaxed text-[var(--text-secondary)]">No website? Paste a short introduction with a project, your role and what you learned.</p>}
+            </div>
+          )}
+
+          {(step === 1 || step === 3) && (
+            <div className="space-y-5">
+              {step === 3 && <header className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <h2 className="break-words text-xl font-semibold">{displayName}</h2>
+                <p className="break-all text-sm text-[var(--text-secondary)]">yullo.co/{handle}</p>
+                {aboutState.value && <p className="mt-3 whitespace-pre-line break-words">{aboutState.value}</p>}
+                {officialWebsite && <p className="mt-2 break-all text-sm">Public website · {officialWebsite}</p>}
+              </header>}
               {/* Sources List or Intentional Empty State */}
               {sources.length > 0 ? (
                 <div className="space-y-3 mt-4">
                   {sources.map((s) => (
+                    <div key={s.id}>
                     <SourceUnderstandingCard
                       key={s.id}
                       source={s}
@@ -643,12 +678,8 @@ export function NewSpaceScreen() {
                         setSources(prev => prev.map(item => item.id === id ? { ...item, facts: newFacts } : item));
                       }}
                       onToggleConfirm={async (id, nextState) => {
-                        setSources(prev => prev.map(item => item.id === id ? { ...item, is_confirmed: nextState } : item));
-                        try {
-                          await yulloOnboardingApi.updateSource(id, { is_confirmed: nextState });
-                        } catch (e) {
-                          console.warn('Failed to update source confirmed state:', e);
-                        }
+                        const updated = await yulloOnboardingApi.updateSource(id, { is_confirmed: nextState });
+                        setSources(prev => prev.map(item => item.id === id ? updated : item));
                       }}
                       onConfirmAllFacts={async (id) => {
                         if (!draftId) return;
@@ -669,18 +700,37 @@ export function NewSpaceScreen() {
                         }
                       }}
                     />
+                    {draftId && <PublicResourceToggle spaceId={draftId} source={s} onSaved={() => {
+                      void yulloOnboardingApi.getSource(s.id).then(updated => setSources(prev => prev.map(item => item.id === s.id ? updated : item))).catch(() => setError('Sharing was updated. Reload to see the latest source status.'));
+                    }} />}
+                    </div>
                   ))}
                 </div>
-              ) : (
+              ) : step === 3 && (
                 <div className="p-6 rounded-[14px] bg-[var(--surface-soft)]/40 border border-transparent text-center text-[14px] text-[var(--text-muted)] leading-relaxed">
-                  <p className="font-medium text-[var(--text-secondary)]">You can do this later.</p>
-                  <p className="text-[13px] mt-1">You can create the Space now and teach Aura later.</p>
+                  <p className="font-medium text-[var(--text-secondary)]">No sources added.</p>
+                  <p className="text-[13px] mt-1">Add an introduction below so Aura has something to answer from. You can also publish now and add sources later.</p>
                 </div>
               )}
 
               {hasProcessingSources && <p role="status" className="text-sm text-[var(--text-secondary)]">Aura is still reading. You can create your Space now and review the results later.</p>}
-              <details className="border-t border-[var(--border)] pt-5">
-                <summary className="cursor-pointer text-sm font-medium text-[var(--text-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">About (optional)</summary>
+              {sources.length > 0 && <button type="button" onClick={() => setIsPreviewModalOpen(true)} className="inline-flex min-h-11 items-center gap-2 text-sm text-[var(--text-secondary)]"><Eye className="h-4 w-4" />Preview knowledge</button>}
+            </div>
+          )}
+
+          {step === 3 && draftId && (
+            <div className="mt-5 space-y-5">
+              {clarification && (
+                <div role="status" className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-sm leading-relaxed text-[var(--text-primary)]">
+                  <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    <p>{clarification}</p>
+                    <p className="mt-2 text-[var(--text-secondary)]">You can still create your Space and add these details later.</p>
+                  </div>
+                </div>
+              )}
+              <details open={!sources.length || undefined} className="border-t border-[var(--border)] pt-5">
+                <summary className="cursor-pointer text-sm font-medium text-[var(--text-secondary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">Edit introduction (optional)</summary>
                 <div className="mt-6 space-y-6">
 
               {/* About Textarea & Aura Provenance */}
@@ -730,8 +780,8 @@ export function NewSpaceScreen() {
                       source: 'owner'
                     }));
                   }}
-                  rows={5}
-                  placeholder="A short description of what this space is about..."
+                  maxLength={280} rows={5}
+                  placeholder="What do you do? What should people ask you about?"
                   className="w-full min-h-[150px] p-4 md:p-5 rounded-[14px] bg-[var(--surface)] border border-[var(--border)] text-[16px] text-[var(--text-primary)] leading-relaxed outline-none focus:border-[var(--accent)] transition-colors"
                 />
 
@@ -777,23 +827,30 @@ export function NewSpaceScreen() {
 
                 </div>
               </details>
-              {sources.length > 0 && <button type="button" onClick={() => setIsPreviewModalOpen(true)} className="inline-flex min-h-11 items-center gap-2 text-sm text-[var(--text-secondary)]"><Eye className="h-4 w-4" />Preview knowledge</button>}
+              <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+                <h2 className="text-lg font-semibold">Ask your Aura</h2>
+                <p className="text-sm text-[var(--text-secondary)]">Check an answer against your sources. Then ask about something you left out. Aura should say when it doesn’t know.</p>
+                <AuraQuestion endpoint={`/onboarding/draft/${draftId}/ask`} beforeAsk={saveProfile} onBusy={setPreviewBusy}
+                  disabled={isCreating || isGeneratingAbout || addingSource}
+                  label="Ask about your work" prompts={['What work have I done?', 'How can someone contact me?', 'Am I available next Tuesday?']} />
+              </section>
+              <p className="text-sm leading-relaxed text-[var(--text-secondary)]">Anyone with the link can ask about enabled sources, even when the original files are hidden. Remove private details before publishing. Only files you choose to share can be opened directly.</p>
             </div>
           )}
         </motion.section>
         {processingState.active && <p role="status" className="mt-6 flex items-center gap-2 text-sm text-[var(--text-secondary)]"><Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />{processingState.title}</p>}
         {error && <p role="alert" className="mt-6 text-sm text-[var(--text-primary)]">{error}</p>}
         <div className="mt-10 flex items-center justify-between gap-4 border-t border-[var(--border)] pt-6">
-          {onboarding && step === 1 ? <span /> : <button type="button" disabled={isCreating} onClick={() => { setError(''); if (step === 1) navigate('/yullo/home'); else setStep((step - 1) as 1 | 2 | 3); }} className="inline-flex min-h-12 items-center gap-2 px-2 text-sm text-[var(--text-secondary)] disabled:opacity-50">
+          {onboarding && step === 1 ? <span /> : <button type="button" disabled={isCreating || previewBusy || addingSource || isGeneratingAbout} onClick={() => { setError(''); if (step === 1) navigate('/yullo/home'); else setStep((step - 1) as 1 | 2); }} className="inline-flex min-h-12 items-center gap-2 px-2 text-sm text-[var(--text-secondary)] disabled:opacity-50">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />{step === 1 ? 'Cancel' : 'Back'}
           </button>}
-          {step < 4 ? (
-            <button type="button" disabled={initializing || (step === 1 ? !purposeSelected : !isValid)} onClick={() => { setError(''); setStep((step + 1) as 2 | 3 | 4); }} className="inline-flex min-h-[52px] items-center gap-2 rounded-xl bg-[var(--accent)] px-6 font-medium text-[var(--accent-on-solid)] transition-opacity hover:opacity-90 disabled:opacity-40 border border-black">
-              {initializing ? 'Getting ready…' : 'Continue'}<ChevronRight className="h-4 w-4" aria-hidden="true" />
+          {step < 3 ? (
+            <button type="button" disabled={initializing || addingSource || !draftId || (step === 2 && !isValid)} onClick={() => { setError(''); setStep((step + 1) as 2 | 3); }} className="inline-flex min-h-[52px] items-center gap-2 rounded-xl bg-[var(--accent)] px-6 font-medium text-[var(--accent-on-solid)] transition-opacity hover:opacity-90 disabled:opacity-40 border border-black">
+              {initializing ? 'Getting ready…' : step === 2 ? 'Review profile' : sources.length ? 'Continue' : 'Skip for now'}<ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
-            <button type="button" disabled={!isValid || isCreating || addingSource || isGeneratingAbout} onClick={handleCreateSpace} className="inline-flex min-h-[52px] items-center gap-2 rounded-xl bg-[var(--accent)] px-6 font-medium text-[var(--accent-on-solid)] transition-opacity hover:opacity-90 disabled:opacity-40 border border-black">
-              {isCreating ? <><Loader2 className="h-4 w-4 motion-safe:animate-spin" />Creating…</> : addingSource ? 'Saving source…' : sources.length ? 'Create Space' : 'Skip for now & create'}
+            <button type="button" disabled={!isValid || previewBusy || isCreating || addingSource || isGeneratingAbout} onClick={handleCreateSpace} className="inline-flex min-h-[52px] items-center gap-2 rounded-xl bg-[var(--accent)] px-6 font-medium text-[var(--accent-on-solid)] transition-opacity hover:opacity-90 disabled:opacity-40 border border-black">
+              {isCreating ? <><Loader2 className="h-4 w-4 motion-safe:animate-spin" />Creating…</> : addingSource ? 'Saving source…' : 'Publish profile'}
             </button>
           )}
         </div>
@@ -805,6 +862,7 @@ export function NewSpaceScreen() {
           <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/60" />
           <Dialog.Content aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); sourceTriggerRef.current?.focus(); }} className="fixed left-1/2 top-1/2 z-[110] max-h-[85dvh] w-[calc(100%_-_32px)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text-primary)] shadow-2xl flex flex-col gap-4">
             <Dialog.Title className="text-[18px] font-[Satoshi] font-semibold text-[var(--text-primary)]">Add a link</Dialog.Title>
+            <SourceUseFields value={sourceUse} onChange={setSourceUse} disabled={addingSource} />
             <input
               aria-label="Website or social link"
               type="url"
@@ -877,9 +935,10 @@ export function NewSpaceScreen() {
         <Dialog.Root open={showUploadModal} onOpenChange={setShowUploadModal}>
           <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/60" />
           <Dialog.Content aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); sourceTriggerRef.current?.focus(); }} className="fixed left-1/2 top-1/2 z-[110] max-h-[85dvh] w-[calc(100%_-_32px)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text-primary)] shadow-2xl flex flex-col gap-4">
-            <Dialog.Title className="text-[18px] font-[Satoshi] font-semibold text-[var(--text-primary)]">Upload document</Dialog.Title>
+            <Dialog.Title className="text-[18px] font-[Satoshi] font-semibold text-[var(--text-primary)]">Upload a file</Dialog.Title>
+            <SourceUseFields value={sourceUse} onChange={setSourceUse} disabled={addingSource} />
             <p className="text-[14px] text-[var(--text-secondary)]">
-              Choose a PDF, document, text file, or image (up to 20 MB).
+              Choose a PDF, document, text file or image with text (up to 20 MB). For portfolio photos, use Add portfolio photos after publishing.
             </p>
             <input
               aria-label="Upload a file"
@@ -902,6 +961,7 @@ export function NewSpaceScreen() {
           <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/60" />
           <Dialog.Content aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); sourceTriggerRef.current?.focus(); }} className="fixed left-1/2 top-1/2 z-[110] max-h-[85dvh] w-[calc(100%_-_32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text-primary)] shadow-2xl flex flex-col gap-4">
             <Dialog.Title className="text-[18px] font-[Satoshi] font-semibold text-[var(--text-primary)]">Paste text note</Dialog.Title>
+            <SourceUseFields value={sourceUse} onChange={setSourceUse} disabled={addingSource} />
             <textarea
               aria-label="Text for Aura to learn from"
               value={inputText}

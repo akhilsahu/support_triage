@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useYulloAppStore } from '../store/useYulloAppStore';
 import { yulloApiClient } from './client';
 import { HomeSectionConfig } from '../home/types';
 
@@ -22,6 +23,7 @@ export interface YulloHomeSpace {
   logoUrl: string | null;
   lifecycle: string;
   auraStatus: 'draft' | 'learning' | 'updating' | 'live' | 'needs_review' | 'unavailable';
+  conversationCount7d?: number;
   conversationCountToday: number;
   newConversationCount: number;
   attentionCount: number;
@@ -77,10 +79,18 @@ export interface YulloHomeData {
 // ── Query Hook ──────────────────────────────────────────────────────────────
 
 export const useYulloHome = () => {
+  const ownerId = useYulloAppStore(state => state.user?.id);
   return useQuery({
-    queryKey: ['yullo-home'],
-    queryFn: async () => {
-      const { data } = await yulloApiClient.get<YulloHomeData>('/home');
+    queryKey: ['yullo-home', ownerId],
+    enabled: !!ownerId,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const { data } = await yulloApiClient.get<YulloHomeData>('/home', {
+        signal, headers: { 'X-Yullo-Chat-Account': ownerId },
+      });
+      if (data.account.id !== ownerId || useYulloAppStore.getState().user?.id !== ownerId) {
+        throw new Error('Account changed');
+      }
       return data;
     },
     // The query client is configured to refetchOnWindowFocus globally for Yullo,
@@ -95,22 +105,6 @@ export const useUpdateHomePreferences = () => {
     mutationFn: async (payload: { sections?: Partial<HomeSectionConfig>[], resetToDefaults?: boolean }) => {
       const { data } = await yulloApiClient.patch<HomeSectionConfig[]>('/home/preferences', payload);
       return data;
-    },
-    onMutate: async (newPrefs) => {
-      await queryClient.cancelQueries({ queryKey: ['yullo-home'] });
-      const previousHome = queryClient.getQueryData(['yullo-home']);
-      
-      // We don't have the explicit home_sections in the UI yet? 
-      // Actually YulloHomeData doesn't contain sections in this schema yet. Wait, 
-      // the plan says "optimistically applies submitted settings... replaces only preference in the same owner cache". 
-      // We didn't add sections to YulloHomeData. Let me check if YulloHomeData includes it.
-      
-      return { previousHome };
-    },
-    onError: (err, newPrefs, context: any) => {
-      if (context?.previousHome) {
-        queryClient.setQueryData(['yullo-home'], context.previousHome);
-      }
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['yullo-home'] });

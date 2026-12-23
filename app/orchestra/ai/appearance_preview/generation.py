@@ -74,7 +74,11 @@ async def generate_preview(
     config, facts: list[dict], policy, passages=None, existing_sections=None,
 ) -> Any:
     """Generate from authorized evidence; caller supplies schema and grounding policy."""
-    fingerprint = build_preview_fingerprint(context, prompt_version=config.preview_prompt_version)
+    from app.config import settings
+    version = config.preview_prompt_version
+    if settings.YULLO_GUIDANCE_VERSION != "v1":
+        version = f"{version}:guidance-{settings.YULLO_GUIDANCE_VERSION}"
+    fingerprint = build_preview_fingerprint(context, prompt_version=version)
     passages = list(passages or [])
     existing_sections = existing_sections or []
     visible_sections = [s.type.value for s in request.current_config.sections if s.visible]
@@ -145,9 +149,14 @@ async def generate_preview(
             "Use actual names and subjects of the work in headings. Cite supplied passage references "
             "in sourceChunks or supplied fact/entity IDs for every item. Never invent media URLs."
         )
+    if policy.get("require_grounded") and not request.section_type:
+        from .category import category_brief
+        brief = category_brief(context.space_category, context.space_description, context.space_name)
+        prompt_payload["instruction"] += " " + (brief.composition if brief else
+            "Use the given category and available evidence to lead with the information visitors would come here for.")
     if any(p.get('workType') for p in passages):
         prompt_payload["instruction"] += (
-            " Plan the portfolio from the workType/workTitle catalog first. Choose up to four distinct "
+            " When composing a portfolio section, use the workType/workTitle catalog. Choose up to four distinct "
             "works suited to the Space brief. Represent different photographic subjects and a relevant film "
             "when both are supplied. Use each work's real title and supplied reference. Keep other sections "
             "distinct. Describe credited work without implying the Space owner created it."
@@ -192,6 +201,30 @@ async def generate_preview(
         if forced_preview:
             return forced_preview
 
+    # On a document overview, have the model select short references. The server
+    # supplies the exact source IDs and revision, avoiding transcription errors.
+    short_refs = {}
+    compact = bool(allowed_chunks or allowed_fact_ids) and policy.get('require_grounded') and not (
+        request.section_type or any(p.get('workType') for p in passages))
+    output_schema = json.dumps(policy["content_model"].model_json_schema(by_alias=True))
+    if compact:
+        evidence_prompt = dict(prompt_payload)
+        for group, prefix in [('entities', 'E'), ('facts', 'F'), ('passages', 'P')]:
+            evidence_prompt[group] = []
+            for number, row in enumerate(prompt_payload[group], 1):
+                ref = prefix + str(number)
+                short_refs[ref] = row.get('reference') if group == 'passages' else row['id']
+                evidence_prompt[group].append({**{k: v for k, v in row.items() if k not in ('id', 'reference')}, 'ref': ref})
+        evidence_prompt['instruction'] = (
+            'Create a useful overview from the evidence for this Space. For every item, return refs containing '
+            'only its supporting E, F or P labels. Cover distinct documents, offerings, prices with units, '
+            'and practical visitor details when the evidence supports them. Keep qualifications intact. '
+            'Use only visible section types. ' + (brief.composition if brief else ''))
+        output_schema = ('{"sections":[{"type":"products | services | featured | portfolio | location",'
+                         '"heading":"Section heading","items":[{"title":"Item title","description":"Supported detail",'
+                         '"refs":["F1","P2"]}]}]}. Use refs in place of raw IDs and sourceChunks in this compact format.')
+        prompt_json = json.dumps(evidence_prompt, separators=(',', ':'))
+
     clients = get_async_openai_clients(
         override_model=config.preview_model,
         timeout=config.preview_timeout_seconds,
@@ -219,7 +252,7 @@ async def generate_preview(
             response = await client.chat.completions.create(
                 model=model,
                 messages=[
-                    {"role": "system", "content": policy["system_prompt"] + "\nOutput JSON schema:\n" + json.dumps(policy["content_model"].model_json_schema(by_alias=True))},
+                    {"role": "system", "content": policy["system_prompt"] + "\nOutput JSON schema:\n" + output_schema},
                     {"role": "user", "content": prompt_json},
                 ],
                 response_format={"type": "json_object"},
@@ -229,7 +262,25 @@ async def generate_preview(
 
             content_str = response.choices[0].message.content or "{}"
             # Validate JSON matching schema
-            content = policy["content_model"].model_validate_json(content_str)
+            if compact:
+                raw = json.loads(content_str)
+                for section in raw.get('sections', []):
+                    supported = []
+                    for item in section.get('items', []):
+                        refs = item.pop('refs', [])
+                        if not refs or any(ref not in short_refs for ref in refs):
+                            continue
+                        entity_refs = [short_refs[ref] for ref in refs if ref.startswith('E')]
+                        if len(entity_refs) > 1:
+                            continue
+                        supported.append(dict(key='generated', source='grounded', title=item['title'],
+                            description=item.get('description'), sourceEntityId=next(iter(entity_refs), None),
+                            sourceFactIds=[short_refs[ref] for ref in refs if ref.startswith('F')],
+                            sourceChunks=[short_refs[ref] for ref in refs if ref.startswith('P')]))
+                    section['items'] = supported
+                content = policy["content_model"].model_validate(raw)
+            else:
+                content = policy["content_model"].model_validate_json(content_str)
 
             # Post validation
             used_ids = set()

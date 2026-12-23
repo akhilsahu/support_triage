@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class SpaceEntityDTO(BaseModel):
@@ -42,6 +42,18 @@ class EntityCommand(BaseModel):
     schema_version: int = 1
     payload_json: dict[str, Any]
     is_public: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def default_owner_visibility(cls, values):
+        # Owner locations/bookings default public; explicit privacy choices remain valid.
+        if isinstance(values, dict) and "is_public" not in values:
+            payload = values.get("payload_json")
+            is_booking = (values.get("entity_type") == "action" and isinstance(payload, dict)
+                          and payload.get("kind") == "booking")
+            if values.get("entity_type") == "location" or is_booking:
+                return {**values, "is_public": True}
+        return values
 
 
 class EntityPatch(BaseModel):

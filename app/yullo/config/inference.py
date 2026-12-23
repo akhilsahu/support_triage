@@ -54,6 +54,7 @@ def get_source_extraction_options(*, features=None) -> dict:
     """Resolve product extraction policy once; shared mechanics receive only these options."""
     from app.config import settings
     from app.orchestra.ai.knowledge.extraction.facts.extractor import _SYSTEM
+    from app.orchestra.ai.prompts.yullo.industry import extraction_prompt
     from app.orchestra.ai.prompts.yullo.entities import SOURCE_KNOWLEDGE_SYSTEM_PROMPT
     from app.yullo.services.entities.extraction import validate_entity_candidate
 
@@ -66,6 +67,7 @@ def get_source_extraction_options(*, features=None) -> dict:
         model=settings.YULLO_KNOWLEDGE_MODEL,
         max_tokens=settings.YULLO_KNOWLEDGE_MAX_OUTPUT_TOKENS,
         timeout=settings.YULLO_KNOWLEDGE_TIMEOUT_SECONDS,
+        prompt_for_batch=extraction_prompt,
         prompt=_SYSTEM + '\n' + SOURCE_KNOWLEDGE_SYSTEM_PROMPT,
         validate_entity=validate_entity_candidate,
     )
@@ -88,7 +90,7 @@ def get_chat_model_config():
 class EventListingConfig(BaseModel):
     enabled: bool = True
     max_results: int = Field(default=10, ge=1, le=20)
-    max_candidates: int = Field(default=50, ge=20, le=100)
+    max_candidates: int = Field(default=50, ge=20, le=100, description="Public entity query batch size; listings are never truncated to this value")
 
 
 def get_event_listing_config() -> EventListingConfig:

@@ -181,6 +181,13 @@ def select_chat_images(sources, passages, query, *, images_for_source, doc_id_fo
         if not passage:
             continue
         available = images_for_source(source)
+        # A caption in the retrieved text ties the figure to this answer even
+        # when a chunk spans pages or the visitor uses different terminology.
+        passage_text = ' '.join(passage.casefold().split())
+        for image in available:
+            if image.get('pdfPage') and ' '.join(image['title'].casefold().split()) in passage_text:
+                ranked.append((100 + 3 * len(terms & query_terms(image['title'])), image))
+        available = [image for image in available if not image.get('pdfPage')]
         local_images = associated.get(doc_id, [])
         if local_images:
             available_by_url = {}

@@ -266,6 +266,11 @@ def public_entity_card(entity: YulloSpaceEntity) -> dict[str, Any]:
     """Minimal field-policy-projected record for AI card selection, not raw payload."""
     payload = project_public_entity_payload(entity)
     media = payload.get('media_urls')
-    return {'id': str(entity.id), 'entity_type': entity.entity_type,
+    card = {'id': str(entity.id), 'entity_type': entity.entity_type,
             'title': _payload_title(payload),
             'image_count': len(media) if isinstance(media, list) else 0}
+    if entity.entity_type == 'location' and getattr(entity, 'disclosure_mode', None) in (None, 'direct'):
+        direct = project_public_entity_payload(entity, direct_only=True)
+        card['location_details'] = {key: direct[key] for key in
+            ('name', 'address', 'city', 'region', 'country_code', 'map_url', 'is_remote') if key in direct}
+    return card

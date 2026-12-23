@@ -19,7 +19,7 @@ function setup(entity?: SpaceEntity) {
 }
 
 describe('Home booking editor', () => {
-  it('validates before sending and defaults to private', async () => {
+  it('validates before sending and defaults to public', async () => {
     const { user, onSaved } = setup();
     await user.click(screen.getByRole('button', { name: 'Save booking link' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('HTTPS');
@@ -28,7 +28,7 @@ describe('Home booking editor', () => {
     await user.click(screen.getByRole('button', { name: 'Save booking link' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     expect(entitiesApi.createEntity).toHaveBeenCalledWith('space-a', expect.objectContaining({
-      identity_key: expect.any(String), entity_type: 'action', is_public: false,
+      identity_key: expect.any(String), entity_type: 'action', is_public: true,
       payload_json: { label: 'Book a call', kind: 'booking', destination_url: 'https://booking.example/intro' },
     }));
   });
@@ -46,7 +46,7 @@ describe('Home booking editor', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     const calls = vi.mocked(entitiesApi.createEntity).mock.calls;
     expect(calls[0][1]).toEqual(calls[1][1]);
-    expect(calls[1][1].is_public).toBe(true);
+    expect(calls[1][1].is_public).toBe(false);
   });
 
   it('requires explicit discard for unsaved input', async () => {

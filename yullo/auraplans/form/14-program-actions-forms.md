@@ -209,3 +209,14 @@ At completion update the checkboxes/status in THIS file with date, actual files/
 ### Dependencies for this particular form
 
 Reuse offering/action service with v2 program kind and bounded action enum. Program editor can stand alone without services manager. Same-Space location/portfolio links optional. Participation actions are external URLs; no payments/membership engine is assumed.
+
+### 2026-11-17 — Booking expand/collapse motion
+
+Added a 200ms height/opacity transition with the existing Motion library to BookingLinks. Reduced motion uses a brief fade with no height animation. Compact rendering, lazy entity loading, review and editor flows remain unchanged. File: `ui/src/yullo/forms/BookingLinks.tsx`. TypeScript and diff whitespace checks passed. Tests and browser animation review not run; no backend changes or deployment.
+
+### 2026-11-17 — Public-by-default owner booking links
+
+- New BookingForm entries start enabled for visitors. Existing private records preserve their saved value. Canonical owner EntityCommand now defaults omitted is_public to true for action kind=booking as well as locations; explicit false and other action kinds remain unchanged. Quick-created event booking actions explicitly use is_public=true. Extracted candidates/review and safe HTTPS/field disclosure rules remain unchanged.
+- Files: `ui/src/yullo/forms/BookingForm.tsx`, existing `BookingForm.test.tsx` (updated expected default and toggle/retry assertion), `app/yullo/services/entities/contracts.py`, `app/yullo/services/spaces/quick_context.py`.
+- Verification: TypeScript, 9 existing booking UI tests and 13 existing public-booking backend tests passed; default/explicit-private command inspection and diff whitespace passed. Existing jsdom scrollTo/Router and backend deprecation warnings remain. No new test cases or migration. Browser/live-model behavior unverified; not deployed.
+- Asked separately whether to make the saved Rishikesh event-booking public; awaiting the user's answer. No existing booking records changed in this pass yet.

@@ -75,7 +75,13 @@ async def publish_space(db: AsyncSession, *, space_id: uuid.UUID, owner_user_id:
     success = await validate_publication_readiness(db, space_id=space_id, owner_user_id=owner_user_id)
     if not success:
         logger.info("yullo.publication.not_ready", extra={"space_id": str(space_id)})
-        raise HTTPException(status_code=409, detail="Check the Space name, type and link, then try again.")
+        if not space.slug or space.slug.startswith("draft-") or not re.fullmatch(r"[a-z0-9_-]{3,50}", space.slug) or is_reserved_slug(space.slug):
+            raise HTTPException(409, "Edit Space identity and choose a valid public address before going live.")
+        if not (space.display_name or "").strip():
+            raise HTTPException(409, "Add a Space name before going live.")
+        if space.purpose not in ("person", "personal", "work", "creator", "business", "organization"):
+            raise HTTPException(409, "Choose a Space type in Edit identity before going live.")
+        raise HTTPException(409, "Space setup is incomplete. Please try again shortly.")
         
     space.status = "live"
     

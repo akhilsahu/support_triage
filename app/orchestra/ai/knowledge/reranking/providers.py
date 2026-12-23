@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 import structlog
 from typing import Any, List
 
@@ -5,6 +7,13 @@ from typing import Any, List
 from app.orchestra.ai.knowledge.reranking.registry import register
 
 logger = structlog.get_logger()
+
+
+@lru_cache(maxsize=4)
+def _cohere_client(api_key):
+    """Keep transport connections warm while rankings remain request-local."""
+    from cohere import Client
+    return Client(api_key=api_key)
 
 
 @register("cohere")
@@ -24,7 +33,8 @@ def _build_cohere(cfg: dict) -> Any:
                 top_n = getattr(self, "top_n", None)
                 return documents[:top_n] if top_n else documents
 
-    kwargs = {"api_key": cfg['api_key'].strip(), "top_n": cfg['top_n']}
+    api_key = cfg['api_key'].strip()
+    kwargs = {"api_key": api_key, "cohere_client": _cohere_client(api_key), "top_n": cfg['top_n']}
     if cfg['model']:
         kwargs["model"] = cfg['model']
     return SafeCohereReranker(**kwargs)

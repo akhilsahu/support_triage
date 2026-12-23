@@ -175,7 +175,7 @@ export default function App() {
           <Route path="/:slug/*" element={<SlugResolver />} />
 
           {/* ── Explicit Localhost Routes (for development) ── */}
-          <Route path="/yullo/:handle" element={<PublicYulloLink />} />
+          <Route path="/yullo/:handle/*" element={<PublicYulloLink />} />
           <Route path="/support247/:slug" element={<CustomerChat />} />
 
           {/* ── Yullo Isolated Routes ── */}

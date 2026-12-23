@@ -1,10 +1,12 @@
-import { Share, UserRound } from 'lucide-react'
+import { Menu, Share, UserRound } from 'lucide-react'
 import { PublicSpace } from '../../../services/aura/types'
 import { AnimatePresence, motion } from 'framer-motion'
 
-export function PublicHeader({ space, identityVisible, historyOpen, historyId, onHistoryToggle, signInHref, accountName, busy }: {
+export function PublicHeader({ space, identityVisible, headerIdentity, showDescription, historyOpen, historyId, onHistoryToggle, signInHref, accountName, busy }: {
   space: PublicSpace | null
   identityVisible?: boolean
+  headerIdentity?: boolean
+  showDescription?: boolean
   historyOpen?: boolean
   historyId?: string
   onHistoryToggle?: () => void
@@ -18,7 +20,7 @@ export function PublicHeader({ space, identityVisible, historyOpen, historyId, o
     <motion.header 
       initial={{ opacity: 0, y: -20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex items-center justify-between px-6 py-4 bg-[color:var(--presentation-surface)]/90 backdrop-blur-sm border-b border-[var(--presentation-border)] sticky top-0 z-50 flex-shrink-0"
+      className="flex items-center justify-between px-3 py-2 sm:px-6 sm:py-3 bg-[color:var(--presentation-surface)]/90 backdrop-blur-sm border-b border-[var(--presentation-border)] sticky top-0 z-50 flex-shrink-0"
     >
       <div className="flex min-w-0 items-center gap-3">
         <button type="button" onClick={onHistoryToggle} disabled={!onHistoryToggle}
@@ -26,10 +28,14 @@ export function PublicHeader({ space, identityVisible, historyOpen, historyId, o
           aria-expanded={onHistoryToggle ? historyOpen : undefined}
           aria-controls={historyId}
           aria-haspopup={onHistoryToggle ? 'dialog' : undefined}
-          className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--presentation-border)] bg-[var(--presentation-accent-soft)] font-bold text-[var(--presentation-text)] enabled:hover:border-[var(--presentation-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--presentation-accent)]">
-          {space.avatarUrl ? <img src={space.avatarUrl} alt="" className="h-full w-full object-cover" /> : space.displayName.charAt(0).toUpperCase()}
+          className="flex h-11 shrink-0 items-center justify-center gap-1 px-1.5 overflow-hidden rounded-full border border-[var(--presentation-border)] bg-[var(--presentation-accent-soft)] font-bold text-[var(--presentation-text)] enabled:hover:border-[var(--presentation-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--presentation-accent)]">
+          <Menu size={18} aria-hidden="true" />
+          <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full">{space.avatarUrl ? <img src={space.avatarUrl} alt="" className="h-full w-full object-cover" /> : space.displayName.charAt(0).toUpperCase()}</span>
         </button>
-        <div className="relative flex h-10 min-w-0 items-center">
+        {headerIdentity ? <div className="min-w-0 text-start">
+          <h1 className="truncate text-base font-semibold leading-tight text-[var(--presentation-text)] sm:text-lg">{space.displayName}</h1>
+          {showDescription && space.description && <p title={space.description} className="mt-0.5 line-clamp-2 max-w-3xl text-sm leading-tight text-[var(--presentation-muted)]">{space.description}</p>}
+        </div> : <div className="relative flex h-10 min-w-0 items-center">
         <AnimatePresence mode="wait">
           {!identityVisible ? (
             <motion.div 
@@ -57,7 +63,7 @@ export function PublicHeader({ space, identityVisible, historyOpen, historyId, o
             </motion.div>
           )}
         </AnimatePresence>
-        </div>
+        </div>}
       </div>
 
       <div className="ml-3 flex shrink-0 items-center gap-4 text-[var(--presentation-muted)]">

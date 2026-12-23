@@ -16,6 +16,9 @@ export interface GalleryVideo {
 }
 
 export interface PublicSpace {
+  readerResources?: { id: string; title: string; kind: "pdf" | "image"; pageCount?: number | null; href: string }[]
+  ownerPreview?: boolean
+  draftChat?: boolean
   galleryVideos?: GalleryVideo[]
   upcomingEvents?: UpcomingEvent[]
   pageDetails?: { spaceType: string; typeLabel?: string | null; startsAt?: string | null; endsAt?: string | null; locationLabel?: string | null; locationUrl?: string | null; latitude?: number | null; longitude?: number | null; isRemote?: boolean } | null
@@ -34,7 +37,7 @@ export interface PublicSpace {
   websiteUrl?: string
   contactEmail?: string
   presentationConfig?: import('../../screens/appearance/presentation/schema').SpacePresentationConfig
-  heroAsset?: { id: string; url: string; altText?: string | null } | null
+  heroAsset?: { menuArtwork?: boolean; id: string; url: string; altText?: string | null } | null
   landingContent?: import('../../screens/appearance/preview/types').AppearancePreviewContent
 }
 
@@ -47,6 +50,7 @@ export interface AuraEntitySnapshot {
 }
 
 export type AuraUINode =
+  | { type: 'publishedWorks'; keys: string[] }
   | { type: 'images'; imageIds: string[] }
   | { type: 'service'; entityId?: string; entity?: AuraEntitySnapshot }
   | { type: 'portfolio'; entityId?: string; entity?: AuraEntitySnapshot }
@@ -77,7 +81,17 @@ export type AuraEvent =
   | { type: 'message.done' }
   | { type: 'error'; message: string }
 
+export interface ReaderSelection {
+  rotation: number
+  sourceId: string
+  version: number
+  page: number
+  title?: string
+  box: [number, number, number, number]
+}
+
 export interface AuraMessage {
+  selection?: ReaderSelection
   id: string
   role: 'user' | 'aura'
   text: string

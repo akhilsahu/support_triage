@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { UserRound } from 'lucide-react';
 
 export type PulseSpace = {
   id: string;
@@ -7,12 +8,9 @@ export type PulseSpace = {
   status: 'draft' | 'live';
   auraStatus: 'ready' | 'learning' | 'attention' | 'disconnected';
   demandScore: number;
-  signals: {
-    demand: string;
-    readiness: string;
-    outcome: string;
-  };
+  signals: { demand: string; readiness: string; outcome: string };
   accentColor?: string;
+  avatarUrl?: string;
   childCount?: number;
   spaceType?: string;
 };
@@ -22,322 +20,162 @@ type YulloPulseProps = {
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   userName: string;
+  centerCaption?: string;
   className?: string;
 };
 
-// ─── SVG coordinate constants ─────────────────────────────────────────────────
-// Large viewBox (600×500) with center at (300,250) gives 120px+ of buffer on all
-// sides so labels for top/bottom/left/right nodes never leave the SVG bounds.
 const W = 600;
-const H = 500;
-const CX = 300;   // center x
-const CY = 250;   // center y
-const ORBIT_R = 130; // orbit radius
+const H = 440;
+const CX = W / 2;
+const CY = H / 2;
 
-// ─── Per-node SVG text alignment based on position angle ─────────────────────
-// cos/sin thresholds determine which quadrant a node is in.
-// textAnchor  : where the text string starts/ends relative to (lx, ly)
-// dominantBaseline: where the text sits vertically relative to (lx, ly)
-function textAnchors(angle: number): {
-  textAnchor: 'start' | 'middle' | 'end';
-  dominantBaseline: 'auto' | 'middle' | 'hanging';
-} {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const THRESH = 0.4; // sin/cos must be above this to count as "clearly" left/right/top/bottom
+const NODE_COLORS = [
+  { background: '#2563EB', foreground: '#FFFFFF' },
+  { background: '#7C3AED', foreground: '#FFFFFF' },
+  { background: '#06B6D4', foreground: '#000000' },
+  { background: '#10B981', foreground: '#000000' },
+  { background: '#F97316', foreground: '#000000' },
+  { background: '#EC4899', foreground: '#000000' },
+];
 
-  let textAnchor: 'start' | 'middle' | 'end' = 'middle';
-  if (cos > THRESH) textAnchor = 'start';
-  else if (cos < -THRESH) textAnchor = 'end';
+function nodeColor(id: string) {
+  const hash = Array.from(id).reduce((value, character) => Math.imul(value, 31) + character.charCodeAt(0) | 0, 0);
+  return NODE_COLORS[(hash >>> 0) % NODE_COLORS.length];
+}
 
-  let dominantBaseline: 'auto' | 'middle' | 'hanging' = 'middle';
-  if (sin > THRESH) dominantBaseline = 'hanging';  // below center → text hangs down from label point
-  else if (sin < -THRESH) dominantBaseline = 'auto'; // above center → text sits above label point
+function initials(name: string) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? words.slice(0, 2).map(word => word[0]).join('') : words[0]?.slice(0, 2) || '?').toUpperCase();
+}
 
-  return { textAnchor, dominantBaseline };
+function statusLabel(space: PulseSpace) {
+  if (space.status === 'draft') return 'Draft';
+  if (space.auraStatus === 'attention') return 'Needs attention';
+  if (space.auraStatus === 'learning') return 'Learning';
+  if (space.auraStatus === 'disconnected') return 'Disconnected';
+  return 'Live';
+}
+
+function position(index: number, count: number) {
+  // Sparse networks need a balanced composition, rather than a vertical stick.
+  const sparseAngles: Record<number, number[]> = {
+    1: [-35], 2: [-150, 30], 3: [-150, -30, 90], 4: [-135, -45, 45, 135],
+  };
+  const degrees = sparseAngles[count]?.[index] ?? index / count * 360 - 90;
+  const angle = degrees * Math.PI / 180;
+  const rx = count > 8 ? 244 : 185;
+  const ry = count > 8 ? 158 : 125;
+  return { x: CX + Math.cos(angle) * rx, y: CY + Math.sin(angle) * ry, angle };
 }
 
 export const YulloPulse: React.FC<YulloPulseProps> = ({
-  spaces,
-  selectedId,
-  onSelect,
-  userName,
-  className = '',
+  spaces, selectedId, onSelect, userName, centerCaption = 'Your account', className = '',
 }) => {
+  const reducedMotion = useReducedMotion();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-
-  const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const supportsHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-
-  // Sort: attention → live high demand → live → draft
-  const sortedSpaces = [...spaces].sort((a, b) => {
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const canvas = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ pointer: number; startX: number; startY: number; x: number; y: number } | null>(null);
+  const moved = useRef(false);
+  const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
+  const sorted = [...spaces].sort((a, b) => {
     if (a.auraStatus === 'attention' && b.auraStatus !== 'attention') return -1;
     if (b.auraStatus === 'attention' && a.auraStatus !== 'attention') return 1;
-    if (a.status === 'live' && b.status === 'live' && a.demandScore !== b.demandScore)
-      return b.demandScore - a.demandScore;
+    if (a.status === 'live' && b.status === 'live' && a.demandScore !== b.demandScore) return b.demandScore - a.demandScore;
     if (a.status === 'live' && b.status !== 'live') return -1;
     if (b.status === 'live' && a.status !== 'live') return 1;
     return a.id.localeCompare(b.id);
   });
+  const visible = sorted.slice(0, 16);
+  const dense = visible.length > 8;
+  // A hierarchy parent can be selected while only its children are visible.
+  const activeSelection = visible.some(space => space.id === selectedId) ? selectedId : null;
+  const nodes = visible.map((space, index) => ({ ...space, ...position(index, visible.length), ...positions[space.id] }));
+  const transition = { duration: reducedMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] as const };
 
-  const MAX_SPACES = 16;
-  const visibleSpaces = sortedSpaces.slice(0, MAX_SPACES);
-  const N = visibleSpaces.length;
-
-  const nodes = visibleSpaces.map((space, idx) => {
-    // Spread evenly; start from -90° (top) so first node is at the top of the circle
-    const angle = (idx / N) * Math.PI * 2 - Math.PI / 2;
-    const x = CX + Math.cos(angle) * ORBIT_R;
-    const y = CY + Math.sin(angle) * ORBIT_R;
-
-    // Node radius: 12–22px based on demandScore (0–10)
-    const nodeRadius = 12 + (space.demandScore / 10) * 10;
-
-    // Label anchor point: push outward past the node edge along the same angle
-    const LABEL_PUSH = nodeRadius + 20;
-    const lx = x + Math.cos(angle) * LABEL_PUSH;
-    const ly = y + Math.sin(angle) * LABEL_PUSH;
-
-    // Demand trace: extends beyond the orbit for high-demand nodes
-    const bend = (idx % 2 === 0 ? 1 : -1) * (0.08 + (idx * 0.04) % 0.2);
-    const traceAngle = angle + bend;
-    const traceStartX = CX + Math.cos(traceAngle) * (ORBIT_R + 140);
-    const traceStartY = CY + Math.sin(traceAngle) * (ORBIT_R + 140);
-
-    return {
-      ...space,
-      x, y,
-      nodeRadius,
-      lx, ly,
-      angle,
-      traceStartX,
-      traceStartY,
-      ...textAnchors(angle),
-    };
-  });
-
-  const handleBgClick = () => { if (selectedId) onSelect(null); };
-
-  return (
-    <div
-      className={`relative w-full font-[Instrument_Sans] ${className}`}
-      // aspectRatio mirrors the viewBox so the SVG fills the container exactly
-      style={{ aspectRatio: `${W}/${H}` }}
-    >
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="w-full h-full"
-        // SVG itself doesn't clip — the div above does via overflow:hidden default
-        onClick={handleBgClick}
-        aria-label="Your Spaces network"
-      >
-        {/* Click trap */}
-        <rect width="100%" height="100%" fill="transparent" />
-
-        {/* ── Center Owner Node ────────────────────────────────────────── */}
-        <motion.circle
-          cx={CX} cy={CY} r={6}
-          fill="var(--text-primary)"
-          className="pointer-events-none"
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ duration: 0.4, ease: 'backOut' }}
-        />
-        {/* Center label always sits below the dot */}
-        <text
-          x={CX}
-          y={CY + 18}
-          textAnchor="middle"
-          dominantBaseline="hanging"
-          fontSize={13}
-          fontFamily="Satoshi, Instrument Sans, sans-serif"
-          fontWeight="600"
-          fill="var(--text-primary)"
-          className="pointer-events-none"
-        >
-          {userName.length > 28 ? `${userName.slice(0, 27)}…` : userName}
-        </text>
-
-        {/* ── Per-space connections, rings, dots, labels ───────────────── */}
-        {nodes.map((node, i) => {
-          const isSelected = selectedId === node.id;
-          const isHovered = hoveredId === node.id;
-          const isFaded =
-            (selectedId && !isSelected) || (hoveredId && !isHovered && !selectedId);
-          const hasHighDemand = node.demandScore > 5;
-          const strokeColor = node.accentColor || 'var(--text-secondary)';
-
-          // Ring style based on aura/status
-          let ringDash = 'none';
-          let ringStroke = strokeColor;
-          let ringOpacity = 0.35;
-          if (node.status === 'draft' || node.auraStatus === 'disconnected') {
-            ringDash = '4 6'; ringStroke = 'var(--text-muted)'; ringOpacity = 0.5;
-          } else if (node.auraStatus === 'attention' || node.auraStatus === 'learning') {
-            ringDash = '10 6'; ringStroke = 'var(--attention)'; ringOpacity = 0.8;
-          }
-
-          return (
-            <g
-              key={node.id}
-              style={{ opacity: isFaded ? 0.2 : 1, transition: isReducedMotion ? 'none' : 'opacity 250ms ease' }}
-            >
-              {/* Connector: center → node */}
-              <motion.line
-                x1={CX} y1={CY} x2={node.x} y2={node.y}
-                stroke="var(--pulse-connector)"
-                strokeWidth={1}
-                initial={{ pathLength: isReducedMotion ? 1 : 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: isReducedMotion ? 0 : 0.22, delay: isReducedMotion ? 0 : i * 0.01, ease: 'easeOut' }}
-                className="pointer-events-none"
-              />
-
-              {/* Demand trace for high-demand spaces */}
-              {hasHighDemand && (
-                <>
-                  <path
-                    d={`M ${node.traceStartX} ${node.traceStartY} Q ${
-                      (node.traceStartX + node.x) / 2 + 20
-                    } ${(node.traceStartY + node.y) / 2}, ${node.x} ${node.y}`}
-                    fill="none"
-                    stroke={strokeColor}
-                    strokeWidth={1}
-                    opacity={0.09}
-                    className="pointer-events-none"
-                  />
-                  {!isReducedMotion && (
-                    <motion.circle
-                      r={2}
-                      fill={strokeColor}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: [0, 0.7, 0] }}
-                      transition={{ duration: 3, repeat: Infinity, repeatDelay: 1 + (i % 3), ease: 'easeInOut' }}
-                      className="pointer-events-none"
-                    >
-                      <animateMotion
-                        path={`M ${node.traceStartX} ${node.traceStartY} Q ${
-                          (node.traceStartX + node.x) / 2 + 20
-                        } ${(node.traceStartY + node.y) / 2}, ${node.x} ${node.y}`}
-                        dur="3s"
-                        repeatCount="indefinite"
-                      />
-                    </motion.circle>
-                  )}
-                </>
-              )}
-
-              {/* Outer readiness ring */}
-              <motion.circle
-                cx={node.x} cy={node.y} r={node.nodeRadius + 5}
-                fill="none"
-                stroke={ringStroke}
-                strokeWidth={1.5}
-                strokeDasharray={ringDash}
-                opacity={ringOpacity}
-                initial={isReducedMotion ? false : { scale: 0.92, opacity: 0 }}
-                animate={{ scale: 1, opacity: ringOpacity }}
-                transition={{ duration: isReducedMotion ? 0 : 0.22, delay: isReducedMotion ? 0 : i * 0.01 }}
-                className="pointer-events-none"
-              />
-
-              {/* Main node circle — interactive */}
-              <motion.circle
-                cx={node.x} cy={node.y} r={node.nodeRadius}
-                fill={isSelected
-                  ? strokeColor
-                  : `color-mix(in srgb, ${strokeColor} 12%, var(--surface))`}
-                stroke={strokeColor}
-                strokeWidth={isSelected ? 0 : 1.5}
-                className="pointer-events-auto cursor-pointer focus:outline-none"
-                role="button"
-                aria-label={`${node.name}${node.spaceType ? `, ${node.spaceType}` : ''}${node.childCount ? `, ${node.childCount} subspaces` : ''}`}
-                aria-pressed={isSelected}
-                tabIndex={0}
-                onFocus={() => setHoveredId(node.id)}
-                onBlur={() => setHoveredId(null)}
-                onMouseEnter={() => setHoveredId(node.id)}
-                onMouseLeave={() => setHoveredId(null)}
-                onClick={(e) => { e.stopPropagation(); onSelect(isSelected ? null : node.id); }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault(); e.stopPropagation();
-                    onSelect(isSelected ? null : node.id);
-                  }
-                }}
-                initial={isReducedMotion ? false : { scale: 0.92 }}
-                animate={hasHighDemand && !isSelected && !isReducedMotion
-                  ? { scale: [1, 1.04, 1] }
-                  : { scale: 1 }
-                }
-                whileHover={supportsHover && !isReducedMotion ? { scale: 1.04 } : undefined}
-                whileTap={isReducedMotion ? undefined : { scale: 0.98 }}
-                transition={hasHighDemand && !isSelected && !isReducedMotion
-                  ? { duration: 4, repeat: Infinity, ease: 'easeInOut', delay: i * 0.5 }
-                  : { duration: 0.2, ease: 'easeOut' }
-                }
-              />
-
-              {isHovered && <circle cx={node.x} cy={node.y} r={node.nodeRadius + 9} fill="none" stroke="var(--accent)" strokeWidth={2} className="pointer-events-none" />}
-
-              {/* Selected indicator */}
-              {isSelected && (
-                <circle cx={node.x} cy={node.y} r={3}
-                  fill="var(--canvas)" className="pointer-events-none" />
-              )}
-
-              {/* ── Node label ──────────────────────────────────────────
-                  Positioned at (lx, ly) which is pushed outward from the
-                  node centre along the node's own angle.
-                  textAnchor + dominantBaseline are computed per-quadrant so
-                  the text always radiates away from the centre and stays
-                  within the 600×500 viewBox.                             */}
-              <text
-                x={node.lx}
-                y={node.ly}
-                textAnchor={node.textAnchor}
-                dominantBaseline={node.dominantBaseline}
-                fontSize={12}
-                fontFamily="Satoshi, Instrument Sans, sans-serif"
-                fontWeight="600"
-                fill="var(--text-primary)"
-                className="pointer-events-none"
-              >
-                <title>{node.name}</title>
-                {node.name.length > 24 ? `${node.name.slice(0, 23)}…` : node.name}
-              </text>
-
-              {/* Status sub-label, visible on hover/select */}
-              <text
-                x={node.lx}
-                y={node.ly + (node.dominantBaseline === 'auto' ? -16 : 16)}
-                textAnchor={node.textAnchor}
-                dominantBaseline={node.dominantBaseline}
-                fontSize={10}
-                fontFamily="Satoshi, Instrument Sans, sans-serif"
-                fill={
-                  node.auraStatus === 'attention' || node.status === 'draft'
-                    ? 'var(--attention)'
-                    : 'var(--text-secondary)'
-                }
-                opacity={node.spaceType || node.childCount || isHovered || isSelected ? 1 : 0}
-                style={{ transition: isReducedMotion ? 'none' : 'opacity 200ms ease' }}
-                className="pointer-events-none"
-              >
-                {node.spaceType || node.childCount
-                  ? [node.spaceType ? node.spaceType.charAt(0).toUpperCase() + node.spaceType.slice(1) : '', node.childCount ? `${node.childCount} subspace${node.childCount === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')
-                  : node.auraStatus === 'ready'
-                  ? 'Aura ready'
-                  : node.auraStatus === 'attention'
-                  ? 'Needs attention'
-                  : node.auraStatus === 'learning'
-                  ? 'Learning'
-                  : 'Disconnected'}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+  return <section aria-label="Your Spaces network" className={`relative isolate w-full bg-transparent font-[Instrument_Sans] ${className}`}>
+    <div className="flex items-center justify-between gap-3 px-1 pt-4">
+      <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-primary)]">Your network</span>
+      <span className="text-xs text-[var(--text-secondary)]">{visible.length < spaces.length ? `${visible.length} of ${spaces.length}` : spaces.length} {spaces.length === 1 ? 'Space' : 'Spaces'}</span>
     </div>
-  );
+    <div className="overflow-x-auto overscroll-x-contain">
+      <div ref={canvas} className={`relative ${dense ? 'h-[550px] min-w-[720px]' : 'h-[440px] min-w-[400px] sm:h-[480px]'}`}
+        onClick={event => { if (event.target === event.currentTarget && selectedId) onSelect(null); }}>
+        <svg aria-hidden="true" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
+          {nodes.map(node => {
+            const emphasized = node.id === activeSelection || node.id === hoveredId || node.id === focusedId;
+            const path = `M ${CX} ${CY} L ${node.x} ${node.y}`;
+            return <g key={node.id}>
+              <motion.path d={path} fill="none" stroke={emphasized ? 'var(--text-primary)' : 'var(--text-muted)'}
+                strokeWidth={emphasized || node.demandScore > 7 ? 1.7 : 1.1}
+                initial={false} animate={{ opacity: activeSelection && !emphasized ? 0.25 : 0.7 }} transition={transition} />
+            </g>;
+          })}
+        </svg>
+        {nodes.map(node => {
+          const selected = activeSelection === node.id;
+          const emphasized = selected || hoveredId === node.id || focusedId === node.id;
+          const label = statusLabel(node);
+          const needsAttention = node.auraStatus === 'attention';
+          const isDraft = node.status === 'draft';
+          const { background: tone, foreground } = nodeColor(node.id);
+          const type = node.spaceType ? node.spaceType.charAt(0).toUpperCase() + node.spaceType.slice(1) : 'Space';
+          const children = node.childCount ? `${node.childCount} subspace${node.childCount === 1 ? '' : 's'}` : '';
+          const image = node.avatarUrl && !failedImages[node.avatarUrl] ? node.avatarUrl : null;
+          const size = 52 + Math.max(0, Math.min(8, node.demandScore));
+          return <div key={node.id} className="absolute z-10 -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `${node.x / W * 100}%`, top: `${node.y / H * 100}%` }}>
+            <motion.button type="button" aria-label={`${node.name}, ${label}, ${type}${children ? `, ${children}` : ''}, connected to ${userName}`}
+              aria-pressed={selected} title={[node.name, label, children, node.signals.demand].filter(Boolean).join(' · ')}
+              onFocus={() => setFocusedId(node.id)} onBlur={() => setFocusedId(null)}
+              onPointerEnter={event => { if (event.pointerType === 'mouse') setHoveredId(node.id); }} onPointerLeave={() => setHoveredId(null)}
+              onPointerDown={event => {
+                if (!event.isPrimary || event.button !== 0) return;
+                moved.current = false;
+                drag.current = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, x: node.x, y: node.y };
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={event => {
+                const start = drag.current;
+                const bounds = canvas.current?.getBoundingClientRect();
+                if (!start || start.pointer !== event.pointerId || !bounds) return;
+                const dx = event.clientX - start.startX;
+                const dy = event.clientY - start.startY;
+                if (!moved.current && Math.hypot(dx, dy) < 5) return;
+                moved.current = true;
+                const x = Math.max(55, Math.min(W - 55, start.x + dx * W / bounds.width));
+                const y = Math.max(40, Math.min(H - 50, start.y + dy * H / bounds.height));
+                setPositions(previous => ({ ...previous, [node.id]: { x, y } }));
+              }}
+              onLostPointerCapture={() => { drag.current = null; }}
+              onClick={event => { if (!event.detail || !moved.current) onSelect(selected ? null : node.id); }}
+
+              initial={false} animate={{ opacity: activeSelection && !emphasized ? 0.65 : 1 }} transition={transition}
+              className="relative flex touch-none select-none cursor-grab active:cursor-grabbing items-center justify-center rounded-full border bg-[var(--surface)] text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[6px] focus-visible:outline-[var(--accent)]"
+              style={{ width: size, height: size, borderColor: emphasized ? 'var(--text-primary)' : tone,
+                borderWidth: selected ? 2 : 1, backgroundColor: tone, color: foreground,
+                borderStyle: isDraft ? 'dashed' : 'solid' }}>
+              {image ? <img draggable={false} src={image} alt="" width={36} height={36} loading="lazy" className="h-9 w-9 rounded-full bg-white p-1 object-contain"
+                onError={() => setFailedImages(previous => ({ ...previous, [image]: true }))} />
+                : <span className="font-[Satoshi] text-lg font-semibold tracking-tight">{initials(node.name)}</span>}
+              <span aria-hidden="true" className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-[var(--canvas)]"
+                style={{ backgroundColor: isDraft ? 'var(--text-muted)' : needsAttention || node.auraStatus === 'learning' ? 'var(--attention)' : node.auraStatus === 'disconnected' ? 'var(--text-muted)' : 'var(--text-secondary)' }} />
+              <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-full mt-1 w-[100px] -translate-x-1/2 text-center">
+                <span className="block truncate font-[Satoshi] text-[13px] font-semibold leading-5 text-[var(--text-primary)]">{node.name}</span>
+              </span>
+            </motion.button>
+          </div>;
+        })}
+        <div className="absolute z-20 -translate-x-1/2 -translate-y-1/2" style={{ left: '50%', top: '50%' }}>
+          <motion.button type="button" onClick={() => onSelect(null)} aria-label={`${userName}, ${centerCaption}. Clear Space selection.`}
+            initial={false} animate={{ opacity: activeSelection ? 0.9 : 1 }} transition={transition}
+            className="relative flex h-[58px] w-[58px] items-center justify-center rounded-full border border-black bg-[var(--accent)] text-[var(--accent-on-solid)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]">
+            <UserRound aria-hidden="true" size={23} strokeWidth={1.6} />
+          </motion.button>
+        </div>
+        {!nodes.length && <p className="absolute bottom-6 left-6 right-6 text-center text-sm text-[var(--text-secondary)]">No connected subspaces yet.</p>}
+      </div>
+    </div>
+  </section>;
 };

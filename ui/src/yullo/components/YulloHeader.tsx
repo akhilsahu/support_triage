@@ -35,36 +35,26 @@ export function YulloHeader() {
             alt="Yullo Logo"
             className="h-8 w-8 sm:h-10 sm:w-10 object-contain transition-transform duration-300 group-hover:scale-105"
           />
-          <span className="font-black tracking-tight text-[#101828] text-sm sm:text-xl">
+          <span className="font-black tracking-tight text-[#101828] text-sm sm:text-xl max-[370px]:sr-only">
             YULLO.CO
           </span>
         </Link>
 
         {/* Center: Navigation Links */}
         <nav aria-label="Main navigation" className="hidden xl:flex items-center gap-6 text-sm font-medium text-slate-600">
-          <a href={`${yulloLandingPath()}#network`} className="transition-colors hover:text-[#101828]">
-            Network
-          </a>
-          <a href={`${yulloLandingPath()}#aura`} className="transition-colors hover:text-[#101828]">
-            Aura
-          </a>
-          <a href={`${yulloLandingPath()}#how-it-works`} className="transition-colors hover:text-[#101828]">
-            How it works
-          </a>
-          <a href={`${yulloLandingPath()}#businesses`} className="transition-colors hover:text-[#101828]">
-            For Businesses
-          </a>
+          <a href={`${yulloLandingPath()}#aura`}>Ask Aura</a>
+          <a href={`${yulloLandingPath()}#how-it-works`}>How it works</a>
         </nav>
 
-        {/* Right: Sign in & Prominent Dark Navy CTA */}
+        {/* Right: Sign in & profile creation */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-4">
-          <Link to="/yullo/explore" aria-label="Explore apps" className="inline-flex min-h-11 min-w-9 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100">
+          <Link to="/yullo/explore" aria-label="Explore profiles" className="inline-flex min-h-11 min-w-9 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-slate-700 hover:bg-slate-100">
             <Grid3X3 className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden md:inline">Explore apps</span>
+            <span className="hidden md:inline">Explore profiles</span>
           </Link>
           <Link
             to="/yullo/auth"
-            className="text-sm font-medium text-slate-600 hover:text-[#101828] transition-colors hidden sm:block"
+            className="text-sm font-medium text-slate-600 hover:text-[#101828] transition-colors inline-flex min-h-11 items-center"
           >
             Sign in
           </Link>
@@ -72,7 +62,7 @@ export function YulloHeader() {
             to="/yullo/auth?intent=claim"
             className="yullo-cta inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs sm:px-5 sm:text-sm font-semibold shadow-sm transition-all duration-200 hover:opacity-90 active:scale-[0.98]"
           >
-            <span>Claim your Aura</span>
+            <span>Start free</span>
             <ArrowRight className="hidden h-4 w-4 sm:block" aria-hidden="true" />
           </Link>
         </div>

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Grid3X3, Search, X } from 'lucide-react'
 import { browsePublicSpaces, type PublicSpaceIcon } from '../api/directory'
+import { YulloAuraInteractive } from '../components/YulloAuraInteractive'
 import { YulloPublicLayout } from '../components/YulloPublicLayout'
 
 function SpaceIcon({ space }: { space: PublicSpaceIcon }) {
@@ -53,21 +54,24 @@ export function YulloExplore() {
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">The Yullo network</p>
           <h1 className="mt-4 font-satoshi text-4xl font-bold tracking-tight sm:text-5xl">A world of people, one conversation away.</h1>
-          <p className="mt-5 text-base leading-relaxed text-slate-600">Find a Space. Tap its icon. Start a conversation.</p>
+          <p className="mt-5 text-base leading-relaxed text-slate-600">Choose a public profile to ask a question.</p>
           <form role="search" className="relative mt-8" onSubmit={event => { event.preventDefault(); document.querySelector<HTMLAnchorElement>('[data-space-results] a')?.focus() }}>
-            <label htmlFor="space-search" className="sr-only">Search apps by name or handle</label>
+            <label htmlFor="space-search" className="sr-only">Search profiles by name or handle</label>
             <Search className="pointer-events-none absolute left-4 top-4 h-5 w-5 text-slate-400" aria-hidden="true" />
-            <input id="space-search" type="search" value={query} onChange={event => setQuery(event.target.value)} maxLength={100} placeholder="Search apps by name or @handle" autoComplete="off" className="h-14 w-full rounded-2xl border border-slate-300 bg-white pl-12 pr-14 text-base text-slate-900 shadow-sm" />
+            <input id="space-search" type="search" value={query} onChange={event => setQuery(event.target.value)} maxLength={100} placeholder="Search profiles by name or @handle" autoComplete="off" className="h-14 w-full rounded-2xl border border-slate-300 bg-white pl-12 pr-14 text-base text-slate-900 shadow-sm" />
             {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(''); document.getElementById('space-search')?.focus() }} className="absolute right-1 top-1 flex h-12 w-12 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>}
           </form>
         </div>
         <div className="mt-10" aria-live="polite" aria-atomic="true">
-          {waiting ? <p role="status" className="text-center text-sm text-slate-500">Finding apps…</p>
-            : results.isError ? <div role="alert" className="text-center text-slate-600"><p>Apps couldn’t load. Please try again.</p><button type="button" onClick={() => void results.refetch()} className="mt-4 min-h-11 rounded-xl bg-[var(--accent)] px-5 font-semibold text-[var(--accent-on-solid)]">Try again</button></div>
-              : <p className="text-center text-sm text-slate-500">{spaces.length ? `${spaces.length} ${spaces.length === 1 ? 'app' : 'apps'}${results.hasNextPage ? ' loaded' : ''}` : results.hasNextPage ? 'No apps in this group. Show more to keep exploring.' : debounced ? 'No apps match your search. Try another name or handle.' : 'No public apps yet. Your Space could be the first.'}</p>}
+          {waiting ? <p role="status" className="text-center text-sm text-slate-500">Finding profiles…</p>
+            : results.isError ? <div role="alert" className="text-center text-slate-600"><p>Profiles couldn’t load. Please try again.</p><button type="button" onClick={() => void results.refetch()} className="mt-4 min-h-11 rounded-xl bg-[var(--accent)] px-5 font-semibold text-[var(--accent-on-solid)]">Try again</button></div>
+              : <p className="text-center text-sm text-slate-500">{spaces.length ? `${spaces.length} ${spaces.length === 1 ? 'profile' : 'profiles'}${results.hasNextPage ? ' loaded' : ''}` : results.hasNextPage ? 'No profiles in this group. Show more to keep exploring.' : debounced ? 'No profiles match your search. Try another name or handle.' : 'The directory is getting started. Ask a sample profile a question below.'}</p>}
         </div>
+        {!waiting && !results.isError && !debounced && !spaces.length && !results.hasNextPage && (
+          <div className="mx-auto mt-6 max-w-xl"><YulloAuraInteractive /></div>
+        )}
         {!waiting && !results.isError && <div data-space-results className="mt-6 grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-4 sm:gap-x-6 md:grid-cols-5 lg:grid-cols-6">{spaces.map(space => <SpaceIcon key={space.id} space={space} />)}</div>}
-        {!waiting && !results.isError && results.hasNextPage && <div className="mt-8 text-center"><button type="button" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()} className="min-h-11 rounded-xl border border-slate-300 bg-white px-6 font-semibold disabled:opacity-50">{results.isFetchingNextPage ? 'Loading…' : 'Show more apps'}</button></div>}
+        {!waiting && !results.isError && results.hasNextPage && <div className="mt-8 text-center"><button type="button" disabled={results.isFetchingNextPage} onClick={() => void results.fetchNextPage()} className="min-h-11 rounded-xl border border-slate-300 bg-white px-6 font-semibold disabled:opacity-50">{results.isFetchingNextPage ? 'Loading…' : 'Show more profiles'}</button></div>}
       </main>
     </YulloPublicLayout>
   )

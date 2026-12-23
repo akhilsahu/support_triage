@@ -12,7 +12,7 @@ from app.orchestra.ai.ingestion.storage import materialize
 from app.models.knowledge_base import KnowledgeBase, KnowledgeBaseItem
 from app.models.space import Space
 from app.models.yullo_space import YulloSpace
-from app.yullo.services.spaces.hierarchy import live_branch_path
+from app.yullo.services.spaces.hierarchy import require_live_branch
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +20,12 @@ logger = logging.getLogger(__name__)
 def resource_state(source, setting=None):
     return {"public_resource": bool(setting and setting.shared_source_version == (source.source_version or 1)),
             "resource_revision": setting.revision if setting else 0}
+
+
+def resource_url(source):
+    from app.config import settings
+    return (f"{settings.FRONTEND_URL.rstrip('/')}/api/v1/yullo/public/spaces/{source.space_id}"
+            f"/resources/{source.id}?version={source.source_version or 1}")
 
 
 def missing_resource_table(error):
@@ -41,11 +47,12 @@ async def resource_settings(db, space_id):
 
 
 def resource_kind(source):
-    if source.item_type == "url":
+    item_type = getattr(source, "item_type", None)
+    if item_type == "url":
         return "link"
-    if source.item_type in ("text", "qna"):
+    if item_type in ("text", "qna"):
         return "note"
-    extension = PurePosixPath(source.source_locator or source.title or "").suffix.lower()
+    extension = PurePosixPath(getattr(source, "source_locator", None) or getattr(source, "title", None) or "").suffix.lower()
     return "pdf" if extension == ".pdf" else "image" if extension in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif") else "file"
 
 
@@ -72,7 +79,7 @@ def original_url(source):
     return value
 
 
-async def update_resource(db, *, user_id, space_id, source_id, data):
+async def update_resource(db, *, user_id, space_id, source_id, data, commit=True):
     # Lock Space before source, matching existing source mutations/deletion.
     owned = await db.scalar(select(Space.id).join(YulloSpace, YulloSpace.space_id == Space.id).where(
         Space.id == space_id, Space.owner_user_id == user_id, Space.product == "yullo",
@@ -116,24 +123,25 @@ async def update_resource(db, *, user_id, space_id, source_id, data):
     from app.yullo.services.persistence.common import finalize_space_mutation
     await finalize_space_mutation(db, user_id=user_id, space_id=space_id,
         public_content_changed=True, operation_key="source.resource.update")
-    await db.commit()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
     logger.info("yullo.resource.sharing_updated", extra={"space_id": str(space_id), "source_id": str(source_id), "enabled": data.enabled})
     return resource_state(source, setting)
-
-
-async def require_public_resource_space(db, space_id):
-    row = (await db.execute(select(Space, YulloSpace).join(YulloSpace, YulloSpace.space_id == Space.id).where(
-        Space.id == space_id, Space.product == "yullo", Space.active.is_(True), Space.status == "live",
-        YulloSpace.lifecycle_status == "live",
-    ))).first()
-    if row is None or not await live_branch_path(db, *row):
-        raise HTTPException(404, "Resources not available")
 
 
 def _source_query(space_id):
     return select(KnowledgeBaseItem).join(KnowledgeBase, KnowledgeBase.id == KnowledgeBaseItem.kb_id).where(
         KnowledgeBaseItem.space_id == space_id, KnowledgeBase.space_id == space_id, KnowledgeBase.active.is_(True),
     )
+
+
+async def has_pending_sources(db, space_id):
+    pending = _source_query(space_id).where(KnowledgeBaseItem.ingestion_status.in_(
+        ("uploaded", "queued", "pending", "parsing_preview", "processing")
+    ))
+    return bool(await db.scalar(select(pending.exists())))
 
 
 async def gallery_videos(db, space_id):
@@ -178,7 +186,17 @@ async def gallery_videos(db, space_id):
 
 
 async def list_public_resources(db, space_id):
-    await require_public_resource_space(db, space_id)
+    await require_live_branch(db, space_id)
+    return await shared_resources(db, space_id)
+
+
+def _page_count(source):
+    count = (source.source_metadata or {}).get("page_count")
+    return {"pageCount": count} if type(count) is int and count > 0 else {}
+
+
+async def shared_resources(db, space_id):
+    """Caller authorizes the Space; include only explicitly shared current versions."""
     settings = await resource_settings(db, space_id)
     if not settings:
         return []
@@ -197,15 +215,56 @@ async def list_public_resources(db, space_id):
                 continue
         except HTTPException:
             continue
-        result.append({"id": str(source.id), "title": source.title or "Resource", "kind": kind,
+        result.append({**_page_count(source), "id": str(source.id), "title": source.title or "Resource", "kind": kind,
             "href": f"/api/v1/yullo/public/spaces/{space_id}/resources/{source.id}?version={source.source_version or 1}"})
     return result
 
 
 async def get_public_resource(db, space_id, source_id, version):
-    await require_public_resource_space(db, space_id)
+    await require_live_branch(db, space_id)
     source = await db.scalar(_source_query(space_id).where(KnowledgeBaseItem.id == source_id))
     settings = await resource_settings(db, space_id)
     if source is None or not resource_state(source, settings.get(source.id))["public_resource"] or (source.source_version or 1) != version:
         raise HTTPException(404, "Resource not available")
     return source
+
+def menu_title(title):
+    import re
+    return bool(re.search(r"(?:^|[^a-z])menus?(?:$|[^a-z])", (title or "").casefold()))
+
+
+async def reader_resources(db, space_id, selected_ids=(), *, owner_preview=False):
+    if owner_preview:
+        # The Appearance service authorizes the owner before requesting this catalog.
+        rows = await db.scalars(_source_query(space_id).order_by(KnowledgeBaseItem.created_at, KnowledgeBaseItem.id))
+        settings = await resource_settings(db, space_id)
+        files = []
+        for source in rows:
+            kind = resource_kind(source)
+            if source.item_type != "document" or not source.source_locator or kind not in {"pdf", "image"}:
+                continue
+            try:
+                original_blob_key(source)
+            except HTTPException:
+                continue
+            files.append({**resource_state(source, settings.get(source.id)), "source_version": source.source_version or 1, **_page_count(source), "id": str(source.id), "title": source.title or "Resource", "kind": kind,
+                "href": f"/api/v1/yullo/spaces/{space_id}/sources/{source.id}/pages/1/image?version={source.source_version or 1}"})
+    else:
+        files = [item for item in await shared_resources(db, space_id) if item["kind"] in {"image", "pdf"}]
+    if selected_ids:
+        from app.yullo.models.appearance_asset import YulloAppearanceAsset as Asset
+        rows = await db.scalars(select(Asset).where(Asset.space_id == space_id,
+            Asset.status == "active", Asset.id.in_(selected_ids)))
+        files.extend({"id": str(asset.id), "title": asset.alt_text or asset.filename, "kind": "image",
+                      "href": f"/api/v1/yullo/public/assets/{asset.id}"} for asset in rows)
+    return files
+
+
+def render_menu_pdf(path, page):
+    import fitz
+    with fitz.open(path) as doc:
+        if not 1 <= page <= len(doc):
+            raise HTTPException(404, "Page unavailable")
+        sheet = doc[page - 1]
+        scale = min(3, 2400 / max(sheet.rect.width, sheet.rect.height, 1))
+        return sheet.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False).tobytes("png"), len(doc)
