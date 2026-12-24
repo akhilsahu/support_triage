@@ -1,15 +1,17 @@
 import { isAxiosError } from 'axios';
 import { hierarchyKey, spaceBranch, spacePath, spaceItemLabel, useSpaceHierarchy } from '../api/spaces';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useSpaceEntities } from '../api/entityQueries';
 import { useParams, Link, useNavigate, Outlet } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { SpaceQr } from '../components/SpaceQr';
 import { CopyProfileLink } from '../components/CopyProfileLink';
 import { useYulloAppStore } from '../store/useYulloAppStore';
+import { ImageField } from '../forms/core/ImageField';
 import { IconTooltip } from '../forms/core/IconTooltip';
 import { formsApi } from '../api/forms';
 import { yulloOnboardingApi } from '../api/onboarding';
-import { CalendarDays, Clock3, MapPin, ArrowRight, Eye, Table, Database, SlidersHorizontal, Info, Pencil } from 'lucide-react';
+import { CalendarDays, Clock3, MapPin, ArrowRight, Eye, Table, Database, SlidersHorizontal, Info, Pencil, Camera } from 'lucide-react';
 import { YulloAppHeader } from '../components/YulloAppHeader';
 import { Locations } from '../forms/Locations';
 import { BookingLinks } from '../forms/BookingLinks';
@@ -48,6 +50,36 @@ export function SpaceDashboard() {
   });
 
   const queryClient = useQueryClient();
+  const logoDialog = useRef<HTMLDialogElement>(null);
+  const [logoDraft, setLogoDraft] = useState<{ spaceId: string; ownerId: string; revision: number; original: string; value: string } | null>(null);
+  const saveLogo = useMutation({
+    mutationFn: (draft: NonNullable<typeof logoDraft>) =>
+      formsApi.updateIdentity(draft.spaceId, { logo_url: draft.value, expected_revision: draft.revision }, draft.ownerId),
+    onSuccess: (data, draft) => {
+      if (useYulloAppStore.getState().user?.id !== draft.ownerId) return;
+      queryClient.setQueryData(['identity', draft.spaceId], data);
+      void queryClient.invalidateQueries({ queryKey: ['yullo', 'appearance', draft.spaceId] });
+      void queryClient.invalidateQueries({ queryKey: hierarchyKey(draft.ownerId) });
+      void queryClient.invalidateQueries({ queryKey: ['yullo-home'] });
+      void queryClient.invalidateQueries({ queryKey: ['yullo-public-directory'] });
+      logoDialog.current?.close();
+    },
+    onError: (error, draft) => {
+      if (isAxiosError(error) && error.response?.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['identity', draft.spaceId] });
+      }
+    },
+  });
+  const logoConflict = isAxiosError(saveLogo.error) && saveLogo.error.response?.status === 409;
+
+  function openLogoDialog() {
+    if (!identity || !spaceId || !ownerId) return;
+    const value = identity.logo_url || '';
+    saveLogo.reset();
+    setLogoDraft({ spaceId, ownerId, revision: identity.revision, original: value, value });
+    logoDialog.current?.showModal();
+  }
+
   const toggleLiveMutation = useMutation({
     mutationFn: (live: boolean) => formsApi.toggleLive(spaceId!, live, live),
     onMutate: () => setPublicationNotice(null),
@@ -125,7 +157,7 @@ export function SpaceDashboard() {
       <div key={spaceId} className="yullo-dashboard-enter max-w-4xl mx-auto p-6 pt-12 pb-24" style={{ '--space-accent': artworkAccent || 'var(--border)' } as React.CSSProperties}>
 
         <div className={`mb-8 flex flex-col gap-6 sm:flex-row sm:items-center ${isChild ? 'rounded-2xl border border-[color-mix(in_srgb,var(--space-accent)_24%,var(--border))] bg-[linear-gradient(125deg,color-mix(in_srgb,var(--space-accent)_28%,var(--surface))_0%,color-mix(in_srgb,var(--space-accent)_12%,var(--surface))_55%,var(--surface)_100%)] p-5 sm:p-6' : ''}`}>
-        {identity?.logo_url && identity.logo_url !== failedCoverUrl && (
+        {isChild && identity?.logo_url && identity.logo_url !== failedCoverUrl && (
             <img
               key={identity.logo_url}
               src={identity.logo_url}
@@ -136,19 +168,31 @@ export function SpaceDashboard() {
         )}
         <div className={`relative min-w-0 w-full flex-1 ${isChild ? "pr-28" : "pr-14"}`}>
           {spaceId && identity && <div className="absolute right-0 top-0 flex items-center gap-2">{isChild && <BeaconControl spaceId={spaceId} title={identity.display_name} cover={identity.logo_url} locations={approved} />}<Subspaces key={`subspaces:${spaceId}`} spaceId={spaceId} /></div>}
-          <h1 className="text-[28px] md:text-[36px] font-[Satoshi] font-medium tracking-tight text-[var(--text-primary)]">
-            {identity ? (
-              <Link
-                to={`/yullo/spaces/${spaceId}/identity/edit`}
-                aria-label={`Edit Space name: ${identity.display_name || 'Unnamed Space'}`}
-                title="Click to edit Space name"
-                className="group inline-flex max-w-full items-center gap-3 rounded-lg text-inherit hover:text-[var(--accent-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]"
-              >
-                <span className="break-words min-w-0">{identity.display_name || 'Unnamed Space'}</span>
-                <Pencil aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent-ink)]" />
-              </Link>
-            ) : isLoading ? 'Loading Space...' : 'Unnamed Space'}
-          </h1>
+          <div className="flex items-center gap-3">
+            {identity && spaceId && <button type="button" onClick={openLogoDialog}
+              aria-label={identity.logo_url ? 'Change Space logo' : 'Add Space logo'}
+              title={identity.logo_url ? 'Change Space logo' : 'Add Space logo'}
+              className="relative grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface-soft)] font-semibold hover:border-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            >
+              {identity.logo_url && identity.logo_url !== failedCoverUrl
+                ? <img src={identity.logo_url} alt="" className="h-full w-full rounded-full object-cover" onError={() => setFailedCoverUrl(identity.logo_url!)} />
+                : <span aria-hidden="true">{(identity.display_name || 'Space').trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()}</span>}
+              <span className="absolute -bottom-1 -right-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-1"><Camera size={12} aria-hidden="true" /></span>
+            </button>}
+            <h1 className="min-w-0 text-[28px] md:text-[36px] font-[Satoshi] font-medium tracking-tight text-[var(--text-primary)]">
+              {identity ? (
+                <Link
+                  to={`/yullo/spaces/${spaceId}/identity/edit`}
+                  aria-label={`Edit Space name: ${identity.display_name || 'Unnamed Space'}`}
+                  title="Click to edit Space name"
+                  className="group inline-flex max-w-full items-center gap-3 rounded-lg text-inherit hover:text-[var(--accent-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]"
+                >
+                  <span className="break-words min-w-0">{identity.display_name || 'Unnamed Space'}</span>
+                  <Pencil aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--accent-ink)]" />
+                </Link>
+              ) : isLoading ? 'Loading Space...' : 'Unnamed Space'}
+            </h1>
+          </div>
           {identity?.slug?.startsWith('draft-') && (
             <Link className="inline-flex min-h-11 items-center text-[var(--accent-ink)] underline" to={`/yullo/spaces/${spaceId}/identity/edit`}>Set a public address to go live</Link>
           )}
@@ -170,6 +214,8 @@ export function SpaceDashboard() {
                     <CopyProfileLink compact key={publicPath} spaceId={spaceId} url={new URL('/' + publicPath, window.location.origin).href} />
                   )}
               </div>}
+              <SpaceQr key={spaceId} spaceId={spaceId} name={identity.display_name || 'Space'}
+                live={isLive && branch.length > 0 && branch.every(node => node.active && node.status === 'live')} />
 
               <div className="flex items-center gap-2">
                 <span className={`flex items-center gap-1.5 text-[14px] font-[Instrument_Sans] font-medium ${isLive ? 'text-[#10b981]' : 'text-[var(--text-secondary)]'}`}>
@@ -325,6 +371,29 @@ export function SpaceDashboard() {
         </div>
         {spaceId && identity && <Locations key={`locations:${spaceId}`} spaceId={spaceId} eventContext={isEvent ? savedContext : undefined} itemLabel={isChild ? itemLabel : undefined} />}
       </div>
+      <dialog key={spaceId} ref={logoDialog} aria-labelledby="dashboard-logo-title"
+        onCancel={event => { if (saveLogo.isPending) event.preventDefault(); }}
+        onClose={() => setLogoDraft(null)}
+        className="m-auto max-h-[90dvh] w-[min(92vw,440px)] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text-primary)] backdrop:bg-black/60">
+        <h2 id="dashboard-logo-title" className="mb-4 text-lg font-semibold">Space logo</h2>
+        {logoDraft?.spaceId === spaceId && logoDraft && <>
+          <ImageField cropLogo value={logoDraft.value} disabled={saveLogo.isPending}
+            onChange={value => setLogoDraft(current => current ? { ...current, value } : current)} />
+          {saveLogo.isError && <p role="alert" className="mt-3 text-sm text-[var(--critical)]">
+            {logoConflict ? 'Space settings changed. Close and reopen to get the latest logo.'
+              : 'Could not save the logo. Check the image and try again.'}
+          </p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" disabled={saveLogo.isPending} onClick={() => logoDialog.current?.close()}
+              className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm">Cancel</button>
+            <button type="button" disabled={saveLogo.isPending || logoConflict || logoDraft.value === logoDraft.original}
+              onClick={() => saveLogo.mutate(logoDraft)}
+              className="rounded-lg bg-[var(--accent-solid)] px-4 py-2 text-sm font-semibold text-[var(--accent-on-solid)] disabled:opacity-50">
+              {saveLogo.isPending ? 'Saving…' : 'Save logo'}
+            </button>
+          </div>
+        </>}
+      </dialog>
       <Outlet />
 
       <FullSpaceKnowledgePreviewModal

@@ -125,8 +125,16 @@ export function AppearanceInspector({
     <motion.aside className="appearance-inspector" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: .18 }}>
       <div className="appearance-inspector-inner">
         <PreviewDirection status={previewStatus} isGenerating={previewGenerating} groundedCount={previewGroundedCount} lastUpdate={previewLastUpdate} explanation={previewExplanation} onRebuild={onPreviewRebuild} />
-        <label className="appearance-inspector-section flex items-center gap-2"><input type="checkbox" checked={!!config.keepDesign}
-          onChange={event => applyConfig({ ...config, keepDesign: event.target.checked })} />Keep my design on rebuild</label>
+        <div className="appearance-inspector-section">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={!!config.keepDesign} aria-describedby="appearance-keep-design-help"
+              onChange={event => applyConfig({ ...config, keepDesign: event.target.checked })} />
+            Keep current colors and layout
+          </label>
+          <p id="appearance-keep-design-help" className="mt-1 text-xs text-[var(--text-secondary)]">
+            Rebuild can refresh page content while keeping your colors, cover, and section order. Turn this off to let AI suggest a new look.
+          </p>
+        </div>
         <Section title="Aura replies">
           <label className="appearance-field-label block">Reply style
             <select className="block w-full" value={config.replyStyle || 'default'}

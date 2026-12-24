@@ -83,7 +83,8 @@ function diningAction(item: AppearancePreviewItem) {
   return null
 }
 
-function DiningSection({ items, type, title, align, space, separateMenus }: {
+function DiningSection({ items, type, title, align, space, separateMenus, menuLinks }: {
+  menuLinks: AppearancePreviewItem[]
   space: PublicSpace
   separateMenus: boolean
   items: AppearancePreviewItem[]
@@ -123,12 +124,20 @@ function DiningSection({ items, type, title, align, space, separateMenus }: {
       {items.map(item => {
         const group = type === 'products' && item.sourceChunks?.[0]?.sourceItemId === source?.sourceItemId
           ? media?.menus[item.key.replace(/^dining:menu-/, '')] : undefined
+        const sourceRef = item.sourceChunks?.[0]
+        const isMenu = type === 'products' && item.key.startsWith('dining:menu-')
+        const menuPages = group?.length ? group : isMenu && item.imageUrl ? [item.imageUrl] : []
+        const fallbackMenu = !menuPages.length && isMenu && sourceRef
+          ? menuLinks.find(link => link.sourceChunks?.some(ref =>
+              ref.sourceItemId === sourceRef.sourceItemId && ref.sourceVersion === sourceRef.sourceVersion))
+          : undefined
+        const menuLink = fallbackMenu && diningAction(fallbackMenu)
         const internalMenu = item.key === 'dining:menu' && pages.length > 0
-        const action = internalMenu ? null : diningAction(item)
+        const action = internalMenu ? null : menuLink || diningAction(item)
         const external = action?.href.startsWith('https://')
         const destination = item.key === 'dining:menu' || item.key === 'dining:book'
-        return <div key={item.key} className="dining-detail">
-        {group?.length ? <ReaderBook key={group[0]} files={files(group, item.title)}
+        return <div key={item.key} className={`dining-detail ${menuLink && !editor ? 'relative' : ''}`}>
+        {menuPages.length ? <ReaderBook key={menuPages[0]} files={files(menuPages, item.title)}
           label={'Read ' + item.title.toLowerCase()} compact /> : !gallery && <SectionItemImage item={item} sectionType={type} imageFrame="aspect-[4/3] max-h-[132px] w-full" />}
         <div className="flex items-center justify-between gap-1">
           <InlineEditableText as="h4" value={item.title} ariaLabel={`${type} title`}
@@ -140,7 +149,10 @@ function DiningSection({ items, type, title, align, space, separateMenus }: {
         {internalMenu && <ReaderBook key={pages[0]} files={files(pages, 'Menu')} label={pages.length + ' pages'} />}
         {action && <a href={action.href} target={external ? '_blank' : undefined} rel="noopener noreferrer"
           className="mt-1 inline-flex min-h-9 items-center text-sm font-semibold underline underline-offset-4"
-          aria-label={destination ? item.title + ' on Zomato' : action.label}>{action.label} ↗</a>}
+          aria-label={destination || menuLink ? item.title + ' on Zomato' : action.label}>
+          {menuLink && !editor && <span className="absolute inset-0 rounded-[inherit]" aria-hidden="true" />}
+          {action.label} ↗
+        </a>}
       </div>})}
     </div>
   </PlaceholderSection>
@@ -874,7 +886,8 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
           return <Fragment key={type}>
             {type === 'products' && diningMenu && (space.presentationConfig?.reader || space.readerResources?.length || !space.diningMedia?.[items[0].sourceChunks?.[0]?.sourceItemId || '']?.menus.all) && <CollectionReader space={space} />}
             <PreviewSection type={type} source={sectionSource(items)} index={index}>
-              <DiningSection space={space} separateMenus={diningMenu} title={title || type} type={type} items={items} align={contentLayout} />
+              <DiningSection menuLinks={previewContent?.sections.flatMap(section =>
+                section.items.filter(item => item.key === 'dining:menu')) ?? []} space={space} separateMenus={diningMenu} title={title || type} type={type} items={items} align={contentLayout} />
             </PreviewSection>
           </Fragment>
         }

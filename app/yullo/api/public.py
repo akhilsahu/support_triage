@@ -13,7 +13,8 @@ from app.yullo.services.sources.resources import gallery_videos, reader_resource
 from app.core.auth import current_user, optional_current_user
 from app.yullo.services.conversations.limits import reserve_question
 from app.yullo.services.conversations.history import authorize_session, claim_sessions, list_sessions, read_transcript, proof_hash
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from app.yullo.services.spaces.qr import qr_opens
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -54,6 +55,19 @@ def _prevent_storage(response: Response) -> None:
 
 
 router = APIRouter(tags=["Aura"], dependencies=[Depends(_prevent_storage)])
+
+
+@router.get("/qr/{space_id}")
+async def open_space_qr(space_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    try:
+        path = await require_live_branch(db, space_id)
+    except HTTPException as error:
+        if error.status_code != 404:
+            raise
+        return Response("This Space is currently unavailable.", status_code=404,
+                        media_type="text/plain", headers={"Cache-Control": "no-store"})
+    await qr_opens(space_id, record=True)
+    return RedirectResponse(path, status_code=302, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/examples/{example}/ask")

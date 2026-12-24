@@ -798,7 +798,7 @@ interface IdentityChatMessage {
             </AnimatePresence>
           </section>
 
-          <section className="p-6 sm:p-7"><p className="mb-3 text-[13px] text-[var(--text-secondary)]">Displays on the public Space header and social cards.</p><ImageField value={currentLogoUrl || ''} onChange={value => form.setValue('logo_url', value, { shouldDirty: true })} /></section>
+          <section id="space-logo" tabIndex={-1} aria-label="Logo or photo" className="p-6 sm:p-7"><p className="mb-3 text-[13px] text-[var(--text-secondary)]">Displays on the public Space header and social cards.</p><ImageField cropLogo value={currentLogoUrl || ''} onChange={value => form.setValue('logo_url', value, { shouldDirty: true })} /></section>
 
         </div>
 

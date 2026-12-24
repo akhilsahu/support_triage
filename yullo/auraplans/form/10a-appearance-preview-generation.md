@@ -918,3 +918,9 @@ Dashboard Make live now applies the stored appearance using existing validators 
 Dashboard visibility feedback appears beneath the link. It announces success and gives actionable validation errors, including when saved details are no longer shareable.
 
 Zomato tab URLs now use the base listing for overview and media extraction and for generated menu and booking destinations. The original URL stays on the source record. Browser verification used the Sidewalk Cafe /info URL in Add Link. The first private preview showed cuisines, rating, phone, photos and a 29-page reader, with page two checked.
+
+The rebuild checkbox now names the colors and layout it preserves. Helper text explains how to request a new look.
+
+Older dining cards with a verified Zomato menu link now open that source when an in-app menu is unavailable. Imported page groups retain their in-app reader.
+
+Older menu cards now open their available artwork in the zoomable Yullo reader. If a card has no artwork or imported pages, it can still link to the source menu.

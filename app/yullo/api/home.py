@@ -8,6 +8,8 @@ from app.core.auth import current_user
 from app.models.user import User
 from app.yullo.adapters.home_events import append_domain_event
 from app.yullo.services.spaces.hierarchy import require_live_branch
+from app.yullo.services.spaces.qr import qr_opens
+from app.yullo.services.persistence.appearance import _owned_space
 from app.yullo.services.home.service import get_yullo_home
 from app.yullo.services.home.preferences import update_home_preferences
 from app.schemas.yullo_home import YulloHomeResponse, HomePreferencePatch, HomeSectionPatch
@@ -20,6 +22,14 @@ from app.yullo.schemas.user_location import LocationObservation
 from app.yullo.services.home.nearby.user_location import save_user_location
 
 router = APIRouter(prefix="/yullo/home", tags=["yullo-home"])
+
+
+@router.get("/spaces/{space_id}/qr-opens")
+async def read_qr_opens(space_id: UUID, response: Response, user: User = Depends(current_user),
+                        db: AsyncSession = Depends(get_db)):
+    await _owned_space(db, user_id=user.id, space_id=space_id)
+    response.headers["Cache-Control"] = "no-store"
+    return {"opens": await qr_opens(space_id)}
 
 
 @router.post("/spaces/{space_id}/link-copy", status_code=204, response_class=Response)

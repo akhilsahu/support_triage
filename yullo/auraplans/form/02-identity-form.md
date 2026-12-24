@@ -292,3 +292,12 @@ Browser verified punctuation, trailing whitespace, rename after reload, manual o
 
 Private link follow-up — PATCH /onboarding/draft now uses reserve_wizard_link in spaces/handles.py for named drafts with explicit IDs. Only placeholders and wizard-assigned links can be replaced automatically. Collisions preserve the previous link. NewSpaceScreen restores automatic mode after reservation. Applied the existing suggested link to the local L-14 draft through the helper, retaining draft status. Concurrent collision behavior remains unverified.
 AppearanceHeader.tsx now displays root paths on all hosts and links only live Spaces. Legacy routes unchanged. Checked diff.
+
+### Space QR codes
+SpaceDashboard and SpaceQr generate a stable code in the browser with qrcode.react. GET /api/v1/yullo/public/qr/{space_id} checks the live hierarchy and redirects to the current handle. The owner dashboard reads GET /api/v1/yullo/home/spaces/{space_id}/qr-opens. Redis stores daily totals for 30-day reporting. Colors, logo and caption apply to the current export session. Browser checked the L-14 dialog, color selection and open count. Local endpoint checks covered 302 live, 404 private and 401 for anonymous metrics. Hosted phone scanning and physical print remain unverified.
+
+IdentityFormScreen now follows the navigation height at the mobile and desktop breakpoints. Verified at 879px wide with the close control 28px below the header.
+
+The dashboard logo opens an inline dialog that reuses ImageField and updates the same revision-checked logo_url field as the Identity editor. The shared identity cache reflects saves from both places.
+
+Both logo upload controls now open the same crop preview for local files. The circular preview supports dragging, keyboard arrows and zoom. Applying a crop produces a square PNG for the existing logo field. Use original preserves the selected file format. TypeScript and diff checks passed. Browser upload and drag remain unverified.

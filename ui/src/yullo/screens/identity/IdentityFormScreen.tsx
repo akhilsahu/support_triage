@@ -1,7 +1,7 @@
 import { useYulloAppStore } from '../../store/useYulloAppStore';
 import { hierarchyKey, SUBSPACE_DESCRIPTION_LIMIT } from '../../api/spaces';
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -18,6 +18,7 @@ import { getBaseDomain } from '../../config';
 export function IdentityFormScreen() {
   const { spaceId } = useParams<{ spaceId: string }>();
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const queryClient = useQueryClient();
   const ownerId = useYulloAppStore(state => state.user?.id);
   const refreshSpaceLinks = () => {
@@ -156,6 +157,13 @@ export function IdentityFormScreen() {
     }
   };
 
+  useEffect(() => {
+    if (hash !== '#space-logo' || isLoading || error) return;
+    const section = document.getElementById('space-logo');
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: 'nearest' });
+  }, [hash, isLoading, error]);
+
   if (isLoading) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
@@ -215,7 +223,7 @@ export function IdentityFormScreen() {
 
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end max-[899px]:top-0 max-[899px]:h-full min-[900px]:top-[72px] min-[900px]:h-[calc(100dvh-72px)] font-[Instrument_Sans]">
+    <div className="fixed inset-x-0 bottom-0 top-16 md:top-[72px] z-50 flex justify-end font-[Instrument_Sans]">
       
       {/* Dark Frosted Backdrop */}
       <div 
