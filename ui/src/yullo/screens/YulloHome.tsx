@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Plus, Trash2 } from 'lucide-react';
@@ -21,87 +21,41 @@ import type { HomeSpace } from '../home/types';
 // ─── Theme Management (Moved to YulloAppProviders) ───
 
 
-// ─── Editorial Space Row ───
-const SpaceRow = ({ space, index }: { space: HomeSpace, index: number }) => {
-  const navigate = useNavigate();
+const activityDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+
+function SpaceRow({ space }: { space: HomeSpace }) {
   const isDraft = space.status === 'draft';
   const needsAttention = space.auraStatus === 'attention';
-  
-  // Format index to a 2-digit number string (01, 02, 03...) for editorial numbering beside space icon
-  const spaceNumber = String(index + 1).padStart(2, '0');
-
-  // Choose one single status phrase to match requested design
-  let statusPhrase = "";
-  if (isDraft) statusPhrase = "Draft";
-  else if (needsAttention) statusPhrase = "Source needs reconnection";
-  else if (space.conversationCount7d != null) {
-    const count = space.conversationCount7d;
-    statusPhrase = `${count} chat${count === 1 ? '' : 's'} in the last 7 days`;
-  }
-  else statusPhrase = "Live";
-
-  const actionPhrase = isDraft ? "Continue setup" : needsAttention ? "Fix connection" : "Open Space";
-  
+  const count = space.conversationCount7d;
   return (
-    <div 
-      className="group relative py-12 cursor-pointer border-b border-[var(--border)] last:border-0"
-      onClick={() => navigate(`/yullo/spaces/${space.id}`)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter') navigate(`/yullo/spaces/${space.id}`); }}
-    >
-      <div className="flex items-start md:items-center gap-6">
-        {/* Icon wrapper with big bold background watermark number behind transparent icon */}
-        <div className="relative flex-shrink-0 flex items-center justify-center w-12 h-12">
-          {/* Background watermark number (01, 02...) big, bold, clearly readable behind transparent icon */}
-          <span 
-            className="absolute flex items-center justify-center font-[Satoshi] text-[52px] font-black leading-none text-[var(--text-primary)] opacity-40 group-hover:opacity-75 transition-opacity select-none pointer-events-none z-0 tracking-tighter"
-            aria-hidden="true"
-          >
-            {spaceNumber}
-          </span>
-
-          {/* Space Monogram Icon - Transparent container allowing background number to be visible */}
-          <div 
-            className="relative z-10 w-12 h-12 rounded-lg flex items-center justify-center text-[18px] font-bold font-[Satoshi] border border-[var(--border)] bg-transparent backdrop-blur-[2px]"
-            style={{ 
-              color: isDraft ? 'var(--text-muted)' : (space.accentColor || 'var(--text-primary)')
-            }}
-          >
-            {space.monogram || space.name.charAt(0)}
-          </div>
+    <article className="border-b border-[var(--border)] py-4 last:border-0">
+      <Link to={`/yullo/spaces/${space.id}`} className="group flex items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-offset-4">
+        <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] font-semibold">
+          {space.avatarUrl ? <img src={space.avatarUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+            : space.monogram || space.name.charAt(0)}
         </div>
-
-        {/* Content */}
-        <div className="flex-1 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-baseline gap-4">
-            <motion.h3 
-              className="font-[Satoshi] text-[32px] font-semibold text-[var(--text-primary)] tracking-tight leading-none"
-              initial={{ x: 0 }}
-              whileHover={{ x: 2 }}
-              transition={{ duration: 0.15, ease: "easeOut" }}
-            >
-              {space.name}
-            </motion.h3>
-            
-            <span className={`text-[17px] font-[Instrument_Sans] ${needsAttention ? 'text-[var(--attention)]' : 'text-[var(--text-primary)]'}`}>
-              — {statusPhrase}
-            </span>
-          </div>
-          
-          {/* Action */}
-          <div className="flex items-center gap-1.5 text-[15px] font-medium text-[var(--text-secondary)] group-hover:text-[var(--text-primary)] transition-colors flex-shrink-0">
-            {actionPhrase}
-            <ArrowRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
+        <div className="min-w-0 flex-1">
+          <h4 className="break-words text-base font-semibold group-hover:underline">{space.name}</h4>
+          <p className="break-words text-sm text-[var(--text-secondary)]">
+            {space.handle && space.handle !== '@undefined' && (space.handle.startsWith('@draft-') ? 'Address pending · ' : `${space.handle} · `)}
+            {isDraft ? 'Draft' : 'Live'}
+            {needsAttention && ' · Needs review'}
+          </p>
+          {space.description && <p className="line-clamp-1 text-sm text-[var(--text-secondary)]">{space.description}</p>}
+          {!isDraft && count != null && <p className="text-xs text-[var(--text-secondary)]">{count} {count === 1 ? 'chat' : 'chats'} in the last 7 days</p>}
         </div>
-      </div>
-    </div>
+        <span className="flex shrink-0 items-center gap-1 text-sm text-[var(--text-secondary)]">
+          <span className="hidden sm:inline">{isDraft ? 'Continue setup' : 'Open Space'}</span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </span>
+      </Link>
+    </article>
   );
-};
+}
 
 export const YulloHome = () => {
   const accountName = useYulloAppStore(state => state.user?.full_name?.trim() || 'You');
+  const [showAllAttention, setShowAllAttention] = useState(false);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
   const [deleteTargetSpace, setDeleteTargetSpace] = useState<HomeSpace | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -110,6 +64,7 @@ export const YulloHome = () => {
   const navigate = useNavigate();
 
   const location = useLocation();
+  const activityView = new URLSearchParams(location.search).get('view') === 'activity';
   const { data: rawData, error } = useYulloHome();
   const data = rawData ? mapYulloHomeResponse(rawData) : null;
 
@@ -123,7 +78,7 @@ export const YulloHome = () => {
     return (
       <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)] transition-colors duration-200">
         <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)]">
-           <YulloAppHeader />
+           <YulloAppHeader homeView={activityView ? 'activity' : 'home'} />
            <div className="mt-16 max-w-2xl">
              <h1 className="font-[Satoshi] text-[24px] font-medium text-[var(--critical)] mb-4">
                Unable to load your Home
@@ -147,11 +102,40 @@ export const YulloHome = () => {
     return (
       <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)] transition-colors duration-200">
         <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)]">
-           <YulloAppHeader />
+           <YulloAppHeader homeView={activityView ? 'activity' : 'home'} />
            <div className="mt-12 space-y-6 max-w-2xl opacity-40">
              <div className="h-8 w-48 bg-[var(--border)] rounded animate-pulse" />
              <div className="h-6 w-96 bg-[var(--border)] rounded animate-pulse mt-16" />
            </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (activityView) {
+    const activity = data.happening.filter(item =>
+      item.title !== 'Activity occurred' && Number.isFinite(Date.parse(item.timestamp)));
+    return (
+      <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)]">
+        <div className="mx-auto max-w-[1080px] px-[clamp(16px,5vw,72px)]">
+          <YulloAppHeader homeView="activity" />
+          <main className="py-10">
+            <h1 className="mb-5 font-[Satoshi] text-3xl font-semibold">Activity</h1>
+            {activity.length ? <ul className="divide-y divide-[var(--border)]">
+              {activity.map(item => (
+                <li key={item.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-4">
+                  <div>
+                    <p className="font-medium">{item.title}</p>
+                    {item.spaceId && item.spaceName && <Link to={`/yullo/spaces/${item.spaceId}`}
+                      className="text-sm text-[var(--text-secondary)] underline underline-offset-4">{item.spaceName}</Link>}
+                  </div>
+                  <time className="text-sm text-[var(--text-secondary)]" dateTime={item.timestamp}>
+                    {activityDate.format(new Date(item.timestamp))}
+                  </time>
+                </li>
+              ))}
+            </ul> : <p className="text-sm text-[var(--text-secondary)]">No activity yet.</p>}
+          </main>
         </div>
       </div>
     );
@@ -176,7 +160,8 @@ export const YulloHome = () => {
   const showBand2 = showSpaces || showQuickInsight;
   
   const showOrbit = visibleSections.has('orbit') && data.orbit;
-  const showRecent = visibleSections.has('recent') && data.happening.length > 0;
+  const priority = { critical: 0, attention: 1, info: 2 };
+  const attentionItems = [...data.attention].sort((a, b) => priority[a.severity] - priority[b.severity]);
   const showPattern = visibleSections.has('pattern') && data.pattern;
   
   
@@ -195,7 +180,7 @@ export const YulloHome = () => {
 
       <div className="relative z-10 w-full">
         <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)]">
-          <YulloAppHeader />
+          <YulloAppHeader homeView={activityView ? 'activity' : 'home'} />
         </div>
 
         <main>
@@ -333,13 +318,14 @@ export const YulloHome = () => {
                             </h3>
                           </div>
                           <ul className="space-y-4">
-                            {data.attention.map(item => (
+                            {(showAllAttention ? attentionItems : attentionItems.slice(0, 3)).map(item => (
                               <li key={item.id} className="flex items-center gap-4">
                                 <div className="w-1 h-8 rounded-full bg-[var(--attention)] flex-shrink-0" />
                                 <div className="flex-1 flex flex-col md:flex-row md:items-center justify-between gap-2 min-w-0">
-                                  <p className="text-[16px] text-[var(--text-primary)] font-medium leading-snug">
-                                    {item.title}
-                                  </p>
+                                  <div className="min-w-0">
+                                    <p className="break-words font-semibold">{item.spaceName}</p>
+                                    <p className="text-sm text-[var(--text-secondary)]">{item.title.replace(/^1 extracted facts need review$/, '1 extracted fact needs review')}</p>
+                                  </div>
                                   <Link 
                                     to={item.actionHref || '#'}
                                     className="inline-flex items-center gap-1.5 text-[15px] font-medium text-[var(--attention)] hover:opacity-70 transition-opacity flex-shrink-0 group"
@@ -350,6 +336,11 @@ export const YulloHome = () => {
                               </li>
                             ))}
                           </ul>
+                          {attentionItems.length > 3 && <button type="button" aria-expanded={showAllAttention}
+                            onClick={() => setShowAllAttention(value => !value)}
+                            className="mt-4 min-h-10 text-sm font-medium underline underline-offset-4">
+                            {showAllAttention ? 'Show fewer' : `Show all ${attentionItems.length} issues`}
+                          </button>}
                         </motion.section>
                       )}
                       
@@ -382,9 +373,9 @@ export const YulloHome = () => {
                         <h3 className="text-[15px] font-[Satoshi] font-semibold text-[var(--text-primary)] uppercase tracking-wider mb-8">
                           Your Spaces
                         </h3>
-                        <div className="relative z-10 flex flex-col gap-6">
-                          {data.spaces.map((space, idx) => (
-                            <SpaceRow key={space.id} space={space} index={idx} />
+                        <div className="relative z-10 flex flex-col">
+                          {data.spaces.map(space => (
+                            <SpaceRow key={space.id} space={space} />
                           ))}
                         </div>
 
@@ -410,42 +401,7 @@ export const YulloHome = () => {
 
               {/* ════════════ ORBIT FEATURE BAND ════════════ */}
               {showOrbit && OrbitComponent && (
-                <OrbitComponent data={data.orbit} onSpaceHighlight={setSelectedSpaceId} />
-              )}
-
-                            {/* ════════════ BAND 3: Recent ════════════ */}
-              {showRecent && (
-                <div className="w-full border-t border-[var(--mosaic-hairline)] relative z-10">
-                  <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)] py-6 lg:py-8">
-                    <motion.section
-                      initial={{ opacity: 0, y: 5 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.22, ease: globalEase, delay: 0.16 }}
-                      className="flex flex-col md:flex-row md:items-center gap-4 md:gap-8"
-                    >
-                      <h3 className="text-[13px] font-[Satoshi] font-semibold text-[var(--text-primary)] uppercase tracking-wider flex-shrink-0">
-                        Recent
-                      </h3>
-                      
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[14px] leading-snug">
-                        {data.happening.map((item, idx) => (
-                          <React.Fragment key={item.id}>
-                            <span className="flex items-center gap-2">
-                              <span className="text-[var(--text-muted)] tabular-nums">{item.timestamp}</span>
-                              <span className="text-[var(--text-primary)]">
-                                {item.spaceName && <span className="text-[var(--text-secondary)]">{item.spaceName} </span>}
-                                {item.title}
-                              </span>
-                            </span>
-                            {idx < data.happening.length - 1 && (
-                              <span className="text-[var(--text-muted)] mx-1">·</span>
-                            )}
-                          </React.Fragment>
-                        ))}
-                      </div>
-                    </motion.section>
-                  </div>
-                </div>
+                <OrbitComponent data={data.orbit} />
               )}
 
               {/* ════════════ FINALE: A pattern is emerging ════════════ */}

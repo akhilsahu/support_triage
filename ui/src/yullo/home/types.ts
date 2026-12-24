@@ -107,7 +107,7 @@ export type OrbitSignal = {
   metric?: { value: string; label: string };
   relevance: string;
   evidence: SignalEvidence;
-  action: { label: 'Explore' | 'Connect' | 'View conversation pattern' | 'See why' | 'Add to Space' | 'View'; href: string };
+  action: { label: 'Explore' | 'Connect' | 'View conversation pattern' | 'See why' | 'Add to Space' | 'View conversations' | 'View'; href: string };
   dismissible?: boolean;
 };
 

@@ -6,8 +6,6 @@ import { OrbitSignal } from '../../home/types';
 
 interface OrbitSignalProps {
   signal: OrbitSignal;
-  onHoverStart?: () => void;
-  onHoverEnd?: () => void;
   onDismiss?: (id: string) => void;
   delay?: number;
 }
@@ -19,7 +17,7 @@ const kindColors = {
   momentum: 'var(--attention)',
 };
 
-export default function OrbitSignalCard({ signal, onHoverStart, onHoverEnd, onDismiss, delay = 0 }: OrbitSignalProps) {
+export default function OrbitSignalCard({ signal, onDismiss, delay = 0 }: OrbitSignalProps) {
   const isReducedMotion = useReducedMotion();
   const isDominant = signal.prominence === 'dominant';
   const color = kindColors[signal.kind] || 'var(--text-secondary)';
@@ -37,11 +35,9 @@ export default function OrbitSignalCard({ signal, onHoverStart, onHoverEnd, onDi
 
   const handleMouseEnter = () => {
     setIsHovered(true);
-    if (onHoverStart) onHoverStart();
   };
   const handleMouseLeave = () => {
     setIsHovered(false);
-    if (onHoverEnd) onHoverEnd();
   };
 
   // Base card styling
@@ -182,12 +178,12 @@ export default function OrbitSignalCard({ signal, onHoverStart, onHoverEnd, onDi
               <h4 className="font-[Satoshi] font-medium text-[22px] md:text-[26px] text-[var(--text-primary)] leading-tight tracking-tight mb-3">
                 {signal.title}
               </h4>
-              <motion.div 
+              {signal.body && <motion.div
                 className="font-[Instrument_Sans] text-[16px] text-[var(--text-secondary)] leading-relaxed p-4 bg-[var(--canvas)] rounded-lg border border-[var(--border)]"
-                animate={isHovered ? { y: -2, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' } : { y: 0, boxShadow: '0 0px 0px rgba(0,0,0,0)' }}
+                animate={isHovered ? { boxShadow: '0 4px 12px rgba(0,0,0,0.05)' } : { boxShadow: '0 0px 0px rgba(0,0,0,0)' }}
               >
                 {signal.body}
-              </motion.div>
+              </motion.div>}
             </div>
             <Footer signal={signal} isHovered={isHovered} />
           </div>

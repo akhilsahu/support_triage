@@ -188,10 +188,18 @@ class HomeSnapshotRepository:
 
     @staticmethod
     def _session_metrics_query(space_ids: List[uuid.UUID], now: datetime, local_day_start: datetime):
-        fifteen_mins_ago = now - timedelta(minutes=15)
-        seven_days_ago = now - timedelta(days=7)
-        thirty_days_ago = now - timedelta(days=30)
-        
+        events = HomeSnapshotRepository.visitor_session_events(space_ids, now, now - timedelta(days=30)).subquery()
+        sessions = func.count(events.c.session_id.distinct())
+        return select(
+            events.c.space_id,
+            sessions.filter(events.c.at >= now - timedelta(minutes=15)).label("active_now"),
+            sessions.filter(events.c.at >= local_day_start).label("today"),
+            sessions.filter(events.c.at >= now - timedelta(days=7)).label("last_7d"),
+            sessions.label("last_30d"),
+        ).group_by(events.c.space_id)
+
+    @staticmethod
+    def visitor_session_events(space_ids: List[uuid.UUID], now: datetime, since: datetime):
         # Turns use aware timestamps and UUIDs. Live streaming also persists
         # replies in the older UTC-naive log. Count a session once per window.
         events = union_all(
@@ -204,25 +212,18 @@ class HomeSnapshotRepository:
                 ConversationTurn.runtime_type == "aura",
                 ConversationTurn.status.in_(("accepted", "generating", "completed")),
                 ConversationTurn.started_at.between(
-                    thirty_days_ago.replace(tzinfo=timezone.utc), now.replace(tzinfo=timezone.utc)
+                    since.replace(tzinfo=timezone.utc), now.replace(tzinfo=timezone.utc)
                 ),
             ),
             select(ConversationLog.space_id, ConversationLog.session_id, ConversationLog.timestamp).where(
                 ConversationLog.space_id.in_(space_ids),
                 ConversationLog.runtime_type == "aura",
                 ConversationLog.role == "assistant",
-                ConversationLog.timestamp.between(thirty_days_ago, now),
+                ConversationLog.timestamp.between(since, now),
             ),
         ).subquery()
-        sessions = func.count(events.c.session_id.distinct())
         return (
-            select(
-                events.c.space_id,
-                sessions.filter(events.c.at >= fifteen_mins_ago).label("active_now"),
-                sessions.filter(events.c.at >= local_day_start).label("today"),
-                sessions.filter(events.c.at >= seven_days_ago).label("last_7d"),
-                sessions.label("last_30d"),
-            )
+            select(events.c.space_id, events.c.session_id, events.c.at)
             .select_from(events)
             .join(ChatSession, and_(
                 cast(ChatSession.id, String) == events.c.session_id,
@@ -231,7 +232,6 @@ class HomeSnapshotRepository:
             ))
             .join(Space, Space.id == events.c.space_id)
             .where(Space.product == "yullo", ChatSession.yullo_user_id.is_distinct_from(Space.owner_user_id))
-            .group_by(events.c.space_id)
         )
 
     @staticmethod

@@ -132,15 +132,12 @@ export function mapYulloHomeResponse(dto: any): HomeData {
     const mapOrbitCandidate = (c: any, prominence: 'dominant' | 'supporting'): OrbitSignal => {
       const scope: OrbitSignalScope = { kind: 'space', spaceId: c.spaceId, spaceName: c.spaceName };
       
-      let actionLabel: 'Explore' | 'Connect' | 'View conversation pattern' | 'See why' | 'Add to Space' | 'View' = 'View';
+      let actionLabel: 'Explore' | 'Connect' | 'View conversation pattern' | 'See why' | 'Add to Space' | 'View conversations' | 'View' = 'View';
       let actionHref = '#';
       
-      if (c.kind === 'pulse') {
-        actionLabel = 'View';
-        actionHref = resolveHomeAction('open_space', c.spaceId) || '#';
-      } else if (c.kind === 'momentum') {
-        actionLabel = 'View conversation pattern';
-        actionHref = resolveHomeAction('view_conversation_pattern', c.spaceId) || '#';
+      if (c.kind === 'pulse' || c.kind === 'momentum') {
+        actionLabel = 'View conversations';
+        actionHref = `/yullo/spaces/${c.spaceId}/conversations`;
       }
 
       return {

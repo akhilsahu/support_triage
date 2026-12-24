@@ -8,7 +8,7 @@ import { Link } from 'react-router-dom';
 import { useYulloSignOut } from '../hooks/useYulloSignOut';
 import { formsApi } from '../api/forms';
 
-export function YulloAppHeader({ spaceId }: { spaceId?: string }) {
+export function YulloAppHeader({ spaceId, homeView }: { spaceId?: string; homeView?: "home" | "activity" }) {
 
   const { data: identity } = useQuery({
     queryKey: ['identity', spaceId],
@@ -26,10 +26,13 @@ export function YulloAppHeader({ spaceId }: { spaceId?: string }) {
           YULLO
         </div>
         <div className="hidden h-4 w-px bg-[var(--border)] sm:block" />
-        <div className="hidden sm:flex items-center gap-2 text-[14px] font-[Instrument_Sans] font-medium">
-          <a href="/yullo/home" className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors">
+        <nav aria-label="Workspace" className={`${homeView ? 'flex' : 'hidden sm:flex'} items-center gap-3 text-sm font-[Instrument_Sans] font-medium`}>
+          <Link to="/yullo/home" aria-current={homeView === 'home' ? 'page' : undefined}
+            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-[current=page]:text-[var(--text-primary)]">
             Home
-          </a>
+          </Link>
+          {homeView && <Link to="/yullo/home?view=activity" aria-current={homeView === 'activity' ? 'page' : undefined}
+            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-[current=page]:text-[var(--text-primary)]">Activity</Link>}
           {ancestors.map(parent => <React.Fragment key={parent.id}>
             <span className="text-[var(--text-muted)]">/</span>
             <a href={`/yullo/spaces/${parent.id}`} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">{parent.name}</a>
@@ -42,7 +45,7 @@ export function YulloAppHeader({ spaceId }: { spaceId?: string }) {
               </a>
             </>
           )}
-        </div>
+        </nav>
       </div>
 
       <div className="flex items-center gap-3 md:gap-6">

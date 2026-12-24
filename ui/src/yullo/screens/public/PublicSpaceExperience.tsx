@@ -19,14 +19,15 @@ interface PublicSpaceExperienceProps {
   space: PublicSpace
   presentationOverride?: PublicSpace['presentationConfig']
   preview?: boolean
+  openHistory?: boolean
   previewContent?: AppearancePreviewContent
 }
 
-export function PublicSpaceExperience({ space, presentationOverride, preview = false, previewContent }: PublicSpaceExperienceProps) {
+export function PublicSpaceExperience({ space, presentationOverride, preview = false, previewContent, openHistory = false }: PublicSpaceExperienceProps) {
   const [viewState, setViewState] = useState<AuraViewState>('empty')
   const [networkPulse, setNetworkPulse] = useState(0)
   const [identityVisible, setIdentityVisible] = useState(true)
-  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(openHistory)
   const [conversationViewKey, setConversationViewKey] = useState(0)
   const historyId = useId()
   const accountEnabled = !preview && auraAccountsEnabled

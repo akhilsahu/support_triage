@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from fastapi import Query
 from app.yullo.services.sources.resources import gallery_videos, reader_resources, menu_title
 from app.core.auth import current_user, optional_current_user
+from app.yullo.services.conversations.access import record_chat_access
 from app.yullo.services.conversations.limits import reserve_question
 from app.yullo.services.conversations.history import authorize_session, claim_sessions, list_sessions, read_transcript, proof_hash
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
@@ -569,6 +570,7 @@ async def start_aura_session(
     token = secrets.token_hex(32) if user is None else None
     session = await conversations.start(space_id, runtime_id, user_id=user.id if user else None,
                                          guest_token_hash=proof_hash(token) if token else None)
+    record_chat_access(db, session_id=session.id, request=raw_request, logged_in=user is not None)
     return {"session_id": str(session.id), "guest_token": token}
 
 
@@ -582,10 +584,13 @@ class AuraClaimRequest(BaseModel):
 
 
 @router.post('/spaces/{space_id}/aura/sessions/claim')
-async def claim_aura_sessions(space_id: uuid.UUID, body: AuraClaimRequest, db: AsyncSession = Depends(get_db),
+async def claim_aura_sessions(space_id: uuid.UUID, body: AuraClaimRequest, request: Request, db: AsyncSession = Depends(get_db),
                               user=Depends(current_user)):
     await _require_public_space(db, space_id)
-    return {'claimed': await claim_sessions(db, space_id=space_id, user_id=user.id, proofs=body.proofs)}
+    claimed = await claim_sessions(db, space_id=space_id, user_id=user.id, proofs=body.proofs)
+    for session_id in claimed:
+        record_chat_access(db, session_id=uuid.UUID(session_id), request=request, logged_in=True)
+    return {'claimed': claimed}
 
 
 @router.get('/spaces/{space_id}/aura/sessions')
@@ -615,6 +620,8 @@ async def aura_transcript(space_id: uuid.UUID, session_id: uuid.UUID, raw_reques
             ConversationLog.session_id == str(session_id), ConversationLog.runtime_type == 'aura',
             ConversationLog.role == 'assistant')))
     transcript = await read_transcript(db, session=session, before=before, limit=limit)
+    if before is None and pending_request_id is None:
+        record_chat_access(db, session_id=session.id, request=raw_request, logged_in=user is not None)
     if saved_reply:
         transcript['pending_request_committed'] = committed or any(m['id'] == str(saved_reply) for m in transcript['messages'])
     return transcript
@@ -653,19 +660,22 @@ async def stream_aura_chat(
             window_sec=60
         )
 
-    if request.request_id is not None:
-        from app.yullo.services.conversations.turns import start_turn
-        frames = await start_turn(request, user_id=user.id if user else None,
-                                  guest_token=raw_request.headers.get('X-Yullo-Chat-Token') if raw_request else None,
-                                  build_chat=get_aura_chat)
-        return StreamingResponse(frames, media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
-
     await _require_public_space(db, space_id)
-
     guest_token = raw_request.headers.get('X-Yullo-Chat-Token') if raw_request else None
     await authorize_session(db, space_id=space_id, session_id=session_id, user_id=user.id if user else None,
                             guest_token=guest_token)
+    record_chat_access(db, session_id=session_id, request=raw_request, logged_in=user is not None)
+    # Persist the observation independently of generation success or stream disconnects.
+    if raw_request:
+        await db.commit()
+
+    if request.request_id is not None:
+        from app.yullo.services.conversations.turns import start_turn
+        frames = await start_turn(request, user_id=user.id if user else None,
+                                  guest_token=guest_token,
+                                  build_chat=get_aura_chat)
+        return StreamingResponse(frames, media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
     from app.orchestra.ai.db_utils.source_loader import resolve_space_kb_ids
     await reserve_question("aura")

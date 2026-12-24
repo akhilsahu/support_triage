@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { auraProvider } from '../../services/aura'
 import { PublicSpace } from '../../services/aura/types'
 import { PublicSpaceExperience } from './PublicSpaceExperience'
@@ -7,6 +7,7 @@ import { PublicSpaceExperience } from './PublicSpaceExperience'
 export type AuraViewState = 'loading' | 'empty' | 'transitioning' | 'conversation' | 'not-found'
 
 export function PublicYulloLink({ initialSpace = null, unavailable = false }: { unavailable?: boolean; initialSpace?: PublicSpace | null }) {
+  const [search] = useSearchParams()
   const { slug, handle, '*': rest } = useParams()
   const publicHandle = [handle || slug, rest].filter(Boolean).join('/')
   const [space, setSpace] = useState<PublicSpace | null>(initialSpace)
@@ -96,5 +97,5 @@ export function PublicYulloLink({ initialSpace = null, unavailable = false }: { 
     )
   }
 
-  return <PublicSpaceExperience key={space.id || space.handle} space={space} />
+  return <PublicSpaceExperience key={space.id || space.handle} space={space} openHistory={search.get('history') === '1'} />
 }

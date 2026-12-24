@@ -5,10 +5,9 @@ import OrbitSignalCard from './OrbitSignal';
 
 interface InYourOrbitProps {
   data: OrbitSectionData;
-  onSpaceHighlight?: (spaceId: string | null) => void;
 }
 
-export default function InYourOrbit({ data, onSpaceHighlight }: InYourOrbitProps) {
+export default function InYourOrbit({ data }: InYourOrbitProps) {
   const [signals, setSignals] = useState<OrbitSignal[]>(data.signals);
 
   const handleDismiss = (id: string) => {
@@ -70,16 +69,6 @@ export default function InYourOrbit({ data, onSpaceHighlight }: InYourOrbitProps
                     signal={signal} 
                     delay={index * 0.08}
                     onDismiss={handleDismiss}
-                    onHoverStart={() => {
-                      if (signal.scope.kind === 'space') {
-                        onSpaceHighlight?.(signal.scope.spaceId);
-                      }
-                    }}
-                    onHoverEnd={() => {
-                      if (signal.scope.kind === 'space') {
-                        onSpaceHighlight?.(null);
-                      }
-                    }}
                   />
                 </motion.div>
               );

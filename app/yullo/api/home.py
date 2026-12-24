@@ -1,4 +1,7 @@
-from datetime import datetime, timezone
+from sqlalchemy import String, and_, cast, func, select
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from app.yullo.services.home.repository import HomeSnapshotRepository
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,6 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.auth import current_user
 from app.models.user import User
+from app.models.chat import ChatSession
+from app.models.space import ConversationLog
+from app.yullo.models.chat_access import YulloChatAccess
+from app.yullo.services.conversations.access import latest_chat_access
 from app.yullo.adapters.home_events import append_domain_event
 from app.yullo.services.spaces.hierarchy import require_live_branch
 from app.yullo.services.spaces.qr import qr_opens
@@ -30,6 +37,54 @@ async def read_qr_opens(space_id: UUID, response: Response, user: User = Depends
     await _owned_space(db, user_id=user.id, space_id=space_id)
     response.headers["Cache-Control"] = "no-store"
     return {"opens": await qr_opens(space_id)}
+
+
+@router.get("/spaces/{space_id}/conversations")
+async def read_space_conversation_activity(space_id: UUID, response: Response,
+                                           user: User = Depends(current_user),
+                                           db: AsyncSession = Depends(get_db)):
+    space, _, _ = await _owned_space(db, user_id=user.id, space_id=space_id)
+    response.headers["Cache-Control"] = "no-store"
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    since = now - timedelta(days=7)
+    events = HomeSnapshotRepository.visitor_session_events([space_id], now, since).subquery()
+    active_sessions = select(events.c.session_id).distinct().subquery()
+    unique_visitors, guest_sessions = (await db.execute(
+        select(
+            func.count(ChatSession.yullo_user_id.distinct()),
+            func.count().filter(ChatSession.yullo_user_id.is_(None)),
+        ).select_from(active_sessions).join(
+            ChatSession, and_(cast(ChatSession.id, String) == active_sessions.c.session_id,
+                              ChatSession.space_id == space_id)
+        )
+    )).one()
+    exchanges = await db.scalar(
+        select(func.count(ConversationLog.id)).where(
+            ConversationLog.space_id == space_id,
+            ConversationLog.runtime_type == "aura",
+            ConversationLog.role == "assistant",
+            ConversationLog.timestamp.between(since, now),
+            ConversationLog.session_id.in_(select(active_sessions.c.session_id)),
+        )
+    )
+    latest = func.max(events.c.at)
+    recent = (select(events.c.session_id, latest.label("last_active"), func.count().over().label("total"))
+              .group_by(events.c.session_id).order_by(latest.desc(), events.c.session_id).limit(100).subquery())
+    latest_sign_in = (latest_chat_access(cast(recent.c.session_id, PGUUID(as_uuid=True)))
+                      .with_only_columns(YulloChatAccess.logged_in).correlate(recent).scalar_subquery())
+    rows = (await db.execute(
+        select(recent.c.last_active, recent.c.total, latest_sign_in.label("logged_in"))
+        .order_by(recent.c.last_active.desc(), recent.c.session_id)
+    )).all()
+    return {
+        "spaceName": space.display_name,
+        "total": rows[0].total if rows else 0,
+        "uniqueVisitors": unique_visitors,
+        "guestSessions": guest_sessions,
+        "totalExchanges": exchanges or 0,
+        "items": [{"lastActive": row.last_active.replace(tzinfo=timezone.utc), "loggedIn": row.logged_in}
+                  for row in rows],
+    }
 
 
 @router.post("/spaces/{space_id}/link-copy", status_code=204, response_class=Response)
