@@ -228,6 +228,16 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
             retained = {name: getattr(current, name) for name in (
                 "reply_style", "keep_design", "keep_sections", "artwork_source", "manual_section_order",
             )}
+            if payload.get("mode") == "command":
+                roots = {
+                    re.split(r"[./\[]", path.strip().lstrip("/").removeprefix("config/").removeprefix("config."), maxsplit=1)[0]
+                    for path in candidate.changed_paths
+                }
+                retained.update({name: getattr(current, name)
+                                 for name, field in SpacePresentationConfig.model_fields.items()
+                                 if name not in roots and field.alias not in roots})
+                if "sections" in roots:
+                    retained["manual_section_order"] = True
             retained["reader"] = current.reader
             if current.reader is None and context.get("readerFiles") and payload.get("mode") in {"initial", "rebuild"}:
                 reader = candidate.config.reader
@@ -365,6 +375,8 @@ async def apply_appearance_command(
         {
             "mode": "command",
             "instruction": request.instruction,
+            "editPolicy": "Change only requested settings. List the exact top-level config keys changed in changedPaths. "
+                          "For order changes, preserve all existing sections and move only the requested sections.",
             "context": context,
             "currentConfig": request.current_config.model_dump(mode="json", by_alias=True),
             "allowedValues": _allowed_values(),
@@ -379,6 +391,7 @@ async def rebuild_space_layout(
     space_id: UUID,
     force: bool = False,
     current_config: SpacePresentationConfig | None = None,
+    initialize: bool = False,
 ):
     from app.yullo.services.persistence.appearance import (
         get_appearance, generate_appearance_preview,
@@ -394,6 +407,18 @@ async def rebuild_space_layout(
 
     brief = category_brief(appearance.space.category, appearance.space.description, appearance.space.display_name)
     first_layout = not force and current.presentation_source == PresentationSource.default and not current.keep_design
+    if initialize and first_layout and not current.keep_sections and not current.manual_section_order:
+        from app.yullo.services.persistence.restaurant_appearance import first_restaurant_layout
+        try:
+            restaurant = await first_restaurant_layout(db, appearance.space, current)
+        except Exception as exc:
+            logger.warning("yullo.appearance.dining_defaults_unavailable", extra={"error_type": type(exc).__name__})
+            restaurant = None
+        if restaurant:
+            config, content = restaurant
+            return AppearanceRebuildLayoutResponse(
+                config=config, previewContent=content, explanation="Built from the restaurant’s indexed dining details.",
+            )
     if first_layout and brief:
         sections = list(current.sections)
         if not any(s.type == brief.section for s in sections):
@@ -579,6 +604,15 @@ async def rebuild_space_layout(
             if not any(s.type.value == "products" and s.visible for s in candidate_config.sections):
                 candidate_config.sections = [s for s in candidate_config.sections if s.type.value != "products"]
                 candidate_config.sections.insert(1, PresentationSection(type="products"))
+
+    if first_layout and appearance.space.purpose == "creator" and current.artwork_source in {"auto", "instagram"}:
+        from app.yullo.services.persistence.appearance_catalog import imported_profile_gallery
+        gallery = await imported_profile_gallery(db, space_id)
+        if gallery:
+            preview_content.sections = [gallery, *(s for s in preview_content.sections if s.type != "portfolio")]
+            sections = [s for s in candidate_config.sections if s.type.value != "portfolio"]
+            sections.insert(1, PresentationSection(type="portfolio", variant="grid_3col"))
+            candidate_config = candidate_config.model_copy(update={"sections": sections, "landing_emphasis": LandingEmphasis.visual})
 
     # On first open, lead with the category section only when it has real content.
     # An agency without listings, for example, can still open with its services.

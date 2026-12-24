@@ -263,7 +263,7 @@ export const SourceReviewSheet: React.FC<SourceReviewSheetProps> = ({
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <h3 className="font-[Satoshi] text-[17px] font-semibold text-[var(--text-primary)]">Detected facts</h3>
-                    <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Facts marked “Used by default” come from your uploaded file. You can reject an incorrect fact.</p>
+                    <p className="mt-1 text-[13px] text-[var(--text-secondary)]">Aura uses supported facts automatically. Review uncertain details first or reject any incorrect fact.</p>
                   </div>
                   {facts.filter(f => f.review_status !== 'owner_confirmed' && f.review_status !== 'rejected' && f.review_status !== 'source_authoritative' && f.review_status !== 'superseded').length > 0 && (
                     <button type="button" disabled={isConfirmingAll} onClick={handleConfirmAll} className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl bg-[var(--surface-soft)] px-3 text-[13px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-50">
@@ -274,7 +274,7 @@ export const SourceReviewSheet: React.FC<SourceReviewSheetProps> = ({
                 <div className="mt-4 divide-y divide-[var(--border)]">
                   {facts.length === 0 ? (
                     <p className="py-4 text-[14px] text-[var(--text-secondary)]">{source.fact_extraction_status === 'failed' ? 'Fact extraction failed. Re-extract this source to try again.' : source.fact_extraction_status === 'candidates_rejected' ? 'Possible facts were found, but their evidence could not be verified. Re-extract to try again.' : 'No structured facts were saved. Aura can still search the indexed source.'}</p>
-                  ) : facts.map(fact => {
+                  ) : [...facts].sort((a,b) => Number(b.review_status === 'extracted') - Number(a.review_status === 'extracted')).map(fact => {
                     const status = factStatus(fact);
                     const locked = fact.review_status === 'superseded' || (fact.review_status === 'source_authoritative' && !fact.automatically_used);
                     return (

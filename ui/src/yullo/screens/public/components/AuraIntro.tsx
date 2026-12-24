@@ -2,11 +2,11 @@ import { useInView } from 'react-intersection-observer'
 import { GalleryFilm } from './GalleryFilm'
 import type { GalleryVideo, PublicSpace } from '../../../services/aura/types'
 import { UpcomingEvents } from './UpcomingEvents'
-import { CollectionReader } from './CollectionReader'
+import { CollectionReader, ReaderBook } from './CollectionReader'
 import { IdentityBlock } from './IdentityBlock'
 import { SubspaceLanding, subspacePrompts } from './SubspaceLanding'
 import { PromptStarters } from './PromptStarters'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SectionConfirmDialog, type SectionConfirmation } from '../../appearance/preview/SectionConfirmDialog'
 import { Eye, EyeOff, RotateCw, ImagePlus, Loader2 } from 'lucide-react'
 import type { SpacePresentationConfig } from '../../appearance/presentation/schema'
@@ -64,6 +64,86 @@ function PlaceholderSection({
       {children}
     </div>
   )
+}
+
+function diningAction(item: AppearancePreviewItem) {
+  const value = item.description?.trim()
+  if (!value) return null
+  if (item.key === 'dining:address') {
+    return { label: 'Directions', href: 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(value) }
+  }
+  if (item.key === 'dining:phone' && /^\+?[\d ()-]{7,22}$/.test(value)) {
+    return { label: 'Call', href: 'tel:' + value.replace(/[ ()-]/g, '') }
+  }
+  if ((item.key === 'dining:menu' || item.key === 'dining:book') &&
+      /^https:\/\/(www\.)?zomato\.com\/[a-z0-9-]+\/[a-z0-9-]+\/(menu|book)$/.test(value) &&
+      value.endsWith('/' + item.key.slice(7))) {
+    return { label: 'Open on Zomato', href: value }
+  }
+  return null
+}
+
+function DiningSection({ items, type, title, align, space, separateMenus }: {
+  space: PublicSpace
+  separateMenus: boolean
+  items: AppearancePreviewItem[]
+  type: PreviewSectionType
+  title: string
+  align: SpacePresentationConfig['contentLayout']
+}) {
+  const editor = useSectionEditor()
+  const gallery = type === 'featured'
+  const photos = items.filter(item => item.imageUrl)
+  const source = items[0].sourceChunks?.[0]
+  const listing = source && space.diningMedia?.[source.sourceItemId]
+  const media = listing && listing.version === source?.sourceVersion ? listing : undefined
+  const pages = media?.menus.all || []
+  const files = (urls: string[], title: string) => urls.map((href, i) => ({
+    id: source?.sourceItemId + ':' + title + ':' + i, title, kind: 'image' as const, href,
+  }))
+  const extras = media?.photos.filter(url => !photos.some(item => item.imageUrl?.split('?')[0] === url)) || []
+  const imageButton = (item: AppearancePreviewItem) => !item.imageUrl && editor?.openImagePicker && (
+    <button type="button" aria-label={`Add image for ${item.title}`}
+      className="shrink-0 p-2 rounded-full hover:bg-[var(--presentation-accent-soft)] focus-visible:outline"
+      onClick={() => editor.openImagePicker?.({ sectionType: type, itemKey: item.key, itemTitle: item.title })}>
+      <ImagePlus size={16} />
+    </button>
+  )
+  return <PlaceholderSection title={title} sectionType={type} align={align}>
+    {gallery && photos.length > 0 && <div className="dining-photos" data-size={photos.length}>
+      {photos.map(item => <SectionItemImage key={item.key} item={item} sectionType={type} imageFrame="min-h-0" />)}
+    </div>}
+    {gallery && extras.length > 0 && <div className="dining-strip">
+      {extras.map((url, index) => <ReaderBook key={url} files={files([url], 'Restaurant photo')}
+        label={'Photo ' + (index + 1)} thumbnail />)}
+    </div>}
+    {!!pages.length && (type === 'products' || (gallery && !separateMenus)) &&
+      <ReaderBook key={pages[0]} files={files(pages, 'Menu')} label={'Full menu · ' + pages.length + ' pages'} />}
+    <div className="dining-details" data-kind={type} dir="auto" style={{ textAlign: align === 'right' ? 'right' : 'left' }}>
+      {items.map(item => {
+        const group = type === 'products' && item.sourceChunks?.[0]?.sourceItemId === source?.sourceItemId
+          ? media?.menus[item.key.replace(/^dining:menu-/, '')] : undefined
+        const internalMenu = item.key === 'dining:menu' && pages.length > 0
+        const action = internalMenu ? null : diningAction(item)
+        const external = action?.href.startsWith('https://')
+        const destination = item.key === 'dining:menu' || item.key === 'dining:book'
+        return <div key={item.key} className="dining-detail">
+        {group?.length ? <ReaderBook key={group[0]} files={files(group, item.title)}
+          label={'Read ' + item.title.toLowerCase()} compact /> : !gallery && <SectionItemImage item={item} sectionType={type} imageFrame="aspect-[4/3] max-h-[132px] w-full" />}
+        <div className="flex items-center justify-between gap-1">
+          <InlineEditableText as="h4" value={item.title} ariaLabel={`${type} title`}
+            onSave={value => editor?.updateSectionItem?.(type, item.key, { title: value })} />
+          {!destination && imageButton(item)}
+        </div>
+        {!destination && <InlineEditableText as="p" value={item.description} ariaLabel={`${type} description`}
+          onSave={value => editor?.updateSectionItem?.(type, item.key, { description: value })} />}
+        {internalMenu && <ReaderBook key={pages[0]} files={files(pages, 'Menu')} label={pages.length + ' pages'} />}
+        {action && <a href={action.href} target={external ? '_blank' : undefined} rel="noopener noreferrer"
+          className="mt-1 inline-flex min-h-9 items-center text-sm font-semibold underline underline-offset-4"
+          aria-label={destination ? item.title + ' on Zomato' : action.label}>{action.label} ↗</a>}
+      </div>})}
+    </div>
+  </PlaceholderSection>
 }
 
 function MockServices({
@@ -384,7 +464,8 @@ function MockPortfolio({ title = "Portfolio", items = [], films = [], align }: {
     const remaining = new Set(films)
     return (
       <PlaceholderSection title={title} sectionType="portfolio" align={align}>
-        <div className={films.length || items.some(item => item.imageUrl) ? 'aura-portfolio-grid grid grid-cols-2 sm:grid-cols-3 gap-4' : 'aura-portfolio-list'}>
+        <div data-creator-feed={items.some(item => item.key.startsWith('post:')) || undefined}
+          className={films.length || items.some(item => item.imageUrl) ? 'aura-portfolio-grid grid grid-cols-2 sm:grid-cols-3 gap-4' : 'aura-portfolio-list'}>
           {items.map((item, i) => {
             const film = films.find(video => remaining.has(video) && video.poster && video.poster === item.imageUrl)
             if (film) remaining.delete(film)
@@ -707,11 +788,21 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
   if (upcomingSection) visibleSections.splice(Math.max(0, upcomingIndex), 0, upcomingSection)
 
   const plots = previewContent?.sections.find(s => s.type === 'products')?.items.filter(item => item.key.startsWith('plot:')) || []
+  const diningKeys = new Set(previewContent?.sections
+    .filter(section => visibleSections.some(current => current.visible && current.type === section.type))
+    .flatMap(section => section.items.map(item => item.key)))
+  const diningMenu = [...diningKeys].some(key => key.startsWith('dining:menu-'))
+  const diningPrompts = [
+    ...(diningKeys.has('dining:address') ? ['Where is the restaurant?'] : []),
+    ...(diningKeys.has('dining:cost') ? ['What’s the approximate cost for two?'] : []),
+    ...(diningKeys.has('dining:access') ? ['What accessibility and seating details are listed?'] : []),
+    ...(diningKeys.has('dining:dishes') ? ['What dishes does the listing highlight?'] : []),
+  ]
   const prompts = plots.length ? [
     `What is the area of ${plots[plots.length - 1].title}?`,
     ...(plots.length > 1 ? [`Compare ${plots[0].title} and ${plots[plots.length - 1].title}.`] : []),
     'Where is the project located?',
-  ] : space.promptStarters
+  ] : space.promptStarters?.length ? space.promptStarters : diningPrompts.length ? diningPrompts : space.promptStarters
 
   const sectionSource = (items?: AppearancePreviewItem[]) => items?.some((item) => item.source === 'grounded') ? 'grounded' as const : 'example' as const
 
@@ -778,12 +869,27 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
           )
         }
         if (section.type === 'upcoming_events') return !space.isSubspace ? <UpcomingEvents key={section.type} events={space.upcomingEvents || []} /> : null
+        if (previewSection && items?.length && items.every(item => item.key.startsWith('dining:'))) {
+          const type = previewSection.type
+          return <Fragment key={type}>
+            {type === 'products' && diningMenu && (space.presentationConfig?.reader || space.readerResources?.length || !space.diningMedia?.[items[0].sourceChunks?.[0]?.sourceItemId || '']?.menus.all) && <CollectionReader space={space} />}
+            <PreviewSection type={type} source={sectionSource(items)} index={index}>
+              <DiningSection space={space} separateMenus={diningMenu} title={title || type} type={type} items={items} align={contentLayout} />
+            </PreviewSection>
+          </Fragment>
+        }
         if (section.type === 'services') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockServices title={title} items={items} sectionType="services" align={contentLayout} variant={section.variant} /></PreviewSection> : null
         if (section.type === 'portfolio') {
           const ids = presentation.galleryVideoIds ?? previewSection?.galleryVideoIds
           const films = space.galleryVideos?.filter(film => !ids || ids.includes(film.id))
           return (previewSection || films?.length) ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockPortfolio title={title} films={films} items={items} align={contentLayout} /></PreviewSection> : null
         }
+        if (section.type === 'products' && diningMenu) return (
+          <Fragment key={section.type}>
+            <CollectionReader space={space} />
+            {previewSection && <PreviewSection type={section.type} source={sectionSource(items)} index={index}><MockProducts title={title} items={items} sectionType="products" align={contentLayout} variant={section.variant} /></PreviewSection>}
+          </Fragment>
+        )
         if (section.type === 'products') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockProducts title={title} items={items} sectionType="products" align={contentLayout} variant={section.variant} /></PreviewSection> : null
         if (section.type === 'location') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockLocation title={title} items={items} sectionType="location" align={contentLayout} /></PreviewSection> : null
         if (section.type === 'featured') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockFeatured title={title} items={items} sectionType="featured" align={contentLayout} /></PreviewSection> : null
@@ -814,7 +920,7 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
         }
         return renderSection()
       })}
-      <CollectionReader space={space} />
+      {!diningMenu && <CollectionReader space={space} />}
       {sectionEditor && <SectionConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />}
     </div>
   )

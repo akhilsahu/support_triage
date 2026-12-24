@@ -412,7 +412,9 @@ async def get_public_space(
     )
     landing_content = await resolve_preview_images(db, space_id=space.id, content=landing_content, public=True)
     section_types = {section.type.value for section in landing_content.sections}
-    prompt_starters = identity.get("prompt_starters") or [
+    # AuraIntro builds dining questions from visible cards in both Studio and chat.
+    dining = any(item.key.startswith("dining:") for section in landing_content.sections for item in section.items)
+    prompt_starters = identity.get("prompt_starters") or ([] if dining else [
         prompt
         for section_type, prompt in (
             ("services", "What do you offer?"),
@@ -421,11 +423,12 @@ async def get_public_space(
             ("featured", "What is happening next?"),
         )
         if section_type in section_types
-    ]
+    ])
 
     page = public_page_details(public_entities, space_type=yullo_space.space_type, space_name=space.display_name, is_subspace=yullo_space.parent_space_id is not None)
     page["pageDetails"]["typeLabel"] = saved_type_label(yullo_space.space_type, yullo_config.settings if yullo_config else None)
     reader = presentation.reader
+    from app.yullo.services.sources.dining import dining_media
     public_reader_files = await reader_resources(db, space.id, reader.ids if reader else ())
     if reader and reader.ids:
         public_ids = {item["id"] for item in public_reader_files}
@@ -451,6 +454,7 @@ async def get_public_space(
         "presentationConfig": presentation.model_dump(mode="json", by_alias=True),
         "landingContent": landing_content.model_dump(mode="json", by_alias=True),
         "readerResources": public_reader_files,
+        "diningMedia": await dining_media(db, space.id, content=landing_content) if dining else {},
         "heroAsset": hero_asset,
         **page,
         "auraEnabled": True

@@ -162,6 +162,10 @@ async def toggle_space_live_status(
     db: AsyncSession = Depends(get_db)
 ):
     if data.live:
+        if data.apply_saved_appearance:
+            from app.yullo.services.persistence.appearance import apply_saved_appearance
+
+            await apply_saved_appearance(db, user_id=user.id, space_id=space_id)
         await publish_space(db, space_id=space_id, owner_user_id=user.id)
     else:
         await unpublish_space(db, space_id=space_id, owner_user_id=user.id)

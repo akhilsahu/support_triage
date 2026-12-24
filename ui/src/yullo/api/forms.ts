@@ -124,8 +124,8 @@ export const formsApi = {
     }
   },
 
-  toggleLive: async (spaceId: string, live: boolean): Promise<IdentityFormResponse> => {
-    const response = await yulloApiClient.post(`/spaces/${spaceId}/forms/identity/toggle-live`, { live });
+  toggleLive: async (spaceId: string, live: boolean, applySavedAppearance = false): Promise<IdentityFormResponse> => {
+    const response = await yulloApiClient.post(`/spaces/${spaceId}/forms/identity/toggle-live`, { live, apply_saved_appearance: applySavedAppearance });
     return response.data;
   }
 };

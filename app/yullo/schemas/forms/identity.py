@@ -93,6 +93,7 @@ class IdentityFormResponse(IdentityForm):
 
 class ToggleLiveRequest(BaseModel):
     live: bool
+    apply_saved_appearance: bool = False
     
     model_config = ConfigDict(extra="forbid")
 

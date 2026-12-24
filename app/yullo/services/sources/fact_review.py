@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -12,6 +13,56 @@ from app.models.knowledge_base import KnowledgeBaseItem
 from app.models.space import Space
 from app.models.yullo_space import YulloSpace
 from app.yullo.schemas.knowledge import SourceFactResponse
+
+
+def _normalized(value):
+    return " ".join(str(value or "").casefold().split())
+
+
+async def supported_defaults(db, item, facts):
+    """Return evidence-backed, unambiguous keys. The source must already be active."""
+    from app.orchestra.ai.db_utils.source_loader import active_chunk_doc_id
+    from app.yullo.services.sources.service import public_source_asset
+
+    meta = item.source_metadata or {}
+    doc = active_chunk_doc_id(item)
+    if not facts or not doc or not public_source_asset(meta) or meta.get("chunks_enabled") is not True:
+        return set()
+
+    def exact(text, fragment):
+        return re.search(r"(?<!\w)" + re.escape(fragment) + r"(?!\w)", text) is not None
+
+    values = {}
+    eligible = set()
+    for fact in facts:
+        key = default_fact_key(fact)
+        subject, label, value = key
+        values.setdefault(key[:2], set()).add(value)
+        excerpt = _normalized(fact.get("evidence_excerpt"))
+        if (all(key) and fact.get("source_chunk_id") and fact.get("source_doc_id") == doc
+                and exact(excerpt, subject) and exact(excerpt, value)
+                and not re.search(r"\b(?:password|pin|otp|ifsc|bank account|api key|secret|passcode)\b", excerpt + " " + label)):
+            eligible.add(key)
+    # Check other values and previous owner decisions before enabling a candidate.
+    rows = await db.execute(select(KBFact.subject, KBFact.label, KBFact.value,
+                                   KBFact.source_item_id, KBFact.review_status, KBFact.maintenance_mode).where(
+        KBFact.space_id == item.space_id, KBFact.superseded_by_id.is_(None),
+        or_(KBFact.verified.is_(True), KBFact.source_item_id == item.id),
+    ))
+    blocked = set()
+    for subject, label, value, source, status, mode in rows:
+        pair = (_normalized(subject), _normalized(label))
+        if source == item.id and (status == "rejected" or mode == "owner_override"):
+            blocked.add((*pair, _normalized(value)))
+        if status in ("owner_confirmed", "source_authoritative"):
+            values.setdefault(pair, set()).add(_normalized(value))
+    for excluded in meta.get("excluded_fact_keys") or []:
+        blocked.add(tuple(map(_normalized, excluded)))
+    return {key for key in eligible - blocked if len(values[key[:2]]) == 1}
+
+
+def default_fact_key(fact):
+    return tuple(_normalized(fact.get(k)) for k in ("subject", "label", "value"))
 
 
 async def _require_owned_source(

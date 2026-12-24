@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.yullo.services.sources.resources import gallery_videos, has_pending_sources, reader_resources
+from app.yullo.services.sources.resources import gallery_videos, has_pending_sources, only_unreadable_links, reader_resources
 from app.yullo.services.spaces.hierarchy import upcoming_public_child_events
 from app.yullo.schemas.spaces import saved_type_label
 from app.models.space import Space
@@ -183,6 +183,8 @@ async def get_appearance(
         summary.page_details.type_label = saved_type_label(yullo_space.space_type, yullo_config.settings if yullo_config else None)
     from app.yullo.schemas.appearance import ReaderResource
     summary.reader_resources = [ReaderResource.model_validate(row) for row in await reader_resources(db, space_id, owner_preview=True)]
+    from app.yullo.services.sources.dining import dining_media
+    summary.dining_media = await dining_media(db, space_id)
     summary.gallery_videos = await gallery_videos(db, space_id)
     summary.upcoming_events = await upcoming_public_child_events(
         db, space_id, parent_slug=space.slug, is_subspace=yullo_space.parent_space_id is not None,
@@ -196,6 +198,7 @@ async def get_appearance(
         revision=yullo_space.context_version,
         editorDraft=draft,
         appearanceInitialized=initialized,
+        unreadableLinks=await only_unreadable_links(db, space_id),
         waitingForKnowledge=not initialized and await has_pending_sources(db, space_id),
     )
 
@@ -228,7 +231,7 @@ async def initialize_appearance(
     db: AsyncSession, *, user_id: UUID, space_id: UUID,
 ) -> AppearanceEditorResponse:
     # Serialize first visits across tabs; a second request reads the committed draft.
-    _, yullo_space, _ = await _owned_space(db, user_id=user_id, space_id=space_id, lock=True)
+    space, yullo_space, _ = await _owned_space(db, user_id=user_id, space_id=space_id, lock=True)
     config = await _locked_editor_settings(db, space_id=space_id)
     settings = dict(config.settings or {})
     initial_config = _parse_config(yullo_space)
@@ -237,10 +240,11 @@ async def initialize_appearance(
 
     from app.orchestra.ai.appearance_preview.generate_appearance_suggestions import rebuild_space_layout
 
-    if await has_pending_sources(db, space_id):
+    if await has_pending_sources(db, space_id) or await only_unreadable_links(db, space_id):
         return await get_appearance(db, user_id=user_id, space_id=space_id)
 
-    draft = await rebuild_space_layout(db, user_id=user_id, space_id=space_id, force=False, current_config=initial_config)
+    draft = await rebuild_space_layout(db, user_id=user_id, space_id=space_id,
+                                       current_config=initial_config, initialize=True)
     context = await collect_preview_context(db, user_id=user_id, space_id=space_id)
     facts = await collect_preview_facts(db, space_id)
     draft.preview_content = merge_applied_sections(
@@ -258,8 +262,31 @@ async def initialize_appearance(
         operation_key=f"appearance.initialize:{space_id}",
     )
     await db.flush()
+    # Only the untouched first design can become the private baseline automatically.
+    if (space.status == "draft" and yullo_space.published_at is None
+            and not settings.get("appearance_applied_sections")
+            and draft.preview_content.sections
+            and all(item.source == "grounded" for section in draft.preview_content.sections for item in section.items)):
+        await _save_initial_design(db, user_id=user_id, space_id=space_id,
+                                   revision=yullo_space.context_version, draft=draft)
     logger.info("yullo.appearance.initialized", extra={"space_id": str(space_id), "user_id": str(user_id)})
     return await get_appearance(db, user_id=user_id, space_id=space_id)
+
+
+async def _save_initial_design(
+    db: AsyncSession, *, user_id: UUID, space_id: UUID, revision: int, draft: AppearanceRebuildLayoutResponse,
+) -> None:
+    # Keep the generated draft intact if any section fails normal save checks.
+    try:
+        async with db.begin_nested():
+            await update_appearance(db, user_id=user_id, space_id=space_id,
+                                    request=AppearanceUpdateRequest(config=draft.config, expectedRevision=revision))
+            for section in draft.preview_content.sections:
+                await apply_appearance_preview_section(db, user_id=user_id, space_id=space_id, section=section)
+    except HTTPException as exc:
+        if exc.status_code != 422:
+            raise
+        logger.info("yullo.appearance.initial_review_needed", extra={"space_id": str(space_id)})
 
 
 async def update_appearance(
@@ -333,6 +360,25 @@ async def update_appearance(
         extra={"space_id": str(space_id), "user_id": str(user_id)},
     )
     return await get_appearance(db, user_id=user_id, space_id=space_id)
+
+
+async def apply_saved_appearance(db: AsyncSession, *, user_id: UUID, space_id: UUID) -> None:
+    """Apply the stored editor draft within the caller's publication transaction."""
+    space, yullo_space, _ = await _owned_space(db, user_id=user_id, space_id=space_id, lock=True)
+    if space.status == "live":
+        return
+    editor_config = await _locked_editor_settings(db, space_id=space_id)
+    draft = _parse_editor_draft(editor_config.settings or {}, space_id=space_id)
+    if draft is None:
+        if (editor_config.settings or {}).get("appearance_editor_draft"):
+            raise HTTPException(422, "The saved appearance could not be read. Open Studio to review it.")
+        return
+    await update_appearance(
+        db, user_id=user_id, space_id=space_id,
+        request=AppearanceUpdateRequest(config=draft.config, expectedRevision=yullo_space.context_version),
+    )
+    for section in draft.preview_content.sections:
+        await apply_appearance_preview_section(db, user_id=user_id, space_id=space_id, section=section)
 
 
 async def collect_preview_facts(db: AsyncSession, space_id: UUID) -> list[dict]:
@@ -442,6 +488,85 @@ def build_deterministic_landing_content(entities: list[dict]) -> AppearancePrevi
             ],
         }
     )
+
+
+def _card_signature(*fields):
+    # Retain no deleted source text in the incoming file’s metadata.
+    from hashlib import sha256
+    return sha256(repr(fields).encode()).hexdigest()
+
+
+def _card_text(fact, kind):
+    if kind == "plot":
+        from app.orchestra.ai.appearance_preview.generate_appearance_suggestions import plot_areas
+        rows = plot_areas([dict(id=str(fact.id), subject=fact.subject, label=fact.label, value=fact.value)])
+        return (rows[0]["plot"], "Area · " + rows[0]["area"]) if rows else None
+    return (f"{fact.subject} · {fact.label}", " · ".join(filter(None, [fact.value, fact.note])))
+
+
+async def capture_source_cards(db, source):
+    """Only carry untouched single-fact templates across source replacement."""
+    from app.models.kb_fact import KBFact
+    settings = await db.scalar(select(YulloConfig.settings).where(YulloConfig.space_id == source.space_id))
+    refs = {}
+    for section in applied_preview(settings or {}).sections:
+        for card in section.items:
+            kind = card.key.partition(":")[0]
+            if (kind in {"fact", "plot"} and len(card.source_fact_ids) == 1
+                    and card.key == f"{kind}:{card.source_fact_ids[0]}" and not card.source_chunks
+                    and not card.source_entity_id and not card.meta and not card.image_url and not card.asset_id):
+                refs[card.source_fact_ids[0]] = (kind, card)
+    if not refs:
+        return {}
+    rows = await db.scalars(select(KBFact).where(
+        KBFact.space_id == source.space_id, KBFact.source_item_id == source.id,
+        KBFact.id.in_(refs), KBFact.source_version == source.source_version,
+        KBFact.review_status == "source_authoritative", KBFact.superseded_by_id.is_(None),
+    ))
+    bindings = {}
+    for row in rows:
+        kind, card = refs[row.id]
+        if _card_text(row, kind) == (card.title, card.description):
+            bindings[card.key] = [_card_signature(row.subject, row.label), _card_signature(card.title, card.description)]
+    return bindings
+
+
+async def refresh_source_cards(db, source, bindings):
+    """Match within the replacement only and recheck current visibility and owner wording."""
+    if not bindings:
+        return
+    await db.flush()
+    facts = await get_authoritative_facts(db, source.space_id, source.kb_id, product="yullo")
+    settings_row = await _locked_editor_settings(db, space_id=source.space_id)
+    settings = dict(settings_row.settings or {})
+    sections = dict(settings.get("appearance_applied_sections") or {})
+    changed = False
+    for section in applied_preview(settings).sections:
+        updated = False
+        for card in section.items:
+            binding = bindings.get(card.key)
+            if not binding or binding[1:] != [_card_signature(card.title, card.description)]:
+                continue
+            matches = [f for f in facts if f.source_item_id == source.id and
+                       f.source_version == source.source_version and _card_signature(f.subject, f.label) == binding[0]]
+            if len(matches) != 1 or matches[0].review_status != "source_authoritative":
+                continue
+            fact = matches[0]
+            kind, _, old_id = card.key.partition(":")
+            if list(map(str, card.source_fact_ids)) != [old_id] or card.meta or card.asset_id or card.image_url or card.source_chunks or card.source_entity_id:
+                continue
+            text = _card_text(fact, kind)
+            if not text or len(text[1]) > 240:
+                continue
+            card.title, card.description = text
+            card.key = f"{kind}:{fact.id}"
+            card.source_fact_ids = [fact.id]
+            updated = True
+        if updated:
+            sections[section.type.value] = section.model_dump(mode="json", by_alias=True)
+            changed = True
+    if changed:
+        settings_row.settings = {**settings, "appearance_applied_sections": sections}
 
 
 def merge_applied_sections(

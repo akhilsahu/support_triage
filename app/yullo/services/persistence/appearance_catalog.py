@@ -20,6 +20,7 @@ def _instagram_post(link):
 async def visual_works(db, space_id):
     images = await load_appearance_images(db, space_id=space_id, content=AppearancePreviewContent(sections=[]))
     films = {film.id: film for film in await gallery_videos(db, space_id)}
+    film_links = {film.source_url for film in films.values()}
     works = []
     seen = set()
     for key, source in images.sources.items():
@@ -48,7 +49,8 @@ async def visual_works(db, space_id):
             linked_post = _instagram_post(dest)
             if not label or (social and ('profile picture' in label.lower() or (not post and (image['url'] == cover or not linked_post)))):
                 continue
-            candidates.append(('photo', label, image['url']))
+            kind = 'film' if image.get('destinationUrl') in film_links else 'photo'
+            candidates.append((kind, label, image['url']))
         for kind, label, url in candidates:
             identifier = url or (film.url if film else None)
             if not identifier or identifier in seen or (not label and not post):
@@ -91,3 +93,51 @@ async def portfolio_passages(works, space_id, brief, limit=8):
                          'reference': {'sourceItemId': str(source.id), 'sourceVersion': source.source_version or 1,
                                        'chunkId': row['id']}})
     return passages
+
+
+async def imported_profile_gallery(db, space_id):
+    """Bind the first creator portfolio directly to eligible posts and their indexed evidence."""
+    from uuid import uuid5
+    from app.yullo.schemas.appearance_preview import AppearancePreviewSection
+    from app.yullo.services.sources.service import public_source_asset
+
+    images = await load_appearance_images(db, space_id=space_id, content=AppearancePreviewContent(sections=[]))
+    films = {film.source_url: film.id for film in await gallery_videos(db, space_id)}
+    cards, video_ids, seen = [], [], set()
+    for source in images.sources.values():
+        meta = source.source_metadata or {}
+        if meta.get('provenance') != 'instagram_public_embed' or meta.get('source_version') != source.source_version:
+            continue
+        doc = active_chunk_doc_id(source)
+        if not doc:
+            continue
+        rows = await asyncio.to_thread(get_vector_store().get_chunks_by_indices, str(space_id), doc, list(range(20)))
+        for image in (meta.get('assets') or {}).get('images') or []:
+            if not public_source_asset(image) or image.get('instagram_kind') not in {'p', 'reel'}:
+                continue
+            post = image.get('destination_url') or ''
+            asset = images.aliases.get(image.get('url'))
+            if not asset or post in seen:
+                continue
+            row = next((row for row in rows if post in row['text']), None)
+            if not row:
+                continue
+            seen.add(post)
+            caption = image.get('caption') or image['title']
+            lead, _, rest = caption.partition('\n')
+            if len(lead) > 120:
+                lead = lead[:119].rsplit(' ', 1)[0]
+                rest = caption[len(lead):].lstrip()
+            cards.append(dict(key=f'post:{uuid5(source.id, post)}', title=lead.strip(), description=rest.strip()[:240] or None,
+                              meta='Reel' if image['instagram_kind'] == 'reel' else 'Photo',
+                              source='grounded', sourceChunks=[dict(sourceItemId=source.id, sourceVersion=source.source_version, chunkId=row['id'])],
+                              assetId=asset['id'], imageUrl=asset['preview_url'], automaticImage=True))
+            if post in films:
+                video_ids.append(films[post])
+            if len(cards) == 12:
+                break
+        if len(cards) == 12:
+            break
+    if cards:
+        return AppearancePreviewSection.model_validate(dict(type='portfolio', heading='Posts and reels', items=cards,
+                                                           galleryVideoIds=video_ids))

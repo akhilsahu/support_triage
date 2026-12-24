@@ -51,6 +51,7 @@ class SourceDeleteRequest(BaseModel):
 
 class OnboardingProfileInputs(BaseModel):
     """Owner-only unfinished inputs; never authority for public profile fields."""
+    custom_handle: bool | None = None
     handle: str = Field("", max_length=50, pattern=r"^[a-z0-9_-]*$")
     website: str = Field("", max_length=500)
     presence: Literal["", "online", "physical", "both", "mobile"] = ""

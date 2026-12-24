@@ -88,11 +88,12 @@ async def _extract_and_persist_link_preview(
     await source_stream.emit_progress(db, space_id=space_id, source_id=item_id, progress=25, stage="Reading website content...")
 
     # Fetch and clean page content via shared Smart Scraper engine
-    scrape_res = await smart_scrape_url(
-        target_url,
+    from app.yullo.services.sources.dining import listing_media, zomato_listing_url
+    scrape_res, dining = await asyncio.gather(smart_scrape_url(
+        zomato_listing_url(target_url) or target_url,
         space_id=space_id,
         item_id=item_id,
-    )
+    ), listing_media(target_url, preview_version))
 
     domain = scrape_res.domain or urlparse(target_url).netloc.replace("www.", "") or target_url
     title = scrape_res.title or domain
@@ -101,7 +102,7 @@ async def _extract_and_persist_link_preview(
     provenance = scrape_res.provenance
     status = "unavailable"
 
-    # Chunk retrieval is active immediately; extracted facts still need approval.
+    # Search can start while structured extraction is still running.
     preview_doc_id = f'knowledge:{item_id}:v{preview_version}'
     indexing_status = None
     indexed_count = 0
@@ -148,7 +149,7 @@ async def _extract_and_persist_link_preview(
                 from app.yullo.services.sources.assets import register_source_assets
                 await register_source_assets(
                     db, prepared, user_id=user_id, space_id=space_id, source_id=item_id,
-                    source_version=preview_version,
+                    source_version=preview_version, source_inventory=page_assets, dining_media=dining,
                 )
                 indexed_count = await embed_and_store_chunks(
                     prepared, client_id=str(space_id), session_id=str(uuid.uuid4()),
@@ -180,6 +181,15 @@ async def _extract_and_persist_link_preview(
                           'client_id': str(space_id), 'filename': title,
                           'is_table': chunk.is_table, 'is_table_row': chunk.is_table_row},
             ) for chunk in prepared.chunks]
+            if indexing_status == "done":
+                # Use persisted chunk IDs for citations. Keep prepared text as a review-only fallback.
+                from app.orchestra.ai.knowledge.vector_store import get_vector_store
+                try:
+                    indexed = await asyncio.to_thread(get_vector_store().get_doc_chunks, str(space_id), preview_doc_id)
+                    if indexed:
+                        chunks = indexed
+                except Exception as exc:
+                    logger.warning("preview.chunk_lookup_failed source_id=%s error_type=%s", item_id, type(exc).__name__)
             try:
                 knowledge = await extract_chunk_knowledge(
                     chunks=chunks, doc_id=preview_doc_id,
@@ -258,7 +268,7 @@ async def _extract_and_persist_link_preview(
     kb_item.source_metadata = source_metadata
     kb_item.ingestion_status = status
 
-    # Fact rows remain review candidates even though chunks are already active.
+    # Preserve manual decisions when a preview is retried.
     db.add(kb_item)
 
     if facts:
@@ -278,19 +288,26 @@ async def _extract_and_persist_link_preview(
         existing_values = {(ef.subject.strip().casefold(), ef.label.strip().casefold(),
                             ef.value.strip().casefold()) for ef in existing_facts if ef.value}
 
+        from app.yullo.services.sources.fact_review import default_fact_key, supported_defaults
+        defaults = await supported_defaults(db, kb_item, facts) if indexing_status == "done" else set()
         for f in facts:
             val = (f.get("text") or "").strip()
             identity = (f['subject'].casefold(), f['label'].casefold(), val.casefold())
             if val and identity not in existing_values:
+                automatic = default_fact_key(f) in defaults
                 kbf = KBFact(
                     kb_id=kb_item.kb_id,
                     space_id=kb_item.space_id,
                     subject=f["subject"],
                     label=f["label"],
                     value=val,
-                    note=(f.get("evidence_excerpt") or "").strip(),
-                    review_status="extracted",
-                    verified=False,
+                    note=(f.get("note" if automatic else "evidence_excerpt") or "").strip(),
+                    review_status="source_authoritative" if automatic else "extracted",
+                    verified=automatic,
+                    maintenance_mode="auto_from_source" if automatic else None,
+                    source_doc_id=f.get("source_doc_id"),
+                    source_chunk_id=f.get("source_chunk_id") or None,
+                    source_page=f.get("source_page"),
                     source_item_id=kb_item.id,
                     source_filename=persisted_title,
                     source_version=preview_version,
@@ -314,7 +331,7 @@ async def _extract_and_persist_link_preview(
     if facts:
         await source_stream.emit_facts_streamed(
             db, space_id=space_id, source_id=item_id, facts=facts,
-            progress=90, stage='Page facts ready for review',
+            progress=90, stage='Page facts processed',
         )
 
     # Emit final completion through stream broadcaster

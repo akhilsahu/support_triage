@@ -220,6 +220,7 @@ class ReaderResource(StrictModel):
 
 
 class AppearanceSpaceSummary(StrictModel):
+    dining_media: dict = Field(default_factory=dict, alias="diningMedia")
     reader_resources: list[ReaderResource] = Field(default_factory=list, alias="readerResources")
     gallery_videos: list[GalleryVideo] = Field(default_factory=list, alias="galleryVideos")
     preview_page_details: SpacePageDetails | None = Field(default=None, alias="previewPageDetails")

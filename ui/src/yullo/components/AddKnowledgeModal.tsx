@@ -62,6 +62,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
   const [keepTogether, setKeepTogether] = useState(true);
 
   // Two-Stage Resumable Upload Flow state
+  const [waitForPreview, setWaitForPreview] = useState(false);
   const [uploadStage, setUploadStage] = useState<UploadStage>('select');
   const [uploadProgress, setUploadProgress] = useState(0);
 
@@ -79,6 +80,10 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
 
   useEffect(() => {
     setActiveTab(initialTab);
+    setSelectedFile(null);
+    setPollingSourceId(null);
+    setUploadedSource(null);
+    setWaitForPreview(false);
     setSourceUse(DEFAULT_SOURCE_USE);
     setUploadStage('select');
     setUploadProgress(0);
@@ -114,7 +119,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
 
   const isSubmitDisabled = isLoading || (
     activeTab === 'link' ? (linkStage === 'entry' && !url.trim()) :
-    activeTab === 'upload' ? (uploadStage === 'select' && !selectedFile) :
+    activeTab === 'upload' ? (uploadStage === 'processing' || uploadStage === 'full_processing') :
     activeTab === 'text' ? !textContent.trim() :
     activeTab === 'qna' ? (!question.trim() || !answer.trim()) :
     activeTab === 'images' ? (!images.some(image => image.status === 'queued' || image.status === 'failed') ||
@@ -124,13 +129,12 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
   const startRealProcessing = async (file?: File) => {
     const fileToProcess = file || selectedFile;
     if (!fileToProcess) return;
-    if (!sourceUse.ingest) {
+    if (!sourceUse.ingest || !waitForPreview) {
       setIsLoading(true); setErrorMsg(null);
       try {
         await onUploadFile(fileToProcess, sourceUse);
-        await onSourceChanged?.();
         onClose();
-      } catch { setErrorMsg('Could not save the original file. Please try again.'); }
+      } catch { setErrorMsg('Upload failed. Please try again.'); }
       finally { setIsLoading(false); }
       return;
     }
@@ -199,27 +203,10 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
     }
   };
 
-  const handleRunLinkInBackground = async () => {
-    if (!url || !url.trim()) return;
-    let formattedUrl = url.trim();
-    if (!/^https?:\/\//i.test(formattedUrl)) {
-      formattedUrl = `https://${formattedUrl}`;
-    }
-    setIsLoading(true);
-    setErrorMsg(null);
-    try {
-      await onAddLink(formattedUrl, urlTitle.trim() || undefined, true, sourceUse);
-      await onSourceChanged?.();
-      onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to start background preview');
-      setIsLoading(false);
-    }
-  };
-
   const uploadImages = async () => {
     setIsLoading(true); setErrorMsg(null);
     try {
+      let failed = false;
       for (const [index, image] of images.entries()) {
         if (image.status === 'submitted') continue;
         setImages(previous => previous.map((item, i) => i === index ? { ...item, status: 'uploading' } : item));
@@ -231,11 +218,13 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
           if (!id) throw new Error('Upload unavailable');
           setImages(previous => previous.map((item, i) => i === index ? { ...item, status: 'submitted' } : item));
         } catch {
+          failed = true;
           setErrorMsg('Some images could not be added. Retry keeps images already accepted.');
           setImages(previous => previous.map((item, i) => i === index ? { ...item, status: 'failed' } : item));
         }
       }
-      await onSourceChanged?.();
+      if (!failed) onClose();
+      else await onSourceChanged?.();
     } catch { setErrorMsg('Could not refresh the source list. Your uploaded images are retained.'); } finally { setIsLoading(false); }
   };
 
@@ -247,8 +236,8 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
 
     if (activeTab === 'upload') {
       if (uploadStage === 'select') {
-        if (!selectedFile) return;
-        startRealProcessing();
+        if (!selectedFile) { document.getElementById('file-upload-input')?.click(); return; }
+        await startRealProcessing();
         return;
       }
       if (uploadStage === 'preview') {
@@ -281,7 +270,6 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
         }
         const source = await onAddLink(formattedUrl, urlTitle.trim() || undefined, true, sourceUse);
         if (!source) throw new Error('Could not create the source');
-        await onSourceChanged?.();
         onClose();
         return;
       } else if (activeTab === 'text') {
@@ -303,31 +291,9 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
   };
 
   const handlePublishFileToAura = async () => {
-    if (!pollingSourceId) return;
-    setIsLoading(true);
-    setUploadStage('full_processing');
-    setUploadProgress(10);
-    setErrorMsg(null);
-    try {
-      // Mark as confirmed to trigger full ingestion job in the background
-      await yulloOnboardingApi.updateSource(pollingSourceId, { is_confirmed: true });
-      await onSourceChanged?.();
-      if (uploadedSource) {
-        onProcessingStarted?.({
-          ...uploadedSource,
-          is_confirmed: true,
-          status: 'processing',
-          stage: 'Preparing Aura search',
-          progress: 35,
-        });
-      }
-      onClose(); // Auto close to let user see background progress in AuraKnowledgeScreen
-    } catch (err: any) {
-      setUploadStage('preview');
-      setErrorMsg(err.message || 'Failed to start full ingestion');
-    } finally {
-      setIsLoading(false);
-    }
+    // Preview is optional. The upload already queued indexing with the chosen settings.
+    await onSourceChanged?.();
+    onClose();
   };
 
   const handleKeepBackgroundJob = () => {
@@ -555,8 +521,13 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
           {/* TAB 2: UPLOAD FILE (IN-MODAL DRAG SECTION REPLACED WITH PREVIEW CONTENT) */}
           {activeTab === 'upload' && (
             <div className="space-y-6">
+              {sourceUse.ingest && uploadStage === 'select' && <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={waitForPreview} disabled={isLoading} onChange={event => setWaitForPreview(event.target.checked)} className="accent-[var(--accent)]" />
+                Keep this window open for a preview
+              </label>}
               <input
                 type="file"
+                disabled={isLoading || uploadStage === 'processing'}
                 accept=".pdf,.docx,.txt,.md"
                 onChange={e => {
                   const file = e.target.files?.[0] || null;
@@ -581,10 +552,10 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
                   >
                     <Upload className="w-9 h-9 text-[var(--text-secondary)] group-hover:text-[var(--accent-ink)] mx-auto mb-3 transition-colors" />
                     <p className="text-[16px] font-semibold text-[var(--text-primary)] font-[Satoshi]">
-                      Click to upload or drag file here
+                      Choose a file
                     </p>
                     <p className="text-[13px] text-[var(--text-secondary)] mt-1.5">
-                      PDF, DOCX, TXT or Markdown · up to 20 MB
+                      PDF, DOCX, TXT or Markdown · up to 20 MB{sourceUse.ingest && !waitForPreview && ' · Processes in the background'}
                     </p>
                   </div>
                 </div>
@@ -756,7 +727,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div className="flex items-center gap-2.5 font-medium text-[var(--text-primary)]">
                           <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-ink)]" />
-                          <span>Fetching and scraping page content…</span>
+                          <span>Adding link…</span>
                         </div>
                         <button
                           type="button"
@@ -770,16 +741,16 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
                         </button>
                       </div>
                       <p className="text-[12px] leading-relaxed">
-                        Aura is downloading the page, harvesting metadata and assets, and extracting grounded facts. You can close this modal now and continue your work — a progress bar on top will show live status and notify you when ready.
+                        You can follow progress in Knowledge.
                       </p>
                     </div>
                   ) : (
                     <div className="p-4 bg-[var(--surface-soft)] border border-[var(--border)] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px] text-[var(--text-secondary)]">
                       <div className="flex items-center gap-2">
                         <Globe className="w-4 h-4 text-[var(--text-primary)] shrink-0" />
-                        <span className="font-medium text-[var(--text-primary)]">Preview page before Aura uses it</span>
+                        <span className="font-medium text-[var(--text-primary)]">{sourceUse.ingest ? 'Aura will process this page in the background.' : 'Save this link without processing it.'}</span>
                       </div>
-                      <span className="text-[12px] font-mono opacity-80 whitespace-nowrap">Automatic extraction</span>
+
                     </div>
                   )}
                 </div>
@@ -959,7 +930,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
                   }}
                 >
                   {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4.5 h-4.5 stroke-[3]" />}
-                  Add to Aura
+                  {activeTab === 'upload' ? 'Done' : 'Add to Aura'}
                 </button>
               </div>
             </>
@@ -972,16 +943,6 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
               >
                 Cancel
               </button>
-              {activeTab === 'link' && sourceUse.ingest && linkStage === 'entry' && !isLoading && (
-                <button
-                  type="button"
-                  onClick={handleRunLinkInBackground}
-                  disabled={isSubmitDisabled}
-                  className="w-full sm:w-auto px-5 h-[52px] rounded-xl border border-[var(--border)] text-[14px] font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-soft)] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  Add in background
-                </button>
-              )}
               {activeTab === 'link' && linkStage === 'entry' && isLoading && (
                 <button
                   type="button"
@@ -1008,7 +969,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
               >
                 {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                 {activeTab === 'images' ? (isLoading ? 'Uploading images…' : 'Upload images') : activeTab === 'upload'
-                  ? (isLoading ? 'Uploading…' : sourceUse.ingest ? 'Upload & process' : 'Save file')
+                  ? (isLoading ? 'Uploading…' : !selectedFile ? 'Choose file' : sourceUse.ingest ? 'Upload & process' : 'Save file')
                   : activeTab === 'link' 
                   ? (isLoading ? 'Saving…' : sourceUse.ingest ? 'Add to Aura' : 'Save source')
                   : (isLoading ? 'Saving…' : sourceUse.ingest ? 'Add to Aura' : 'Save source')}

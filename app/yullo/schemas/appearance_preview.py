@@ -56,7 +56,13 @@ class AppearancePreviewSection(StrictModel):
     gallery_video_ids: list[UUID] | None = Field(default=None, alias="galleryVideoIds", max_length=32)
     eyebrow: str | None = Field(default=None, max_length=60)
     heading: str = Field(min_length=1, max_length=100)
-    items: list[AppearancePreviewItem] = Field(max_length=4)
+    items: list[AppearancePreviewItem] = Field(max_length=12)
+
+    @model_validator(mode="after")
+    def validate_item_limit(self):
+        if self.type != PreviewSectionType.portfolio and len(self.items) > 4:
+            raise ValueError("At most four items per section outside the portfolio")
+        return self
 
 
 class AppearancePreviewContent(StrictModel):
@@ -111,6 +117,7 @@ class AppearanceRebuildLayoutResponse(StrictModel):
 
 class AppearanceEditorResponse(AppearanceResponse):
     editor_draft: AppearanceRebuildLayoutResponse | None = Field(default=None, alias="editorDraft")
+    unreadable_links: bool = Field(default=False, alias="unreadableLinks")
     waiting_for_knowledge: bool = Field(default=False, alias="waitingForKnowledge")
     appearance_initialized: bool = Field(default=False, alias="appearanceInitialized")
 

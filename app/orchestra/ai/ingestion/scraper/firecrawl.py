@@ -91,16 +91,16 @@ async def fetch_firecrawl(url: str, cfg: dict) -> FetchedPage:
             timeout=cfg['timeout_s'],
             transport=_transport,
         ) as client:
-            response = await client.post(
-                endpoint,
-                headers={"Authorization": f"Bearer {api_key}"},
-                json={
-                    "url": safe_url,
-                    "formats": ["markdown", "links"],
-                    "onlyMainContent": settings.FIRECRAWL_ONLY_MAIN_CONTENT,
-                    "timeout": max(1, min(300000, int(cfg['timeout_s'] * 1000) - 1000)),
-                },
-            )
+            headers = {"Authorization": f"Bearer {api_key}"}
+            payload = {
+                "url": safe_url,
+                "formats": ["markdown", "links"],
+                "onlyMainContent": settings.FIRECRAWL_ONLY_MAIN_CONTENT,
+                "timeout": max(1, min(300000, int(cfg['timeout_s'] * 1000) - 1000)),
+            }
+            response = await client.post(endpoint, headers=headers, json=payload)
+            if response.status_code == 410 and endpoint == "https://api.firecrawl.dev/v1/scrape":
+                response = await client.post("https://api.firecrawl.dev/v2/scrape", headers=headers, json=payload)
     except httpx.TimeoutException as exc:
         raise ScrapeError(
             "Deep Preview timed out.",

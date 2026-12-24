@@ -1,3 +1,4 @@
+import { spaceHandle } from './spaceHandle'
 import { useState, useEffect, useRef } from 'react'
 import { yulloOnboardingApi } from '../../api/onboarding'
 import { DraftSpace } from './YulloOnboarding'
@@ -5,7 +6,9 @@ import { Upload, AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react'
 
 export function ClaimStep({ draft, token, onContinue, onBack }: { draft: DraftSpace, token: string, onContinue: (d: DraftSpace) => void, onBack: () => void }) {
   const [name, setName] = useState(draft.name === 'My Space' ? '' : draft.name)
-  const [handle, setHandle] = useState(draft.handle.startsWith('draft-') ? '' : draft.handle)
+  const saved = draft.handle.startsWith('draft-') ? '' : draft.handle
+  const [manual, setHandle] = useState(saved)
+  const handle = manual || spaceHandle(name)
   
   const [handleStatus, setHandleStatus] = useState<'idle' | 'checking' | 'valid' | 'invalid'>('idle')
   const [handleReason, setHandleReason] = useState<string | null>(null)
@@ -21,12 +24,14 @@ export function ClaimStep({ draft, token, onContinue, onBack }: { draft: DraftSp
       return
     }
 
+    let active = true
     setHandleStatus('checking')
     clearTimeout(timerRef.current)
     
     timerRef.current = setTimeout(async () => {
       try {
         const res = await yulloOnboardingApi.validateHandle(handle)
+        if (!active) return
         if (res.valid) {
           setHandleStatus('valid')
           setHandleReason(null)
@@ -35,12 +40,13 @@ export function ClaimStep({ draft, token, onContinue, onBack }: { draft: DraftSp
           setHandleReason(res.reason || 'Invalid handle')
         }
       } catch (err: any) {
+        if (!active) return
         setHandleStatus('invalid')
         setHandleReason(err.message || 'Error checking handle')
       }
     }, 500)
     
-    return () => clearTimeout(timerRef.current)
+    return () => { active = false; clearTimeout(timerRef.current) }
   }, [handle, token])
 
   const handleContinue = async () => {

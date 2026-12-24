@@ -45,3 +45,28 @@ async def validate_handle_format_and_availability(
             return {"valid": False, "reason": "Handle is taken or temporarily reserved."}
             
     return {"valid": True, "reason": None}
+
+
+async def reserve_wizard_link(db, draft, owner_id, candidate, previous=None):
+    """Reserve only private wizard links. Never evict another Space during autosave."""
+    from datetime import timedelta
+    from sqlalchemy.exc import IntegrityError
+
+    if (draft.owner_user_id != owner_id or draft.product != "yullo" or draft.status != "draft"
+            or draft.current_step == "managed" or not candidate or candidate == draft.slug
+            or not (draft.slug.startswith("draft-") or draft.slug == previous)):
+        return False
+    result = await validate_handle_format_and_availability(db, candidate, owner_id)
+    if not result["valid"] or await db.scalar(select(Space.id).where(Space.slug == candidate)):
+        return False
+    try:
+        async with db.begin_nested():
+            draft.slug = candidate
+            draft.handle_reserved_until = datetime.utcnow() + timedelta(hours=72)
+            await db.flush()
+    except IntegrityError as error:
+        if getattr(error.orig, "sqlstate", None) != "23505" or "uq_space_product_slug" not in str(error.orig):
+            raise
+        await db.refresh(draft)
+        return False
+    return True

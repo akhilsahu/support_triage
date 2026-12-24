@@ -8,6 +8,7 @@ export interface SourceUseOptions {
 export const DEFAULT_SOURCE_USE: SourceUseOptions = { ingest: true, public_resource: false };
 
 export interface OnboardingProfileInputs {
+  custom_handle?: boolean | null;
   handle: string;
   website: string;
   presence: '' | 'online' | 'physical' | 'both' | 'mobile';

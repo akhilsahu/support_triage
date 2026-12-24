@@ -475,7 +475,7 @@ textarea.appearance-inline-input {
 .appearance-aura-section { padding-bottom: 10px; }.appearance-aura-chips { display:flex;flex-wrap:wrap;gap:7px;margin:14px 0; }.appearance-aura-chips button{min-height:36px;padding:0 10px;border:1px solid var(--border);border-radius:10px;font-size:12px;color:var(--text-secondary)}.appearance-aura-message{margin:10px 0;font-size:13px;line-height:1.5;color:var(--text-secondary)}.appearance-aura-input{min-height:52px;display:flex;align-items:center;border:1px solid var(--border);border-radius:12px;background:var(--surface-soft);padding:4px 5px 4px 14px}.appearance-aura-input:focus-within{border-color:var(--focus);box-shadow:0 0 0 4px var(--focus-soft)}.appearance-aura-input input{min-width:0;flex:1;background:transparent;outline:none;font-size:14px;color:var(--text-primary)}.appearance-aura-input button{width:40px;height:40px;display:grid;place-items:center;border-radius:9px;background:var(--text-primary);color:var(--canvas)}.appearance-aura-input button:disabled{opacity:.35}
 .appearance-aura-recommend { margin-top:14px; }.appearance-aura-recommend:hover:not(:disabled){border-color:var(--border-hover);background:var(--surface-soft)}.appearance-aura-recommend:disabled{opacity:.5}
 .appearance-mobile-modes { display:none; }
-.appearance-mobile-savebar { display:none; }
+.appearance-mobile-savebar, .appearance-mobile-visibility { display:none; }
 
 @media (max-width: 1199px) and (min-width: 900px) {
   .appearance-shell { grid-template-columns: minmax(0, 1fr) 300px; }
@@ -486,6 +486,8 @@ textarea.appearance-inline-input {
   .appearance-toolbar-title h1 { font-size:23px; }
   .appearance-toolbar-title p { margin-top:0; font-size:12px; }
   .appearance-toolbar-actions { display:none; }
+  .appearance-mobile-visibility { display:flex; flex:none; white-space:nowrap; }
+  .appearance-mobile-visibility button { min-height:44px; }
   .appearance-mobile-modes { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:12px 16px; padding:4px; border-radius:12px; background:var(--surface-soft); }
   .appearance-mobile-modes button { min-height:44px; border-radius:9px; color:var(--text-secondary); font-weight:600; }
   .appearance-mobile-modes button[aria-selected="true"] { background:var(--surface); color:var(--text-primary); box-shadow:0 1px 3px rgba(15,23,42,.08); }

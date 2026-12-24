@@ -5,7 +5,7 @@ import {
   FolderOpen, HelpCircle, Clock, MoreHorizontal, Trash2, Eye, RefreshCw, AlertCircle,
   CheckCircle2, Loader2, Check, X, Bell, Database
 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueries, useQueryClient } from '@tanstack/react-query';
 import { SourceDeletionMode, SourceFact, yulloOnboardingApi } from '../../api/onboarding';
 import { useSpaceEntities } from '../../api/entityQueries';
 import { formsApi } from '../../api/forms';
@@ -28,6 +28,7 @@ import { VectorChunksManagerModal } from '../../components/VectorChunksManagerMo
 export const AuraKnowledgeScreen: React.FC = () => {
   const { spaceId } = useParams<{ spaceId: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const [sources, setSources] = useState<SourceItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -83,15 +84,20 @@ export const AuraKnowledgeScreen: React.FC = () => {
   const [identityData, setIdentityData] = useState<any>(null);
   // Entity State
   const { data: entities = [], isLoading: isLoadingEntities, refetch: refetchEntities } = useSpaceEntities(spaceId || '');
-  const sourceIds = sources.map(source => `${source.id}:${source.source_version ?? 0}`).sort();
-  const { data: factGroups = [], isLoading: isLoadingFacts, isError: factsFailed, refetch: refetchFacts } = useQuery({
-    queryKey: ['yullo-knowledge-facts', spaceId, sourceIds],
-    enabled: Boolean(spaceId) && sources.length > 0,
-    queryFn: async () => Promise.all(sources.filter(source => !removedSourceIdsRef.current.has(source.id)).map(async source => ({
-      sourceId: source.id,
-      facts: await yulloOnboardingApi.getSourceFacts(spaceId!, source.id),
-    }))),
+  const factQueries = useQueries({
+    queries: sources.filter(source => !removedSourceIdsRef.current.has(source.id) &&
+      ['ready', 'ready_to_review'].includes(source.status)).map(source => ({
+        queryKey: ['yullo-knowledge-facts', spaceId, source.id, source.source_version, source.fact_extraction_status],
+        enabled: Boolean(spaceId),
+        queryFn: async () => ({ sourceId: source.id, facts: await yulloOnboardingApi.getSourceFacts(spaceId!, source.id) }),
+    })),
   });
+  const factGroups = factQueries.flatMap(q => q.data ? [q.data] : []);
+  const isLoadingFacts = factQueries.some(q => q.isLoading);
+  const factsFailed = factQueries.some(q => q.isError);
+  const refetchFacts = useCallback(() => queryClient.invalidateQueries({
+    queryKey: ['yullo-knowledge-facts', spaceId],
+  }), [queryClient, spaceId]);
   const { data: cleanupAlerts = [], refetch: refetchCleanupAlerts } = useQuery({
     queryKey: ['yullo-knowledge-cleanup-alerts', spaceId],
     enabled: Boolean(spaceId),
@@ -99,7 +105,8 @@ export const AuraKnowledgeScreen: React.FC = () => {
   });
   const visibleFacts = factGroups.flatMap(group => group.facts)
     .filter(fact => !removedSourceIdsRef.current.has(fact.source_item_id) && !['rejected', 'superseded'].includes(fact.review_status));
-  const confirmedFacts = visibleFacts.filter(fact => fact.verified);
+  visibleFacts.sort((a,b) => Number(a.verified) - Number(b.verified));
+  const pendingFacts = visibleFacts.filter(fact => fact.review_status === 'extracted');
   const sourceForFact = (fact: SourceFact) => sources.find(source => source.id === fact.source_item_id);
 
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
@@ -128,31 +135,57 @@ export const AuraKnowledgeScreen: React.FC = () => {
     fetchSources();
   }, [fetchSources]);
 
+  const sourceRevision = sources.map(s => [s.id, s.source_version, s.status, s.is_confirmed, s.fact_extraction_status].join(':')).sort().join('|');
+  useEffect(() => {
+    if (!spaceId || isLoading) return;
+    for (const queryKey of [['yullo', 'appearance', spaceId], ['yullo', 'appearance-live-preview', spaceId],
+      ['identity', spaceId], ['yullo-home']]) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+  }, [spaceId, sourceRevision, isLoading, queryClient]);
+
   const hasProcessingSource = sources.some(source =>
-    ['uploaded', 'queued', 'running', 'processing', 'parsing_preview'].includes(source.status)
+    ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(source.status)
   );
 
   useEffect(() => {
     const currentProcessing = new Set(
       sources
-        .filter(s => ['uploaded', 'queued', 'running', 'processing', 'parsing_preview'].includes(s.status))
+        .filter(s => ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(s.status))
         .map(s => s.id)
     );
+    if (sources.some(s => processingSourceIdsRef.current.has(s.id) && !currentProcessing.has(s.id))) {
+      void Promise.all([refetchEntities(), refetchCleanupAlerts()]);
+    }
     processingSourceIdsRef.current = currentProcessing;
-  }, [sources]);
+  }, [sources, refetchEntities, refetchCleanupAlerts]);
 
   useEffect(() => {
     if (!spaceId || !hasProcessingSource) return;
 
     const url = yulloOnboardingApi.streamSpaceSourcesUrl(spaceId);
     const eventSource = new EventSource(url, { withCredentials: true });
+    let lastUpdate = Date.now();
+    let active = true;
+    let checking = false;
+    const fallback = window.setInterval(async () => {
+      if (checking || Date.now() - lastUpdate < 8000) return;
+      checking = true;
+      const observed = lastUpdate;
+      try {
+        const latest = await yulloOnboardingApi.getSpaceSources(spaceId);
+        if (active && lastUpdate === observed) setSources(latest.filter((s: SourceItem) => !removedSourceIdsRef.current.has(s.id)));
+      } catch { /* Retain last good state until the stream or next refresh succeeds. */ }
+      finally { checking = false; }
+    }, 5000);
 
     eventSource.addEventListener('update', (e) => {
       try {
         const next = (JSON.parse(e.data) as SourceItem[]).filter(source => !removedSourceIdsRef.current.has(source.id));
+        lastUpdate = Date.now();
         setSources(next);
-        if (!next.some(source => ['uploaded', 'queued', 'running', 'processing', 'parsing_preview'].includes(source.status))) {
-          Promise.all([refetchEntities(), refetchFacts()]).catch(console.error);
+        if (!next.some(source => ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(source.status))) {
+
           eventSource.close();
         }
       } catch (err) {
@@ -168,6 +201,8 @@ export const AuraKnowledgeScreen: React.FC = () => {
     });
 
     return () => {
+      active = false;
+      window.clearInterval(fallback);
       eventSource.close();
     };
   }, [spaceId, hasProcessingSource, refetchEntities, refetchFacts]);
@@ -176,21 +211,23 @@ export const AuraKnowledgeScreen: React.FC = () => {
   const handleAddLink = async (url: string, title?: string, background: boolean = true, options?: SourceUseOptions) => {
     if (!spaceId) return;
     const source = await yulloOnboardingApi.addSourceUrl(url, 'url', spaceId, title, background, options);
-    await fetchSources();
+    if (source?.id) setSources(previous => [source, ...previous.filter(item => item.id !== source.id)]);
+    else await fetchSources();
     return source;
   };
 
   const handleUploadFile = async (file: File, options?: SourceUseOptions) => {
     if (!spaceId) return;
     const res = await yulloOnboardingApi.addSourceFile(file, spaceId, options);
-    await fetchSources();
+    setSources(previous => [res, ...previous.filter(item => item.id !== res.id)]);
     return res.id;
   };
 
   const handleAddText = async (title: string, text: string, options?: SourceUseOptions) => {
     if (!spaceId) return;
-    await yulloOnboardingApi.addSourceText(text, spaceId, title, options);
-    await fetchSources();
+    const source = await yulloOnboardingApi.addSourceText(text, spaceId, title, options);
+    if (source?.id) setSources(previous => [source, ...previous.filter(item => item.id !== source.id)]);
+    else await fetchSources();
   };
 
   // Handlers for Source Review & Removal
@@ -344,11 +381,11 @@ export const AuraKnowledgeScreen: React.FC = () => {
     : 'Presence not set';
 
   const activeProcessingSources = sources.filter(s =>
-    ['uploaded', 'queued', 'running', 'processing', 'parsing_preview'].includes(s.status)
+    ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(s.status)
   );
 
   const readyPreviewSources = sources.filter(s =>
-    factGroups.some(group => group.sourceId === s.id && group.facts.some(fact => fact.review_status === 'extracted')) &&
+    s.is_confirmed !== false && factGroups.some(group => group.sourceId === s.id && group.facts.some(fact => fact.review_status === 'extracted')) &&
     ['ready', 'ready_to_review'].includes(s.status) &&
     !dismissedPreviewIds.has(s.id)
   );
@@ -536,14 +573,14 @@ export const AuraKnowledgeScreen: React.FC = () => {
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-[Satoshi] font-semibold text-[14px] text-[var(--text-primary)]">
-                                Facts ready for review
+                                {pendingFacts.filter(f => f.source_item_id === readySource.id).length} to review
                               </span>
                               <span className="text-[12px] px-2 py-0.5 rounded-md bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] font-mono truncate max-w-[220px]">
                                 {displayTitle}
                               </span>
                             </div>
                             <p className="text-[13px] text-[var(--text-secondary)] mt-0.5">
-                              Check the facts Aura found in this source.
+                              Check details Aura couldn’t verify automatically.
                             </p>
                           </div>
                         </div>
@@ -558,17 +595,14 @@ export const AuraKnowledgeScreen: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={async () => {
-                              await handleConfirmAllFacts(readySource.id);
-                              setDismissedPreviewIds(prev => new Set([...prev, readySource.id]));
-                            }}
+                            onClick={() => handleOpenReview(readySource)}
                             className="px-4 py-2 rounded-xl text-[13px] font-bold shadow-xs hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer flex items-center gap-1.5"
                             style={{
                               backgroundColor: 'var(--accent-solid)',
                               color: 'var(--accent-on-solid)'
                             }}
                           >
-                            <Check className="w-3.5 h-3.5 stroke-[3]" /> Approve all facts
+                            <Check className="w-3.5 h-3.5 stroke-[3]" /> Review details
                           </button>
                           <button
                             type="button"
@@ -684,7 +718,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
                                   <span className="text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
                                     Ready
                                   </span>
-                                ) : ['uploaded', 'queued', 'running', 'processing', 'parsing_preview'].includes(source.status) ? (
+                                ) : ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(source.status) ? (
                                   <button
                                     onClick={() => setProcessingSource(source)}
                                     className="text-[12px] font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1.5 hover:underline cursor-pointer border-none bg-transparent p-0 text-left"
@@ -694,10 +728,10 @@ export const AuraKnowledgeScreen: React.FC = () => {
                                       {source.stage || 'Processing'} {source.progress != null ? `${source.progress}%` : ''}
                                       {source.eta_seconds != null && source.eta_seconds > 0
                                         ? ` · about ${source.eta_seconds < 60 ? `${source.eta_seconds}s` : `${Math.ceil(source.eta_seconds / 60)}m`} left`
-                                        : ' · Review when ready'}
+                                        : ' · Working in the background'}
                                     </span>
                                   </button>
-                                ) : source.status === 'stored' ? <span className="text-xs text-[var(--text-secondary)]">Saved without ingestion</span> : source.status === 'ready_to_review' || source.is_confirmed === false ? (
+                                ) : source.status === 'stored' ? <span className="text-xs text-[var(--text-secondary)]">Saved without ingestion</span> : source.is_confirmed === false ? <span className="text-xs text-[var(--text-secondary)]">Paused</span> : source.status === 'ready_to_review' ? (
                                   <button
                                     onClick={() => handleOpenReview(source)}
                                     className="text-[12px] font-medium text-amber-700 dark:text-amber-400 hover:underline cursor-pointer"
@@ -860,7 +894,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
 
                   <section className="border-t border-[var(--border)] pt-5">
                     <h3 className="text-[16px] font-semibold">Facts · {visibleFacts.length}</h3>
-                    <p className="mt-1 text-[13px] text-[var(--text-secondary)]">{confirmedFacts.length} confirmed. Open a source to review its details.</p>
+                    <p className="mt-1 text-[13px] text-[var(--text-secondary)]">{visibleFacts.length - pendingFacts.length} accepted · {pendingFacts.length} to review</p>
                     {isLoadingFacts && sources.length > 0 ? (
                       <p className="mt-3 text-[14px] text-[var(--text-secondary)]">Loading facts…</p>
                     ) : factsFailed ? (
@@ -875,7 +909,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
                             <div key={fact.id} className="py-3">
                               <p className="text-[14px] leading-relaxed">{fact.subject} — {fact.label}: {fact.value}</p>
                               <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-secondary)]">
-                                <span>{fact.verified ? 'Confirmed' : 'Needs review'}{source?.is_confirmed === false ? ' · Source paused' : ''}</span>
+                                <span>{fact.automatically_used && fact.verified ? 'Used by default' : fact.verified ? 'Confirmed' : 'Needs review'}{source?.is_confirmed === false ? ' · Source paused' : ''}</span>
                                 {source && <button type="button" onClick={() => handleOpenReview(source)} className="text-[var(--accent-ink)] underline">{source.title || 'View source'}{fact.source_page ? ` · Page ${fact.source_page}` : ''}</button>}
                               </div>
                             </div>
@@ -1048,7 +1082,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
         sourceId={deleteConfirmSource?.id}
         sourceTitle={deleteConfirmSource?.title || deleteConfirmSource?.content_ref}
         sourceVersion={deleteConfirmSource?.source_version}
-        isProcessing={Boolean(deleteConfirmSource && ['uploaded', 'queued', 'running', 'processing', 'parsing_preview'].includes(deleteConfirmSource.status))}
+        isProcessing={Boolean(deleteConfirmSource && ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(deleteConfirmSource.status))}
         isDeleting={isDeletingSource}
         onConfirm={async (mode, expectedSourceVersion) => {
           if (!deleteConfirmSource) return;
@@ -1080,7 +1114,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
         isOpen={!!processingSource}
         onClose={() => setProcessingSource(null)}
         source={sources.find(s => s.id === processingSource?.id) || processingSource}
-        onConfirmAll={handleConfirmAllFacts}
+        onConfirmAll={readyPreviewSources.some(s => s.id === processingSource?.id) ? handleConfirmAllFacts : undefined}
       />
 
       {/* Source Excerpt Modal */}

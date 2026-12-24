@@ -1,3 +1,4 @@
+import { spaceHandle } from './onboarding/spaceHandle';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -123,19 +124,16 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
     title: '',
   });
 
+  const generatedHandle = spaceHandle(displayName, draftId);
   const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const nameVal = e.target.value;
     setDisplayName(nameVal);
     setShowGeneratePrompt(true);
 
-    if (!customHandle.current) {
+    const next = spaceHandle(nameVal, draftId);
+    if (!customHandle.current && next !== generatedHandle) {
       setHandleStatus(null);
-      const generatedSlug = nameVal
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .substring(0, 40) || 'space';
-      setHandle(generatedSlug);
+      setHandle(next);
     }
   };
 
@@ -213,13 +211,26 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
     const timer = setTimeout(async () => {
       try {
         const res = await yulloOnboardingApi.validateHandle(handle);
-        if (active) setHandleStatus({ valid: res.valid, reason: res.reason });
+        if (!active) return;
+        if (!customHandle.current && handle === generatedHandle && !res.valid && /taken|reserved/i.test(res.reason || '')) {
+          const base = generatedHandle.slice(0, 45).replace(/-+$/, '');
+          for (const n of [2, 3, 4]) {
+            const candidate = base + '-' + n;
+            const result = await yulloOnboardingApi.validateHandle(candidate);
+            if (!active || customHandle.current) return;
+            if (result.valid) {
+              setHandle(candidate);
+              return;
+            }
+          }
+        }
+        setHandleStatus({ valid: res.valid, reason: res.reason });
       } catch {
         if (active) setHandleStatus({ valid: false, reason: 'Couldn’t check this link. Try editing it again.' });
       }
     }, 300);
     return () => { active = false; clearTimeout(timer); };
-  }, [handle]);
+  }, [handle, generatedHandle]);
 
   // Opening or refreshing either route must never delete an unfinished draft.
   useEffect(() => {
@@ -236,8 +247,11 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
         const savedHandle = identity?.slug && !identity.slug.startsWith('draft-') ? identity.slug : '';
         setDisplayName(savedName === 'My Space' ? '' : savedName);
         const inputs = freshDraft.profile_inputs;
-        setHandle(inputs?.handle ?? (claimedHandle || savedHandle));
-        customHandle.current = Boolean(inputs?.handle ?? (claimedHandle || savedHandle));
+        const generated = spaceHandle(savedName === 'My Space' ? '' : savedName, freshDraft.id);
+        const existing = inputs?.handle || claimedHandle || savedHandle;
+        customHandle.current = Boolean(existing && (claimedHandle ||
+          (inputs?.custom_handle ?? (existing !== generated))));
+        setHandle(customHandle.current ? existing : generated);
         if (identity) {
           setPurpose(identity.purpose);
           setPurposeSelected(Boolean(savedName && savedName !== 'My Space'));
@@ -270,7 +284,7 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
           description_source: aboutState.source,
           category: categoryState.value.trim(),
           category_source: categoryState.source,
-          profile_inputs: { handle, website: officialWebsite, presence },
+          profile_inputs: { handle, custom_handle: customHandle.current, website: officialWebsite, presence },
         });
       } catch {
         setError('Autosave failed. Keep this page open and try again.');
@@ -408,7 +422,7 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
     space_id: draftId!, name: displayName.trim(), purpose,
     description: aboutState.value.trim(), description_source: aboutState.source,
     category: categoryState.value.trim(), category_source: categoryState.source,
-    profile_inputs: { handle, website: officialWebsite, presence },
+    profile_inputs: { handle, custom_handle: customHandle.current, website: officialWebsite, presence },
   });
 
   async function keepAndStartAnother() {
@@ -528,12 +542,20 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
                 <div className="flex min-h-14 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]">
                   <span className="text-base text-[var(--text-muted)]">yullo.co/</span>
                   <input id="space-handle" name="handle" autoComplete="off" spellCheck={false} value={handle} maxLength={50}
-                    onChange={event => { customHandle.current = true; setHandleStatus(null); setHandle(event.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '')); }}
+                    onChange={event => {
+                      const value = event.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+                      if (value !== handle) {
+                        customHandle.current = Boolean(value);
+                        setHandleStatus(null);
+                        setHandle(value);
+                      }
+                    }}
+                    onBlur={() => { if (!handle) setHandle(spaceHandle(displayName, draftId)); }}
                     aria-describedby="handle-status" aria-invalid={handleStatus?.valid === false}
                     className="min-w-0 flex-1 bg-transparent py-4 text-base outline-none" />
                 </div>
                 <p id="handle-status" role="status" className="mt-2 text-sm text-[var(--text-secondary)]">
-                  {!handle ? 'Choose a link for your Space.' : !handleStatus ? 'Checking availability…' : handleStatus.valid ? 'This link is available. You can edit it.' : handleStatus.reason}
+                  {!handle ? (displayName.trim() ? 'Use letters a–z or numbers for your link.' : 'Your link will follow your Space name.') : !handleStatus ? 'Checking availability…' : handleStatus.valid ? 'This link is available. You can edit it.' : handleStatus.reason}
                 </p>
               </div>
               <details className="rounded-xl border border-[var(--border)] px-4">

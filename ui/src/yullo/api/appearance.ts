@@ -14,6 +14,7 @@ import {
 export interface AppearanceSpaceSummary {
   readerResources?: (NonNullable<PublicSpace['readerResources']>[number] & { public_resource?: boolean; resource_revision?: number; source_version?: number })[]
   previewPageDetails?: PublicSpace['pageDetails']
+  diningMedia?: PublicSpace['diningMedia']
   galleryVideos?: PublicSpace['galleryVideos']
   upcomingEvents?: PublicSpace['upcomingEvents']
   previewBookingLinks?: { id: string; label: string; url: string; visibleOnPage: boolean }[]
@@ -67,6 +68,7 @@ export interface AppearanceResponse {
   revision: number
   editorDraft?: AppearanceRebuildLayoutResponse | null
   appearanceInitialized?: boolean
+  unreadableLinks?: boolean
   waitingForKnowledge?: boolean
 }
 

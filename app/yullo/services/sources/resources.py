@@ -2,6 +2,7 @@
 import logging
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
+from uuid import uuid5
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -137,11 +138,27 @@ def _source_query(space_id):
     )
 
 
+async def only_unreadable_links(db, space_id):
+    statuses = (await db.execute(_source_query(space_id).with_only_columns(
+        KnowledgeBaseItem.item_type, KnowledgeBaseItem.ingestion_status
+    ).where(KnowledgeBaseItem.ingestion_status != "stored").distinct())).all()
+    return bool(statuses) and all(kind == "url" and status in {"unavailable", "failed", "insufficient_context"}
+                                  for kind, status in statuses)
+
+
 async def has_pending_sources(db, space_id):
     pending = _source_query(space_id).where(KnowledgeBaseItem.ingestion_status.in_(
         ("uploaded", "queued", "pending", "parsing_preview", "processing")
     ))
-    return bool(await db.scalar(select(pending.exists())))
+    from app.orchestra.ai.db_utils.source_loader import active_chunk_doc_id
+    from app.yullo.services.sources.service import public_source_asset
+    for item in (await db.scalars(pending)).all():
+        meta = item.source_metadata or {}
+        media = meta.get('dining_media') or {}
+        if not (item.item_type == 'url' and media.get('menus') and media.get('version') == (item.source_version or 1)
+                and meta.get('indexing_status') == 'done' and active_chunk_doc_id(item) and public_source_asset(meta)):
+            return True
+    return False
 
 
 async def gallery_videos(db, space_id):
@@ -171,6 +188,16 @@ async def gallery_videos(db, space_id):
         direct = urlsplit(original).path.lower().endswith((".mp4", ".webm", ".m4v", ".ogv"))
         assets = meta.get("assets") or {}
         current = meta.get("source_version") == (source.source_version or 1)
+        if current:
+            for image in assets.get("images") or []:
+                if not isinstance(image, dict) or not public_source_asset(image) or image.get("instagram_kind") != "reel":
+                    continue
+                post = safe_image_url(image.get("destination_url"))
+                video = safe_image_url(image.get("video_url"))
+                poster = safe_image_url(image.get("url"))
+                if post and video and poster and urlsplit(video).scheme == "https":
+                    videos[post] = GalleryVideo(id=str(uuid5(source.id, post)), title=image.get("title") or "Reel",
+                                                url=video, sourceUrl=post, poster=poster)
         url = original if direct else None
         if not direct and current:
             url = safe_image_url(assets.get("primary_video_url"))

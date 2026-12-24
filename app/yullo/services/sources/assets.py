@@ -28,7 +28,7 @@ def _destination(value, base):
 
 
 async def register_source_assets(db, prepared, *, user_id, space_id, source_id,
-                                 source_version, job_id=None, lease_token=None):
+                                 source_version, job_id=None, lease_token=None, source_inventory=None, dining_media=None):
     """Register a complete revision before indexing; caller owns the transaction."""
     if type(source_version) is not int or source_version < 1:
         raise ValueError('A positive source revision is required')
@@ -59,7 +59,8 @@ async def register_source_assets(db, prepared, *, user_id, space_id, source_id,
         ))
         return identifier
 
-    source_inventory = (source.source_metadata or {}).get('assets') or {}
+    if source_inventory is None:
+        source_inventory = (source.source_metadata or {}).get('assets') or {}
     if not isinstance(source_inventory, dict):
         source_inventory = {}
     for chunk in [*prepared.chunks, None]:
@@ -112,6 +113,10 @@ async def register_source_assets(db, prepared, *, user_id, space_id, source_id,
         KnowledgeSourceAsset.id.not_in(list(rows)),
     ))
     metadata = {**(source.source_metadata or {}), 'asset_registry_version': source_version}
+    if dining_media:
+        metadata['dining_media'] = dining_media
+        metadata['source_version'] = source_version
+        metadata['assets'] = source_inventory
     metadata.pop('pdf_figures', None)
     if prepared.document.extension == '.pdf' and prepared.document.metadata.get('pdf_figures'):
         metadata['pdf_figures'] = prepared.document.metadata['pdf_figures']

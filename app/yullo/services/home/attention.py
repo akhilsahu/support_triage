@@ -38,7 +38,7 @@ def build_attention(snapshot: HomeSnapshot) -> List[YulloHomeAttention]:
                     spaceName=space.name,
                     kind="knowledge_conflict",
                     title=f"{review_count} extracted facts need review",
-                    detail="Aura has extracted new facts but needs your approval before using them.",
+                    detail="Check details Aura couldn’t verify automatically.",
                     action=YulloHomeAttentionAction(
                         kind="review_knowledge",
                         label="Review facts",

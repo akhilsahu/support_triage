@@ -19,6 +19,7 @@ export interface PublicSpace {
   readerResources?: { id: string; title: string; kind: "pdf" | "image"; pageCount?: number | null; href: string }[]
   ownerPreview?: boolean
   draftChat?: boolean
+  diningMedia?: Record<string, { version: number; menus: Record<string, string[]>; photos: string[] }>
   galleryVideos?: GalleryVideo[]
   upcomingEvents?: UpcomingEvent[]
   pageDetails?: { spaceType: string; typeLabel?: string | null; startsAt?: string | null; endsAt?: string | null; locationLabel?: string | null; locationUrl?: string | null; latitude?: number | null; longitude?: number | null; isRemote?: boolean } | null

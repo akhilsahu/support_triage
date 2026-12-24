@@ -46,9 +46,9 @@ export const AppearancePreviewSectionSchema = z
     galleryVideoIds: z.array(z.string().uuid()).max(32).nullable().optional(),
     eyebrow: z.string().max(60).nullable().optional(),
     heading: z.string().min(1).max(100),
-    items: z.array(AppearancePreviewItemSchema).max(4),
+    items: z.array(AppearancePreviewItemSchema).max(12),
   })
-  .strict();
+  .strict().refine(section => section.type === 'portfolio' || section.items.length <= 4);
 
 export type AppearancePreviewSection = z.infer<typeof AppearancePreviewSectionSchema>;
 

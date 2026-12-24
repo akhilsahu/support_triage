@@ -30,7 +30,7 @@ export function SpaceDashboard() {
   const ownerId = useYulloAppStore(state => state.user?.id);
   const [discoveryError, setDiscoveryError] = useState<{ spaceId: string; message: string } | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
-  const [publicationError, setPublicationError] = useState<{ spaceId?: string; revision?: number; message: string } | null>(null);
+  const [publicationNotice, setPublicationNotice] = useState<{ spaceId?: string; error?: boolean; message: string } | null>(null);
   const [isEntityManagerOpen, setIsEntityManagerOpen] = useState(false);
   const [isVectorChunksOpen, setIsVectorChunksOpen] = useState(false);
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
@@ -49,19 +49,26 @@ export function SpaceDashboard() {
 
   const queryClient = useQueryClient();
   const toggleLiveMutation = useMutation({
-    mutationFn: (live: boolean) => formsApi.toggleLive(spaceId!, live),
-    onMutate: () => setPublicationError(null),
-    onSuccess: (data) => {
+    mutationFn: (live: boolean) => formsApi.toggleLive(spaceId!, live, live),
+    onMutate: () => setPublicationNotice(null),
+    onSuccess: (data, live) => {
+      setPublicationNotice({ spaceId, message: live ? "Your Space is live. Anyone with the link can open it." : "Your Space is private. Visitors can no longer open the link." });
       queryClient.setQueryData(['identity', spaceId], data);
       void queryClient.invalidateQueries({ queryKey: ['yullo', 'appearance', spaceId] });
       void queryClient.invalidateQueries({ queryKey: hierarchyKey(ownerId) });
       void queryClient.invalidateQueries({ queryKey: ['yullo-home'] });
       void queryClient.invalidateQueries({ queryKey: ['yullo-public-directory'] });
     },
-    onError: error => {
-      const detail = isAxiosError(error) && error.response?.status === 409 ? error.response.data?.detail : null;
+    onError: (error, live) => {
+      const response = isAxiosError(error) ? error.response : undefined;
+      const detail = [409, 422].includes(response?.status ?? 0) ? response?.data?.detail : undefined;
+      const reason = typeof detail === 'string' ? detail : typeof detail?.message === 'string' ? detail.message : undefined;
+      const action = live ? 'Could not make this Space live.' : 'Could not make this Space private.';
+      const nextStep = reason === 'This draft uses details that are no longer public.'
+        ? 'Open Studio and remove or replace the details that can no longer be shared.'
+        : reason || 'Try again. If the problem continues, reload this page.';
       void queryClient.invalidateQueries({ queryKey: ['identity', spaceId] });
-      setPublicationError({ spaceId, revision: identity?.revision, message: typeof detail === 'string' ? detail : 'Could not update visibility. Try again shortly.' });
+      setPublicationNotice({ spaceId, error: true, message: `${action} ${nextStep}` });
     },
   });
 
@@ -145,9 +152,9 @@ export function SpaceDashboard() {
           {identity?.slug?.startsWith('draft-') && (
             <Link className="inline-flex min-h-11 items-center text-[var(--accent-ink)] underline" to={`/yullo/spaces/${spaceId}/identity/edit`}>Set a public address to go live</Link>
           )}
-          {identity?.slug && publicPath && (
+          {identity && spaceId && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mt-3">
-              <div className="inline-flex min-w-0 max-w-full items-center gap-1">
+              {publicPath && <div className="inline-flex min-w-0 max-w-full items-center gap-1">
                 <a
                   href={`/${publicPath}`}
                   target="_blank"
@@ -162,7 +169,7 @@ export function SpaceDashboard() {
                   branch.every(node => node.active && node.status === 'live') && (
                     <CopyProfileLink compact key={publicPath} spaceId={spaceId} url={new URL('/' + publicPath, window.location.origin).href} />
                   )}
-              </div>
+              </div>}
 
               <div className="flex items-center gap-2">
                 <span className={`flex items-center gap-1.5 text-[14px] font-[Instrument_Sans] font-medium ${isLive ? 'text-[#10b981]' : 'text-[var(--text-secondary)]'}`}>
@@ -172,16 +179,19 @@ export function SpaceDashboard() {
                     <><span className="w-2 h-2 rounded-full border border-current"></span> Private</>
                   )}
                 </span>
-                
-                <button
-                  onClick={() => toggleLiveMutation.mutate(!isLive)}
+                <button type="button" onClick={() => toggleLiveMutation.mutate(!isLive)}
                   disabled={toggleLiveMutation.isPending || discoveryMutation.isPending}
-                  className="text-[13px] font-[Instrument_Sans] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors disabled:opacity-50 ml-1"
-                >
-                  [{isLive ? 'Hide' : 'Make live'}]
+                  className="inline-flex min-h-8 shrink-0 items-center rounded-md px-2 text-xs font-semibold text-[var(--accent-solid)] hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50">
+                  {toggleLiveMutation.isPending ? 'Updating…' : isLive ? 'Make private' : 'Make live'}
                 </button>
               </div>
             </div>
+          )}
+          {publicationNotice && publicationNotice.spaceId === spaceId && (
+            <p role={publicationNotice.error ? 'alert' : 'status'}
+              className={`mt-2 text-sm ${publicationNotice.error ? 'text-[var(--critical)]' : 'text-[var(--text-secondary)]'}`}>
+              {publicationNotice.message}
+            </p>
           )}
           {identity && spaceId && <div className="mt-5 max-w-sm border-t border-[var(--border)] pt-4">
             <div className="flex items-center gap-2">
@@ -198,13 +208,13 @@ export function SpaceDashboard() {
                 </span>
               </button>
             </div>
-            <p id={`app-discovery-description-${spaceId}`} className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{discoveryMutation.isPending ? 'Saving discovery setting…' : 'When this is off, anyone with the live link can still open the page. Choose Hide to make it private.'}</p>
+            <p id={`app-discovery-description-${spaceId}`} className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{discoveryMutation.isPending ? 'Saving discovery setting…' : 'When this is off, anyone with the live link can still open the page. Choose Make private next to the Space link to hide the page.'}</p>
             {discoveryError?.spaceId === spaceId && <p role="alert" className="mt-2 text-xs text-[var(--critical)]">{discoveryError.message}</p>}
           </div>}
         </div>
         </div>
 
-        {publicationError && publicationError.spaceId === spaceId && publicationError.revision === identity?.revision && <p role="alert" className="mb-5 text-sm text-[var(--critical)]">{publicationError.message}</p>}
+
         {isChild && <section className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
           <p className="flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)]">{isEvent && <CalendarDays size={16} aria-hidden="true" />}{currentNode.space_type.charAt(0).toUpperCase() + currentNode.space_type.slice(1)} · Part of {branch[branch.length - 2]?.name}</p>
           <p className="mt-2 text-xs text-[var(--text-secondary)]">Changes here apply only to this {itemLabel}.</p>

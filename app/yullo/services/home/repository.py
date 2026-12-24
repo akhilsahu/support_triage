@@ -329,11 +329,19 @@ class HomeSnapshotRepository:
         if not space_ids:
             return {}
             
+        from app.orchestra.ai.db_utils.source_loader import chunk_source_enabled_condition
         stmt = (
             select(KBFact.space_id, func.count(KBFact.id).label("count"))
+            .join(KnowledgeBaseItem, KnowledgeBaseItem.id == KBFact.source_item_id)
             .where(
                 KBFact.space_id.in_(space_ids),
-                KBFact.review_status == 'extracted' # Only ones needing review
+                KBFact.review_status == 'extracted',
+                KnowledgeBaseItem.space_id == KBFact.space_id,
+                KnowledgeBaseItem.ingestion_status.in_(('ready', 'ready_to_review')),
+                chunk_source_enabled_condition(),
+                KBFact.superseded_by_id.is_(None),
+                func.coalesce(KBFact.source_version, KnowledgeBaseItem.source_version, 1)
+                    == func.coalesce(KnowledgeBaseItem.source_version, 1),
             )
             .group_by(KBFact.space_id)
         )

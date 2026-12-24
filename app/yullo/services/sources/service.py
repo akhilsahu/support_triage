@@ -62,7 +62,7 @@ class SourceService:
         source_version: int, doc_id: str, chunk_count: int, page_count: int,
         job_id: UUID | None = None, lease_token: UUID | None = None,
     ) -> bool:
-        """Make a completed index active without approving any extracted facts."""
+        """Activate a completed index and its unambiguous listed amounts."""
         if (type(source_version) is not int or source_version < 1
             or type(chunk_count) is not int or chunk_count < 1
             or type(page_count) is not int or page_count < 1
@@ -93,6 +93,9 @@ class SourceService:
         metadata.update(indexing_status='done', indexed_source_version=source_version,
                         chunk_count=chunk_count, page_count=page_count,
                         chunks_enabled=enabled, is_confirmed=enabled)
+        item.indexed_doc_id = doc_id
+        item.published_version = source_version
+        item.source_metadata = metadata
         from app.yullo.config.inference import get_knowledge_features
         if (enabled and item.item_type == "document" and public_source_asset(metadata)
                 and get_knowledge_features().ingestion_facts_enabled):
@@ -105,23 +108,26 @@ class SourceService:
                 KBFact.superseded_by_id.is_(None),
             ))).all())
             excluded = {tuple(k) for k in metadata.get("excluded_fact_keys", [])}
+            from app.yullo.services.sources.fact_review import default_fact_key, supported_defaults
+            amounts = []
             for chunk in chunks:
                 batch = _validate_batch({"facts": [], "entities": []}, [chunk], doc_id,
                                         config={"facts_enabled": True})
-                for fact in batch.facts or []:
-                    key = fact["subject"], fact["label"], fact["value"], fact["source_page"]
-                    if key in existing or key[:3] in excluded or not fact["source_chunk_id"]:
-                        continue
-                    existing.add(key)
-                    db.add(KBFact(space_id=space_id, kb_id=item.kb_id, source_item_id=item.id,
-                                  source_version=source_version, source_filename=item.title,
-                                  subject=key[0], label=key[1], value=key[2], source_page=key[3],
-                                  source_chunk_id=fact["source_chunk_id"], source_doc_id=doc_id,
-                                  verified=True, review_status="source_authoritative",
-                                  maintenance_mode="indexed_amount"))
-        item.indexed_doc_id = doc_id
-        item.published_version = source_version
-        item.source_metadata = metadata
+                amounts.extend(batch.facts or [])
+            defaults = await supported_defaults(db, item, amounts)
+            for fact in amounts:
+                if default_fact_key(fact) not in defaults:
+                    continue
+                key = fact["subject"], fact["label"], fact["value"], fact["source_page"]
+                if key in existing or key[:3] in excluded or not fact["source_chunk_id"]:
+                    continue
+                existing.add(key)
+                db.add(KBFact(space_id=space_id, kb_id=item.kb_id, source_item_id=item.id,
+                              source_version=source_version, source_filename=item.title,
+                              subject=key[0], label=key[1], value=key[2], source_page=key[3],
+                              source_chunk_id=fact["source_chunk_id"], source_doc_id=doc_id,
+                              verified=True, review_status="source_authoritative",
+                              maintenance_mode="indexed_amount"))
         await db.execute(update(YulloSpace).where(YulloSpace.space_id == space_id)
                          .values(context_version=YulloSpace.context_version + 1))
         await db.commit()

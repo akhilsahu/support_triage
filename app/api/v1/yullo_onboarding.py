@@ -40,17 +40,25 @@ from app.yullo.services.sources.contracts import FileSourceInput, UrlSourceInput
 from app.yullo.services.spaces.creation import create_or_resolve_yullo_space
 from app.yullo.services.spaces.publication import publish_space
 from app.yullo.services.spaces.hierarchy import lock_hierarchy, mark_managed, require_no_children
-from app.yullo.services.spaces.handles import validate_handle_format_and_availability
+from app.yullo.services.spaces.handles import reserve_wizard_link, validate_handle_format_and_availability
 from app.orchestra.ai.data_generation.identity_generate import suggest_about
 
 router = APIRouter(prefix="/yullo/onboarding", tags=["yullo-onboarding"])
+
+
+def _active_draft(user_id: uuid.UUID):
+    # Older accounts may have multiple unfinished drafts. Keep all wizard routes consistent.
+    return select(Space).where(
+        Space.owner_user_id == user_id, Space.product == "yullo",
+        Space.status == "draft", Space.current_step != "managed",
+    ).order_by(Space.created_at.desc(), Space.id.desc()).limit(1)
 
 
 async def _resolve_source_space(db: AsyncSession, *, user_id: uuid.UUID, space_id: uuid.UUID | None) -> Space:
     query = select(Space).where(Space.owner_user_id == user_id, Space.product == "yullo")
     if space_id is None:
         await lock_hierarchy(db, user_id)
-        query = query.where(Space.status == "draft", Space.current_step != "managed")
+        query = _active_draft(user_id)
     else:
         query = query.where(Space.id == space_id)
     space = (await db.execute(query)).scalars().first()
@@ -66,10 +74,7 @@ def _enqueue_ingestion(job_id: uuid.UUID) -> None:
 
 @router.get("/draft", response_model=DraftSpaceResponse)
 async def get_draft(user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Space)
-        .where(Space.owner_user_id == user.id, Space.product == "yullo", Space.status == "draft", Space.current_step != "managed")
-    )
+    result = await db.execute(_active_draft(user.id))
     draft = result.scalars().first()
     if not draft:
         raise HTTPException(status_code=404, detail="No active draft found.")
@@ -84,9 +89,7 @@ async def reset_draft(user: User = Depends(current_user), db: AsyncSession = Dep
     Space and its sources. Intentional deletion uses the Space-specific route.
     """
     await lock_hierarchy(db, user.id)
-    result = await db.execute(
-        select(Space).where(Space.owner_user_id == user.id, Space.product == "yullo", Space.status == "draft", Space.current_step != "managed")
-    )
+    result = await db.execute(_active_draft(user.id))
     existing = result.scalars().first()
     if existing:
         await require_no_children(db, existing.id)
@@ -131,10 +134,7 @@ async def _build_draft_response(db: AsyncSession, draft: Space, sources=None):
 async def create_draft(req: OnboardingDraftCreate, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     await lock_hierarchy(db, user.id)
     # Idempotency: check if one already exists
-    result = await db.execute(
-        select(Space)
-        .where(Space.owner_user_id == user.id, Space.product == "yullo", Space.status == "draft", Space.current_step != "managed")
-    )
+    result = await db.execute(_active_draft(user.id))
     existing = result.scalars().first()
     if req.keep_draft_id is not None:
         if not existing or existing.id != req.keep_draft_id:
@@ -168,10 +168,7 @@ async def create_draft(req: OnboardingDraftCreate, user: User = Depends(current_
 @router.patch("/draft", response_model=DraftSpaceResponse)
 async def update_draft(req: OnboardingDraftUpdate, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     await lock_hierarchy(db, user.id)
-    result = await db.execute(
-        select(Space)
-        .where(Space.owner_user_id == user.id, Space.product == "yullo", Space.status == "draft", Space.current_step != "managed")
-    )
+    result = await db.execute(_active_draft(user.id).with_for_update())
     draft = result.scalars().first()
     if not draft or (req.space_id is not None and draft.id != req.space_id):
         raise HTTPException(status_code=404, detail="No active draft found.")
@@ -208,6 +205,10 @@ async def update_draft(req: OnboardingDraftUpdate, user: User = Depends(current_
             identity_settings["category_source"] = req.category_source
         settings["identity"] = identity_settings
         if req.profile_inputs is not None:
+            if req.space_id and req.name and req.name.strip() and req.name.strip() != "My Space":
+                if await reserve_wizard_link(db, draft, user.id, req.profile_inputs.handle,
+                                             settings.get("wizard_reserved_link")):
+                    settings["wizard_reserved_link"] = draft.slug
             # Keep incomplete form text out of canonical identity/website entities.
             # Publication still validates through the existing identity and handle services.
             settings["onboarding_inputs"] = req.profile_inputs.model_dump(mode="json")
@@ -228,9 +229,7 @@ async def reserve_handle(req: HandleValidateRequest, user: User = Depends(curren
     await lock_hierarchy(db, user.id)
     clean_handle = req.handle.strip().lower()
     
-    result = await db.execute(
-        select(Space).where(Space.owner_user_id == user.id, Space.product == "yullo", Space.status == "draft", Space.current_step != "managed")
-    )
+    result = await db.execute(_active_draft(user.id))
     draft = result.scalars().first()
     if not draft or (req.space_id is not None and req.space_id != draft.id):
         raise HTTPException(status_code=404, detail="No active draft found.")
@@ -525,8 +524,10 @@ async def add_source_file(
             KBFact.source_item_id == previous.id, KBFact.superseded_by_id.is_(None),
             (KBFact.review_status == "rejected") | ((KBFact.maintenance_mode == "owner_override") & ~KBFact.verified),
         ))).all()
+        from app.yullo.services.persistence.appearance import capture_source_cards
         current = await db.get(KnowledgeBaseItem, accepted.item_id)
         current.source_metadata = {**(current.source_metadata or {}),
+                                   "replacement_cards": await capture_source_cards(db, previous),
                                    "file_edition": (previous.source_metadata or {}).get("file_edition", 1) + 1,
                                    "excluded_fact_keys":
                                    list((previous.source_metadata or {}).get("excluded_fact_keys", [])) + [list(k) for k in excluded]}
@@ -708,7 +709,7 @@ async def ask_draft(space_id: uuid.UUID, body: DraftQuestion, response: Response
 @router.post("/preview")
 async def generate_preview(req: PreviewRequest, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     await lock_hierarchy(db, user.id)
-    result = await db.execute(select(Space).where(Space.owner_user_id == user.id, Space.product == "yullo", Space.status == "draft", Space.current_step != "managed"))
+    result = await db.execute(_active_draft(user.id))
     draft = result.scalars().first()
     if not draft:
         raise HTTPException(status_code=404, detail="No active draft found.")
@@ -731,7 +732,7 @@ async def launch_space(
     if selected_id:
         query = query.where(Space.id == selected_id)
     else:
-        query = query.where(Space.status == "draft", Space.current_step != "managed")
+        query = _active_draft(user.id)
     draft = (await db.execute(query)).scalars().first()
     if not draft:
         # Older clients send no ID; preserve their already-launched response.

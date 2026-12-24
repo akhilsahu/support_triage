@@ -11,13 +11,17 @@ const previewDocument = '<!doctype html><html><head><style>html,body,#public-pre
 export function PublicLinkPreview({ space, config, assets, device, previewContent, zoom = 1 }: { space: AppearanceSpaceSummary; config: SpacePresentationConfig; assets: AppearanceAsset[]; device: PreviewDevice; previewContent?: AppearancePreviewContent; zoom?: number }) {
   const frameRef = useRef<HTMLDivElement>(null)
   const [frameWidth, setFrameWidth] = useState(0)
+  const [readerOpen, setReaderOpen] = useState(false)
   const [frameDocument, setFrameDocument] = useState<Document | null>(null)
   const [desktopViewport, setDesktopViewport] = useState(() => ({ width: Math.max(1280, window.innerWidth), height: window.innerHeight }))
   const viewport = device === 'mobile' ? { width: 390, height: 844 } : desktopViewport
   // Measure the scroll viewport, never the zoomed frame: otherwise zoom feeds
   // its own resized width back into the next scale calculation.
   const fittedWidth = Math.max(0, (device === 'mobile' ? Math.min(frameWidth, 390) : frameWidth) - 2)
-  const scaledWidth = fittedWidth * zoom
+  // Keep the phone readable at rest, but fit both reader toolbars in the canvas.
+  const availableHeight = Math.max(320, desktopViewport.height - 260) - 10
+  const scaledWidth = (device === 'mobile' && readerOpen
+    ? Math.min(fittedWidth, availableHeight * viewport.width / viewport.height) : fittedWidth) * zoom
   const scale = frameWidth ? scaledWidth / viewport.width : 1
 
   useLayoutEffect(() => {
@@ -31,6 +35,15 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
     window.addEventListener('resize', measure)
     return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
   }, [])
+
+  useLayoutEffect(() => {
+    if (!frameDocument) return
+    const syncReader = () => setReaderOpen(!!frameDocument.querySelector('dialog[open]'))
+    const observer = new MutationObserver(syncReader)
+    observer.observe(frameDocument.body, { subtree: true, attributes: true, attributeFilter: ['open'], childList: true })
+    syncReader()
+    return () => observer.disconnect()
+  }, [frameDocument])
 
   useLayoutEffect(() => {
     if (!frameDocument) return
@@ -63,6 +76,9 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
   }, [frameDocument])
 
   const selectedAsset = assets.find((asset) => asset.id === config.hero.assetId)
+  const hasDiningPrompts = previewContent?.sections.some(section =>
+    config.sections.some(s => s.visible && s.type === section.type) &&
+    section.items.some(item => item.key.startsWith('dining:')))
   const publicSpace = {
     readerResources: [...(space.readerResources || []), ...assets.filter(a => a.sourceType !== 'extracted' && config.reader?.ids.includes(a.id)).map(a => ({
       id: a.id, title: a.altText || a.filename, href: a.url, kind: 'image' as const,
@@ -70,6 +86,7 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
     ownerPreview: true,
     draftChat: space.status === 'draft',
     bookingLinks: space.bookingLinks,
+    diningMedia: space.diningMedia,
     galleryVideos: space.galleryVideos,
     upcomingEvents: space.upcomingEvents,
     pageDetails: space.pageDetails,
@@ -80,7 +97,7 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
     displayName: space.displayName,
     description: space.description || '',
     avatarUrl: space.logoUrl || undefined,
-    promptStarters: space.promptStarters?.length ? space.promptStarters : space.isSubspace ? [] : ['What do you offer?', 'Tell me about this Space'],
+    promptStarters: space.promptStarters?.length ? space.promptStarters : (space.isSubspace || hasDiningPrompts) ? [] : ['What do you offer?', 'Tell me about this Space'],
     auraEnabled: true,
     presentationConfig: config,
     heroAsset: selectedAsset ? { menuArtwork: /(?:^|[^a-z])menus?(?:$|[^a-z])/i.test(selectedAsset.filename), id: selectedAsset.id, url: selectedAsset.url, altText: selectedAsset.altText } : null,

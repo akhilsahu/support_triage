@@ -319,14 +319,18 @@ export function AppearanceScreen() {
   useEffect(() => {
     if (
       query.data &&
-      !query.data.appearanceInitialized && !query.data.waitingForKnowledge &&
+      !query.data.appearanceInitialized && !query.data.unreadableLinks && !query.data.waitingForKnowledge &&
       initializedSpace.current !== spaceId &&
       query.data.publishedConfig.presentationSource === 'default'
     ) {
       initializedSpace.current = spaceId
       setIsInitializing(true)
       void appearanceApi.initialize(spaceId)
-        .then(result => {
+        .then(async result => {
+          if (result.appearanceInitialized && !result.editorDraft) {
+            await queryClient.invalidateQueries({ queryKey: ['yullo', 'appearance-live-preview', spaceId] })
+          }
+          void queryClient.invalidateQueries({ queryKey: ['identity', spaceId] })
           if (result.waitingForKnowledge && currentSpace.current === spaceId) initializedSpace.current = null
           queryClient.setQueryData(['yullo', 'appearance', spaceId], result)
         })
@@ -409,6 +413,9 @@ export function AppearanceScreen() {
     onSuccess: (identity) => {
       queryClient.setQueryData<AppearanceResponse>(['yullo', 'appearance', spaceId], (current) => current ? { ...current, space: { ...current.space, status: identity.status || current.space.status } } : current)
       queryClient.setQueryData(['identity', spaceId], identity)
+      for (const key of ['yullo-space-hierarchy', 'yullo-home', 'yullo-public-directory']) {
+        void queryClient.invalidateQueries({ queryKey: [key] })
+      }
       setError('')
     },
     onError: (reason: any) => setError(reason.response?.status === 409 && typeof reason.response.data?.detail === 'string' ? reason.response.data.detail : 'Could not change public link visibility.'),
@@ -552,6 +559,21 @@ export function AppearanceScreen() {
         }}
         onSave={() => save.mutate()}
       />
+      {query.data.editorDraft && query.data.space.status !== 'live' && !isInitializing && (
+        <p role="status" className="mx-4 my-2 text-sm">Review this draft and save it before going live. Only supported content can be included.</p>
+      )}
+      {dirty && query.data.space.status === 'live' && (
+        <section aria-label="Unpublished changes" className="mx-4 my-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] border-l-4 border-l-[var(--accent)] bg-[var(--surface-soft)] px-4 py-3 text-sm">
+          <div className="min-w-0 flex-1 basis-52">
+            <p className="font-semibold">This design hasn’t been published yet</p>
+            <p className="text-[var(--text-secondary)]">Your link is live. Visitors still see the last published version.</p>
+          </div>
+          <button type="button" className="rounded-lg bg-[var(--accent-solid)] px-4 py-2.5 font-medium text-[var(--accent-on-solid)] disabled:opacity-50"
+            disabled={save.isPending || toggleLive.isPending || isInitializing} onClick={() => save.mutate()}>
+            {save.isPending ? 'Publishing…' : 'Publish changes'}
+          </button>
+        </section>
+      )}
       {hiddenFiles.length > 0 && (
         <section aria-label="Preview file visibility" className="mx-4 my-2 rounded-lg border border-[var(--border)] border-l-[3px] border-l-[var(--accent)] bg-[var(--surface-soft)] px-4 py-3 text-sm">
           <p className="font-semibold">Your preview includes files visitors can’t see yet</p>
@@ -567,6 +589,10 @@ export function AppearanceScreen() {
         </section>
       )}
       {error && <div className="appearance-error" role="alert">{error}</div>}
+      {query.data.unreadableLinks && <div role="status" className="px-4 py-2">
+        Aura couldn’t read your source links. Retry in Knowledge or upload a copy to include their content in your preview.{' '}
+        <button className="underline" onClick={() => confirmLeave() && navigate(`/yullo/spaces/${spaceId}/aura-knowledge`)}>Open Knowledge</button>
+      </div>}
       {query.data.waitingForKnowledge && <p role="status" className="px-4 py-2">Reading your sources. Your first preview will build automatically when they’re ready.</p>}
       <MobileModeSwitcher value={mobileMode} onChange={setMobileMode} />
       <main className="appearance-shell">
@@ -636,8 +662,8 @@ export function AppearanceScreen() {
         </div>
       </main>
       <div className="appearance-mobile-savebar">
-        <span>{unsavedEdits ? 'Unsaved changes' : query.data.editorDraft ? 'Draft saved' : query.data.space.status === 'live' ? 'Public link is live' : 'Public link is private'}</span>
-        <button className="appearance-save" onClick={() => save.mutate()} disabled={!dirty || save.isPending || isInitializing}>{save.isPending ? 'Saving…' : 'Save'}</button>
+        <span>{dirty ? query.data.space.status === 'live' ? 'Changes not live' : 'Save before sharing' : query.data.space.status === 'live' ? 'Live' : 'Private'}</span>
+        <button className="shrink-0 rounded-lg bg-[var(--accent-solid)] px-4 py-2 text-sm font-medium text-[var(--accent-on-solid)] disabled:opacity-50" onClick={() => save.mutate()} disabled={!dirty || toggleLive.isPending || save.isPending || isInitializing}>{save.isPending ? 'Saving…' : query.data.space.status === 'live' && dirty ? 'Publish' : 'Save'}</button>
       </div>
       <SectionDataModal
         isOpen={Boolean(activeModalSection)}

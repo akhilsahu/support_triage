@@ -174,3 +174,121 @@
 .aura-intro[data-header-identity] > :nth-child(1 of :not(:empty)) {
   --landing-section-gap: 0px;
 }
+
+/* A feed mixes portraits, landscapes and reels in the same crop until playback. */
+.aura-portfolio-grid[data-creator-feed] {
+  align-items: start;
+  gap: clamp(.5rem, 1.5vw, 1rem);
+}
+[data-creator-feed] .aura-portfolio-card {
+  grid-row: auto;
+  grid-column: auto;
+  display: flex;
+  align-self: stretch;
+  aspect-ratio: auto;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  justify-content: flex-start;
+  text-align: start;
+  background: var(--presentation-surface);
+}
+[data-creator-feed] .aura-portfolio-card > img,
+[data-creator-feed] .aura-portfolio-film :is(video, img) {
+  position: static;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+[data-creator-feed] .aura-portfolio-film video[controls] { object-fit: contain; }
+[data-creator-feed] .aura-portfolio-card > img + div { display: none; }
+[data-creator-feed] .aura-portfolio-tools {
+  position: absolute;
+  inset: .5rem .5rem auto;
+  width: auto;
+}
+[data-creator-feed] .aura-portfolio-caption { padding: clamp(.65rem, 1.5vw, 1rem); overflow-wrap: anywhere; }
+[data-creator-feed] .aura-portfolio-caption :is(h4, button, p) { color: var(--presentation-text); }
+@container aura-intro (min-width: 20rem) and (max-width: 40rem) {
+  .aura-intro:not([data-gallery-layout="stack"]) .aura-portfolio-grid[data-creator-feed] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.aura-intro .dining-photos {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  height: clamp(175px, 28vw, 340px);
+  gap: 6px;
+}
+.dining-photos[data-size="1"] { grid-template-columns: 1fr; }
+.dining-photos[data-size="3"] { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.dining-photos[data-size="3"] > :first-child { grid-row: span 2; }
+.dining-photos[data-size="4"] { grid-template-columns: 2fr 1fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.dining-photos[data-size="4"] > :first-child,
+.dining-photos[data-size="4"] > :nth-child(2) { grid-row: span 2; }
+.dining-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 220px),1fr));
+  gap: 10px;
+  color: var(--presentation-text);
+}
+.dining-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 12px 16px;
+  border-radius: var(--presentation-radius);
+  background: color-mix(in srgb, var(--presentation-surface) 78%, transparent);
+  border: 1px solid var(--presentation-border);
+}
+.dining-detail h4 { font-size: 1rem; font-weight: 650; }
+.dining-detail p { font-size: .91rem; line-height: 1.48; color: var(--presentation-muted); }
+.dining-details[data-kind="products"] { grid-template-columns: repeat(auto-fit,minmax(min(100%, 100px),1fr)); }
+.aura-intro:has(.dining-details) { --presentation-section-gap: 24px; }
+@media (max-width: 500px) {
+  .dining-details { gap: 6px; }
+  .dining-detail { padding: 9px 10px; }
+  .dining-details[data-kind="products"] .dining-detail > div { flex-wrap: wrap; }
+}
+.dining-details[data-kind="location"] {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 155px),1fr));
+}
+
+.dining-strip {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  gap: 7px;
+  padding-block: 4px;
+  scrollbar-width: thin;
+}
+.dining-thumb {
+  flex: 0 0 clamp(100px, 25%, 170px);
+  scroll-snap-align: start;
+}
+.dining-thumb > button, .dining-thumb > button > img {
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  padding: 0;
+  overflow: hidden;
+}
+.dining-details[data-kind="products"] .dining-detail:has(dialog) > div:first-child > button {
+  width: 100%;
+  padding: 0;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+}
+.dining-details[data-kind="products"] .dining-detail:has(dialog) > div:first-child > button > img {
+  height: clamp(115px, 17vw, 200px);
+  width: 100%;
+  object-position: top;
+}
+.dining-details[data-kind="products"] .dining-detail:has(dialog) > div:first-child > button > span { padding: 6px; }
+@media (max-width: 500px) {
+  .dining-details[data-kind="products"] { grid-template-columns: 1fr; }
+  .dining-details[data-kind="products"] .dining-detail:has(dialog) > div:first-child > button { flex-direction: row; align-items: center; }
+  .dining-details[data-kind="products"] .dining-detail:has(dialog) > div:first-child > button > img { width: 64px; height: 76px; }
+  .dining-details[data-kind="products"] .dining-detail:has(dialog) { display: grid; grid-template-columns: 1.3fr 1fr; column-gap: 10px; }
+  .dining-details[data-kind="products"] .dining-detail:has(dialog) > div:first-child { grid-row: span 2; }
+}

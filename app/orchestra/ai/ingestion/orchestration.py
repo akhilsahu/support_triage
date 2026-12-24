@@ -603,13 +603,19 @@ async def finalize_item_success(
                 ).all()
 
                 source_default = (
-                    product == "yullo" and item.item_type == "document"
+                    product == "yullo" and item.item_type in ("document", "text", "url")
                     and meta.get("chunks_enabled") is True
                     and meta.get("visibility", "public") in ("public", "public_aura")
                     and meta.get("disclosure_mode", "direct") == "direct"
                 )
                 held_keys = set()
+                defaults = set()
+                bindings = {}
                 if source_default:
+                    from app.yullo.services.sources.fact_review import default_fact_key, supported_defaults
+                    defaults = await supported_defaults(db, item, extracted_facts)
+                    from app.yullo.services.persistence.appearance import capture_source_cards, refresh_source_cards
+                    bindings = meta.get("replacement_cards") or await capture_source_cards(db, item)
                     prior = (await db.scalars(sa_select(KBFact).where(
                         KBFact.source_item_id == item.id, KBFact.source_version == item.source_version,
                         KBFact.superseded_by_id.is_(None),
@@ -634,7 +640,7 @@ async def finalize_item_success(
                 for f in extracted_facts:
                     if (f.get("subject"), f.get("label"), f.get("value")) in held_keys:
                         continue
-                    use_by_default = bool(source_default and f.get("source_chunk_id") and f.get("evidence_excerpt"))
+                    use_by_default = bool(defaults and default_fact_key(f) in defaults)
                     new_fact = KBFact(
                         kb_id=item.kb_id,
                         space_id=item.space_id,
@@ -690,6 +696,10 @@ async def finalize_item_success(
                             superseded_by_id=None,
                         )
                     )
+
+                if bindings:
+                    await refresh_source_cards(db, item, bindings)
+                    meta.pop("replacement_cards", None)
 
             if entity_extraction_error == "disabled":
                 meta["entity_extraction_status"] = "disabled"
