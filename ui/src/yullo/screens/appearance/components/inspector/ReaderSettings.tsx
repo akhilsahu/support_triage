@@ -1,3 +1,4 @@
+import { readerSelection } from '../../../public/components/CollectionReader'
 import type { AppearanceAsset } from '../../../../api/appearance'
 import type { PublicSpace } from '../../../../services/aura/types'
 import type { SpacePresentationConfig } from '../../presentation/schema'
@@ -14,7 +15,7 @@ export function ReaderSettings({ value, resources, assets, onChange }: {
     id: asset.id, kind: 'image', title: asset.altText || asset.filename,
   }))]
   const ids = value?.ids || []
-  const setIds = (ids: string[]) => onChange({ label: value?.label || 'View collection', ids })
+  const setIds = (ids: string[]) => onChange({ ...value, openingPage: 1, label: value?.label || 'View collection', ids })
   return <div className="grid min-w-0 grid-cols-1 gap-3 text-sm">
     <label>Files to show
       <select className="block w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text-primary)] focus:border-[var(--accent)]" value={value == null ? 'auto' : 'custom'}
@@ -26,6 +27,17 @@ export function ReaderSettings({ value, resources, assets, onChange }: {
       <label>Button label<input className="block w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text-primary)] focus:border-[var(--accent)]" maxLength={80} value={value.label}
         onChange={e => onChange({ ...value, label: e.target.value })}
         onBlur={() => { if (!value.label.trim()) onChange({ ...value, label: 'View collection' }) }} /></label>
+      {ids.length === 1 && choices.some(c => c.id === ids[0]) && <label className="flex items-center gap-2">
+        <input type="checkbox" checked={value.featured ?? Boolean(readerSelection(resources, value).featured)} onChange={e => onChange({ ...value, featured: e.target.checked })} />
+        Show at the top of the page
+      </label>}
+      {value.featured && ids.length === 1 && resources.some(r => r.id === ids[0] && r.kind === 'pdf') && <label>Opening page
+        <input type="number" min={1} max={resources.find(r => r.id === ids[0])?.pageCount || 10000}
+          value={value.openingPage || 1} onChange={e => {
+            const page = Number(e.target.value)
+            if (Number.isInteger(page) && page >= 1 && page <= Number(e.target.max)) onChange({ ...value, openingPage: page })
+          }} />
+      </label>}
       <label>Add a PDF or photos
         <select className="block w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--text-primary)] focus:border-[var(--accent)]" value="" onChange={e => {
           const file = choices.find(item => item.id === e.target.value)

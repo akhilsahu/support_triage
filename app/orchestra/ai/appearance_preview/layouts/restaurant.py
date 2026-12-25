@@ -132,7 +132,7 @@ async def first_restaurant_layout(db, space, current):
         manual_section_order=True, sections=sections,
     ))
     # The first-open shortcut must use the same visibility and matching rules as regeneration.
-    from app.yullo.services.persistence.appearance_images import load_appearance_images
+    from app.orchestra.ai.appearance_preview.images import load_appearance_images
     content = AppearancePreviewContent(sections=best)
     images = await load_appearance_images(db, space_id=space.id, content=content, suggest=True)
     images.suggest(content)

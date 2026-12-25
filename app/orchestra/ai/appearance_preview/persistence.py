@@ -23,10 +23,10 @@ from app.yullo.schemas.appearance import (
 )
 from app.orchestra.ai.appearance_preview.asset_persistence import list_assets, list_source_extracted_assets
 from app.yullo.services.persistence.common import finalize_space_mutation
-from app.yullo.services.persistence.appearance_images import (
+from app.orchestra.ai.appearance_preview.images import (
     applied_preview, load_appearance_images, resolve_preview_images,
 )
-from app.yullo.services.persistence.appearance_evidence import (
+from app.orchestra.ai.appearance_preview.evidence import (
     chunk_reference_key, eligible_preview_chunks, existing_section_context,
     item_is_duplicate, retrieve_preview_passages,
 )
@@ -52,7 +52,7 @@ from app.yullo.services.entities.payloads import public_entity_summary
 from app.yullo.services.entities.presentation import public_page_details, owner_preview_booking_links, owner_preview_page_details
 from app.yullo.services.entities.service import get_public_entities
 from app.orchestra.ai.prompts.yullo.industry import with_guidance
-from app.orchestra.ai.prompts.yullo.appearance import PREVIEW_SYSTEM_PROMPT as SYSTEM_PROMPT
+from app.orchestra.ai.appearance_preview.prompts import PREVIEW_SYSTEM_PROMPT as SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -314,11 +314,15 @@ async def update_appearance(
     )
     if config.reader and config.reader.ids:
         ids = [str(value) for value in config.reader.ids]
-        choices = {row["id"]: row["kind"] for row in await reader_resources(db, space_id, config.reader.ids, owner_preview=True)}
+        choices = {row["id"]: row for row in await reader_resources(db, space_id, config.reader.ids, owner_preview=True)}
         if len(set(ids)) != len(ids) or any(key not in choices for key in ids):
             raise HTTPException(422, "Choose available files from this Space")
-        if len(ids) > 1 and any(choices[key] == "pdf" for key in ids):
+        if len(ids) > 1 and any(choices[key]["kind"] == "pdf" for key in ids):
             raise HTTPException(422, "Choose one PDF or a sequence of photos")
+        selected = choices[ids[0]]
+        if config.reader.opening_page > 1 and (selected["kind"] != "pdf" or
+                (selected.get("pageCount") and config.reader.opening_page > selected["pageCount"])):
+            raise HTTPException(422, "Choose an opening page in the selected PDF")
     if config.gallery_video_ids:
         eligible_films = {film.id for film in await gallery_videos(db, space_id)}
         if any(str(fid) not in eligible_films for fid in config.gallery_video_ids):
@@ -719,13 +723,17 @@ async def generate_appearance_preview(
         from app.orchestra.ai.appearance_preview.category import category_brief
         brief = category_brief(context.space_category, context.space_description, context.space_name)
         topic = request.section_type.value if request.section_type else (brief.topic if brief else ' '.join(sorted(visible)))
+        if not brief and not request.section_type:
+            from .layouts.payment_card import matches_product
+            if matches_product(context.space_name, facts):
+                topic = "cashback rewards rates caps exclusions fees conditions and eligibility"
         query = f'{context.space_name} {context.space_category or ""} {topic} {context.space_description or ""}'
         passages = await retrieve_preview_passages(db, space_id=space_id, query=query,
                                                    limit=app_settings.RAG_TOP_K,
                                                    max_characters=config.preview_max_context_characters // 2,
                                                    spread_sources=not request.section_type)
         if (request.section_type == 'portfolio' or (not request.section_type and 'portfolio' in visible)):
-            from app.yullo.services.persistence.appearance_catalog import portfolio_passages, visual_works
+            from app.orchestra.ai.appearance_preview.catalog import portfolio_passages, visual_works
             try:
                 works = await visual_works(db, space_id)
                 if works:

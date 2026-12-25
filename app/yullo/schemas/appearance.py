@@ -99,6 +99,8 @@ class PresentationSection(StrictModel):
 
 
 class ReaderSettings(StrictModel):
+    featured: bool | None = None
+    opening_page: int = Field(default=1, ge=1, le=10000, alias="openingPage")
     label: str = Field(default="View collection", min_length=1, max_length=80)
     ids: list[UUID] = Field(default_factory=list, max_length=64)
 

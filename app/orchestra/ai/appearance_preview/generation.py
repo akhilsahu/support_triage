@@ -154,6 +154,9 @@ async def generate_preview(
         brief = category_brief(context.space_category, context.space_description, context.space_name)
         prompt_payload["instruction"] += " " + (brief.composition if brief else
             "Use the given category and available evidence to lead with the information visitors would come here for.")
+        from .layouts.payment_card import GUIDANCE, matches_product
+        if not brief and matches_product(context.space_name, facts):
+            prompt_payload["instruction"] += " " + GUIDANCE
     if any(p.get('workType') for p in passages):
         prompt_payload["instruction"] += (
             " When composing a portfolio section, use the workType/workTitle catalog. Choose up to four distinct "

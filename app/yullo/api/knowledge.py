@@ -129,7 +129,7 @@ async def update_public_resource(space_id: UUID, source_id: UUID, payload: Publi
 async def link_source_cover(space_id: UUID, source_id: UUID, user: User = Depends(current_user),
                             db: AsyncSession = Depends(get_db)):
     from app.yullo.services.sources.fact_review import _require_owned_source
-    from app.yullo.services.persistence.appearance_images import use_source_cover
+    from app.orchestra.ai.appearance_preview.images import use_source_cover
     _, source = await _require_owned_source(db, user_id=user.id, space_id=space_id, source_id=source_id)
     await use_source_cover(db, user_id=user.id, space_id=space_id, source=source)
     await db.commit()

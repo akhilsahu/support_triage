@@ -35,9 +35,9 @@ from app.yullo.models.appearance_asset import YulloAppearanceAsset
 from app.yullo.schemas.appearance import SpacePresentationConfig, default_presentation_config
 from app.yullo.schemas.inference import AuraInferenceRequest, PreviewQuestion
 from app.orchestra.ai.appearance_preview.asset_persistence import config_references_asset, list_source_extracted_assets
-from app.yullo.services.persistence.appearance import build_deterministic_landing_content, merge_applied_sections, collect_preview_facts, get_live_appearance_preview
-from app.yullo.services.persistence.appearance_images import resolve_preview_images, applied_preview
-from app.yullo.services.persistence.appearance_evidence import eligible_preview_chunks
+from app.orchestra.ai.appearance_preview.persistence import build_deterministic_landing_content, merge_applied_sections, collect_preview_facts, get_live_appearance_preview
+from app.orchestra.ai.appearance_preview.images import resolve_preview_images, applied_preview
+from app.orchestra.ai.appearance_preview.evidence import eligible_preview_chunks
 from app.yullo.services.entities.payloads import (
     entity_title,
     project_public_entity_payload,

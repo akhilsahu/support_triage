@@ -536,7 +536,7 @@ async def add_source_file(
             KBFact.source_item_id == previous.id, KBFact.superseded_by_id.is_(None),
             (KBFact.review_status == "rejected") | ((KBFact.maintenance_mode == "owner_override") & ~KBFact.verified),
         ))).all()
-        from app.yullo.services.persistence.appearance import capture_source_cards
+        from app.orchestra.ai.appearance_preview.persistence import capture_source_cards
         current = await db.get(KnowledgeBaseItem, accepted.item_id)
         current.source_metadata = {**(current.source_metadata or {}),
                                    "replacement_cards": await capture_source_cards(db, previous),
@@ -545,7 +545,7 @@ async def add_source_file(
                                    list((previous.source_metadata or {}).get("excluded_fact_keys", [])) + [list(k) for k in excluded]}
         linked = (previous.source_metadata or {}).get("appearance_cover_id")
         if linked:
-            from app.yullo.services.persistence.appearance_images import use_source_cover
+            from app.orchestra.ai.appearance_preview.images import use_source_cover
             await use_source_cover(db, user_id=user.id, space_id=space.id, source=current, replacing_asset=linked)
         await service.delete_source(db, user_id=user.id, space_id=space.id, source_id=replaces,
                                     expected_source_version=expected_version)

@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from app.orchestra.ai.db_utils.source_loader import active_chunk_doc_id
 from app.orchestra.ai.knowledge.vector_store import get_vector_store
 from app.yullo.schemas.appearance_preview import AppearancePreviewContent
-from app.yullo.services.persistence.appearance_images import load_appearance_images, _terms
+from app.orchestra.ai.appearance_preview.images import load_appearance_images, _terms
 from app.yullo.services.sources.resources import gallery_videos
 
 

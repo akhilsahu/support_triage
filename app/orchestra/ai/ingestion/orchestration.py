@@ -614,7 +614,7 @@ async def finalize_item_success(
                 if source_default:
                     from app.yullo.services.sources.fact_review import default_fact_key, supported_defaults
                     defaults = await supported_defaults(db, item, extracted_facts)
-                    from app.yullo.services.persistence.appearance import capture_source_cards, refresh_source_cards
+                    from app.orchestra.ai.appearance_preview.persistence import capture_source_cards, refresh_source_cards
                     bindings = meta.get("replacement_cards") or await capture_source_cards(db, item)
                     prior = (await db.scalars(sa_select(KBFact).where(
                         KBFact.source_item_id == item.id, KBFact.source_version == item.source_version,

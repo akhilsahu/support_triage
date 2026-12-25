@@ -36,7 +36,7 @@ from app.yullo.schemas.appearance import (
 
 logger = logging.getLogger(__name__)
 
-from app.orchestra.ai.prompts.yullo.appearance import ASSISTANT_SYSTEM_PROMPT as SYSTEM_PROMPT
+from app.orchestra.ai.appearance_preview.prompts import ASSISTANT_SYSTEM_PROMPT as SYSTEM_PROMPT
 
 
 async def _appearance_context(
@@ -83,7 +83,7 @@ async def _appearance_context(
     style = None
     if include_image and artwork_source != "none" and get_appearance_runtime_config().assistant_image_enabled:
         from app.orchestra.ai.appearance_preview.visual_style import creator_visual_style
-        from app.yullo.services.persistence.appearance_catalog import visual_works
+        from app.orchestra.ai.appearance_preview.catalog import visual_works
         works = [] if artwork_source == "uploads" else await visual_works(db, space_id)
         if artwork_source in {"instagram", "links"}:
             works = [work for work in works if work["instagram"] == (artwork_source == "instagram")]
@@ -165,7 +165,7 @@ def _allowed_values() -> dict:
         "contentLayout": ["left", "center", "right", "stretch"],
         "headingFont": ["theme", "sans", "serif", "mono"],
         "cardCorners": ["theme", "square", "soft", "round"],
-        "reader": "Optional object with label (1–80 characters) and ordered ids (0–64 exact UUIDs from readerFiles)",
+        "reader": "Optional object with label (1–80 characters) and ordered ids (0–64 exact UUIDs from readerFiles), optional featured boolean and openingPage number",
         "galleryLayout": ["collage", "pairs", "stack"],
         "sectionTypes": ["identity", "services", "portfolio", "products", "location", "featured", "upcoming_events", "prompt_starters"],
         "sectionVariants": ["grid_2col", "grid_3col", "list"],
@@ -238,6 +238,8 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
                                  if name not in roots and field.alias not in roots})
                 if "sections" in roots:
                     retained["manual_section_order"] = True
+            if current.hero.asset_id and payload.get("mode") in {"initial", "rebuild"}:
+                retained["hero"] = current.hero
             retained["reader"] = current.reader
             if current.reader is None and context.get("readerFiles") and payload.get("mode") in {"initial", "rebuild"}:
                 reader = candidate.config.reader
@@ -246,6 +248,8 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
                     ids = [str(file_id) for file_id in reader.ids]
                     if (len(ids) == len(set(ids)) and all(key in kinds for key in ids)
                             and (len(ids) <= 1 or all(kinds[key] == "image" for key in ids))):
+                        if reader.opening_page != 1:
+                            reader = reader.model_copy(update={"opening_page": 1})
                         retained["reader"] = reader
                         # Explicit sheet/series numbers take precedence over model ordering.
                         titles = {file["id"]: file["title"] for file in context["readerFiles"]}
@@ -309,8 +313,14 @@ def plot_areas(facts):
 async def recommend_appearance(
     db: AsyncSession, *, user_id: UUID, space_id: UUID, current: SpacePresentationConfig, mode: str = "recommendation"
 ) -> AppearanceCandidateResponse:
+    runtime = get_appearance_runtime_config()
+    shared = []
+    chosen = None
     context = await _appearance_context(db, user_id=user_id, space_id=space_id, include_image=True, hero_asset_id=current.hero.asset_id, artwork_source=current.artwork_source)
-    if mode in {"initial", "rebuild"} and current.reader is None and not current.keep_design:
+    # Older drafts stored the selected document before a cover placement existed.
+    reader = current.reader
+    legacy_reader = bool(reader and len(reader.ids) == 1 and reader.featured is None)
+    if mode in {"initial", "rebuild"} and (reader is None or legacy_reader) and not current.keep_design:
         from app.yullo.services.sources.resources import reader_resources
         shared = await reader_resources(db, space_id, owner_preview=True)
         context["readerFiles"] = [
@@ -318,11 +328,38 @@ async def recommend_appearance(
         ] + [
             {"id": row["id"], "kind": "image", "title": row["title"]} for row in context["eligibleAssets"]
         ]
+    if mode in {"initial", "rebuild"}:
+        from .persistence import collect_preview_facts
+        from .layouts.payment_card import CARD_LAYOUT, GUIDANCE, matches_product
+        facts = await collect_preview_facts(db, space_id)
+        context["contentInventory"] = [{"subject": str(f["subject"])[:100], "label": str(f["label"])[:100]}
+                                       for f in facts[:48]]
+        if matches_product(context["space"]["name"], facts):
+            context["firstLayout"] = {"sections": CARD_LAYOUT, "guidance": GUIDANCE}
+        if (runtime.assistant_image_enabled and current.artwork_source in {"auto", "uploads"}
+                and not current.keep_design and not current.hero.asset_id and (reader is None or legacy_reader)):
+            from .visual_candidates import choose_visual, source_candidates
+            if legacy_reader:
+                shared = [file for file in shared if file["id"] == str(reader.ids[0])]
+            visuals = await source_candidates(db, space_id, shared, runtime) if current.artwork_source == "auto" else []
+            identity_words = set(re.findall(r"[^\W_]{3,}", context["space"]["name"].casefold()))
+            uploads = sorted(context["eligibleAssets"], key=lambda a: (
+                -len(identity_words.intersection(re.findall(r"[^\W_]{3,}", a["title"].casefold()))),
+                -min(a["height"] or 0, a["width"] or 0), a["id"]))
+            for item in ([] if legacy_reader else uploads[:3]):
+                asset = await db.get(YulloAppearanceAsset, UUID(item["id"]))
+                if asset and asset.space_id == space_id:
+                    image = await _reference_image(None, asset)
+                    if image:
+                        visuals.append({"kind": "upload", "id": item["id"], "image": image})
+            chosen = await choose_visual(visuals, context, runtime)
+            context["openingArtwork"] = ({k: v for k, v in chosen.items() if k in ("id", "kind", "page")}
+                                         if chosen else None)
     payload = {"mode": mode, "context": context, "currentConfig": current.model_dump(mode="json", by_alias=True),
                "allowedValues": _allowed_values()}
     brief = category_brief(context["space"]["category"], context["space"]["description"], context["space"]["name"])
     if brief and brief.plot_cards and mode in {"initial", "rebuild"}:
-        from app.yullo.services.persistence.appearance import collect_preview_facts
+        from app.orchestra.ai.appearance_preview.persistence import collect_preview_facts
         context["plotAreas"] = plot_areas(await collect_preview_facts(db, space_id))[:64]
     if brief:
         payload["categoryGuidance"] = brief.composition
@@ -330,9 +367,25 @@ async def recommend_appearance(
     try:
         candidate = await _complete(payload)
     except HTTPException as exc:
-        if exc.status_code != 503 or not style:
+        if exc.status_code != 503 or not (style or chosen):
             raise
         candidate = AppearanceCandidateResponse(config=current, explanation='', changedPaths=[])
+    if chosen:
+        config = candidate.config
+        if chosen["kind"] == "upload":
+            config = config.model_copy(update={"hero": config.hero.model_copy(update={
+                "asset_id": UUID(chosen["id"]), "visible": True})})
+        else:
+            from app.yullo.schemas.appearance import ReaderSettings
+            chosen_id = UUID(chosen["id"])
+            reader = config.reader
+            label = reader.label if reader and reader.ids == [chosen_id] else (
+                "View document" if chosen["kind"] == "pdf" else "View photo")
+            config = config.model_copy(update={
+                "reader": ReaderSettings(label=label, ids=[chosen_id], featured=True, openingPage=chosen.get("page", 1)),
+                "hero": config.hero.model_copy(update={"asset_id": None}),
+            })
+        candidate = candidate.model_copy(update={"config": config})
     if not style:
         return candidate
     # Measured colors also work when the optional style provider is offline.
@@ -393,7 +446,7 @@ async def rebuild_space_layout(
     current_config: SpacePresentationConfig | None = None,
     initialize: bool = False,
 ):
-    from app.yullo.services.persistence.appearance import (
+    from app.orchestra.ai.appearance_preview.persistence import (
         get_appearance, generate_appearance_preview,
         get_live_appearance_preview,
     )
@@ -408,7 +461,7 @@ async def rebuild_space_layout(
     brief = category_brief(appearance.space.category, appearance.space.description, appearance.space.display_name)
     first_layout = not force and current.presentation_source == PresentationSource.default and not current.keep_design
     if initialize and first_layout and not current.keep_sections and not current.manual_section_order:
-        from app.yullo.services.persistence.restaurant_appearance import first_restaurant_layout
+        from app.orchestra.ai.appearance_preview.layouts.restaurant import first_restaurant_layout
         try:
             restaurant = await first_restaurant_layout(db, appearance.space, current)
         except Exception as exc:
@@ -434,7 +487,7 @@ async def rebuild_space_layout(
     else:
         try:
             candidate = await recommend_appearance(
-                db, user_id=user_id, space_id=space_id, current=current, mode="rebuild" if force else "initial"
+                db, user_id=user_id, space_id=space_id, current=current, mode="initial" if initialize else "rebuild"
             )
             candidate_config = candidate.config
             selected_plots = candidate.plot_fact_ids
@@ -526,10 +579,29 @@ async def rebuild_space_layout(
             if item.source_entity_id
         ]
 
+    from .persistence import collect_preview_facts
+    if not brief and not current.keep_sections and not current.keep_design and not current.manual_section_order:
+        from .layouts.payment_card import sections_from_facts
+        facts = await collect_preview_facts(db, space_id)
+        used_types = {section.type for section in preview_content.sections}
+        used_ids = {str(ref) for section in preview_content.sections for item in section.items
+                    for ref in item.source_fact_ids}
+        additions = []
+        for section in sections_from_facts(appearance.space.display_name, facts):
+            if section.type in used_types:
+                continue
+            items = [item for item in section.items if all(str(ref) not in used_ids for ref in item.source_fact_ids)]
+            if items:
+                additions.append(section.model_copy(update={"items": items}))
+        if additions:
+            preview_content.sections.extend(additions)
+            kinds = {section.type.value for section in additions}
+            ordered = [PresentationSection(type=section.type.value, variant="list") for section in additions]
+            remaining = [s for s in candidate_config.sections if s.type.value not in kinds]
+            position = next((i + 1 for i, s in enumerate(remaining) if s.type.value == "identity"), 0)
+            candidate_config.sections = remaining[:position] + ordered + remaining[position:]
+
     if not preview_content.sections and not current.keep_sections and not current.keep_design:
-        # When no section survives model validation, show the actual approved
-        # values, retaining the subject, label, units and qualification together.
-        from app.yullo.services.persistence.appearance import collect_preview_facts
         from app.yullo.schemas.appearance_preview import AppearancePreviewSection
         facts = await collect_preview_facts(db, space_id)
         unique = set()
@@ -557,7 +629,7 @@ async def rebuild_space_layout(
                 candidate_config.sections.insert(1, PresentationSection(type='featured'))
 
     if brief and brief.plot_cards and not current.keep_design:
-        from app.yullo.services.persistence.appearance import collect_preview_facts
+        from app.orchestra.ai.appearance_preview.persistence import collect_preview_facts
         from app.yullo.schemas.appearance_preview import AppearancePreviewSection
         areas = plot_areas(await collect_preview_facts(db, space_id))
         by_id = {row["id"]: row for row in areas}
@@ -582,7 +654,7 @@ async def rebuild_space_layout(
                 candidate_config.sections.insert(1, PresentationSection(type="products"))
 
     if brief and brief.section == "products" and not current.keep_design and "products" not in current.keep_sections:
-        from app.yullo.services.persistence.appearance_evidence import pricing_table_highlights
+        from app.orchestra.ai.appearance_preview.evidence import pricing_table_highlights
         from app.yullo.schemas.appearance_preview import AppearancePreviewSection
         try:
             prices = await pricing_table_highlights(db, space_id)
@@ -606,7 +678,7 @@ async def rebuild_space_layout(
                 candidate_config.sections.insert(1, PresentationSection(type="products"))
 
     if first_layout and appearance.space.purpose == "creator" and current.artwork_source in {"auto", "instagram"}:
-        from app.yullo.services.persistence.appearance_catalog import imported_profile_gallery
+        from app.orchestra.ai.appearance_preview.catalog import imported_profile_gallery
         gallery = await imported_profile_gallery(db, space_id)
         if gallery:
             preview_content.sections = [gallery, *(s for s in preview_content.sections if s.type != "portfolio")]

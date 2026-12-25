@@ -331,7 +331,7 @@ Return only published, policy-projected presentation config and public asset URL
 ### Task 2: Owner persistence and API
 
 **Files:**
-- Create: `app/yullo/services/persistence/appearance.py`
+- Create: `app/orchestra/ai/appearance_preview/persistence.py`
 - Create: `app/yullo/api/appearance.py`
 - Modify: existing Yullo router registration additively
 - Test: `tests/api/yullo/test_appearance_api.py`

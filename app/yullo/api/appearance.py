@@ -39,7 +39,7 @@ from app.orchestra.ai.appearance_preview.generate_appearance_suggestions import 
     recommend_appearance,
     rebuild_space_layout,
 )
-from app.yullo.services.persistence.appearance import (
+from app.orchestra.ai.appearance_preview.persistence import (
     apply_appearance_preview_section, generate_appearance_preview, get_live_appearance_preview,
     get_appearance, update_appearance, initialize_appearance,
 )

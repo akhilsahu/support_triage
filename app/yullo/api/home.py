@@ -16,7 +16,7 @@ from app.yullo.services.conversations.access import latest_chat_access
 from app.yullo.adapters.home_events import append_domain_event
 from app.yullo.services.spaces.hierarchy import require_live_branch
 from app.yullo.services.spaces.qr import qr_opens
-from app.yullo.services.persistence.appearance import _owned_space
+from app.orchestra.ai.appearance_preview.persistence import _owned_space
 from app.yullo.services.home.service import get_yullo_home
 from app.yullo.services.home.preferences import update_home_preferences
 from app.schemas.yullo_home import YulloHomeResponse, HomePreferencePatch, HomeSectionPatch

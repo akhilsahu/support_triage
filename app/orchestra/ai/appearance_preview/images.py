@@ -24,7 +24,7 @@ from app.yullo.models.appearance_asset import YulloAppearanceAsset
 from app.yullo.schemas.appearance_preview import AppearancePreviewContent, AppearancePreviewSection
 from app.yullo.services.entities.payloads import project_public_entity_payload
 from app.yullo.services.entities.service import get_public_entities
-from app.yullo.services.persistence.appearance_evidence import chunk_reference_key
+from app.orchestra.ai.appearance_preview.evidence import chunk_reference_key
 from app.yullo.schemas.retrieval import YulloExecutionContext
 
 logger = logging.getLogger(__name__)
@@ -306,7 +306,7 @@ async def use_source_cover(db, *, user_id, space_id, source, replacing_asset=Non
     from fastapi import UploadFile
     from app.orchestra.ai.appearance_preview.asset_persistence import upload_asset
     from app.orchestra.ai.ingestion.storage import materialize
-    from app.yullo.services.persistence.appearance import get_appearance, update_appearance
+    from app.orchestra.ai.appearance_preview.persistence import get_appearance, update_appearance
     from app.yullo.schemas.appearance import AppearanceUpdateRequest
 
     state = await get_appearance(db, user_id=user_id, space_id=space_id)

@@ -20,8 +20,9 @@ export function readerSelection<T extends ReaderFile>(files: T[], settings: NonN
   const map = files.find(file => (!settings || settings.ids[0] === file.id)
     && /(?:layout|site|floor)[ _-]*plan/i.test(file.title))
   const brochure = files.find(file => file.kind === 'pdf' && (!settings || settings.ids[0] === file.id)
-    && visualPublication.test(file.title + ' ' + (settings?.label || '')))
-  const featured = map || brochure
+    && (settings?.featured || visualPublication.test(file.title + ' ' + (settings?.label || ''))))
+  const explicitFeature = settings?.featured && files.find(file => file.id === settings.ids[0])
+  const featured = settings?.featured === false ? undefined : explicitFeature || map || brochure
   const byId = new Map(files.map(file => [file.id, file]))
   const selected = settings ? settings.ids.flatMap(id => byId.get(id) || []) :
     featured ? [featured] : files.filter(file => file.kind === 'image' || /(?:^|[^a-z])menus?(?:$|[^a-z])/i.test(file.title))
@@ -38,7 +39,7 @@ export function CollectionReader({ space, leading = false }: { space: PublicSpac
     const label = map && /layout[ _-]*plan/i.test(map.title) && /^view floor plans?$/i.test(settings.label)
       ? resourceTitle(map.title) : settings.label
     return <ReaderBook key={selected.map(f => f.href).join('|')} files={selected}
-      label={label} owner={space.ownerPreview} featured={!!featured} />
+      label={label} owner={space.ownerPreview} featured={!!featured} openingPage={settings.openingPage} />
   }
   if (featured) return <ReaderBook key={featured.href} files={[featured]} label={resourceTitle(featured.title)} owner={space.ownerPreview} featured />
   const images = files.filter(file => file.kind === 'image').sort((a, b) =>
@@ -65,7 +66,8 @@ export function CollectionReader({ space, leading = false }: { space: PublicSpac
     label={books.length === 1 && /(?:^|[^a-z])menus?(?:$|[^a-z])/i.test(book[0].title) ? 'View full menu' : book[0].kind === 'pdf' ? resourceTitle(book[0].title) : 'View photos'} owner={space.ownerPreview} />)}</>
 }
 
-export function ReaderBook({ files, label, owner, featured, compact, attachmentPage, thumbnail }: {
+export function ReaderBook({ files, label, owner, featured, compact, attachmentPage, thumbnail, openingPage = 1 }: {
+  openingPage?: number
   thumbnail?: boolean
   files: ReaderFile[]
   label: string
@@ -124,14 +126,14 @@ export function ReaderBook({ files, label, owner, featured, compact, attachmentP
     <button type="button" aria-label={attachmentPage || thumbnail ? label : undefined} className={button + (attachmentPage
       ? ' relative h-16 w-16 overflow-hidden bg-[var(--presentation-surface)] focus-visible:outline focus-visible:outline-2' : featured
       ? ' group relative w-full overflow-hidden bg-[var(--presentation-surface)]'
-      : ' max-w-full gap-2 px-3 py-2 text-left')} onClick={() => openPage(attachmentPage || 1)}>
+      : ' max-w-full gap-2 px-3 py-2 text-left')} onClick={() => openPage(attachmentPage || openingPage)}>
       {thumbnail && <img alt="" loading="lazy" src={pageUrl(files[0], 1)} />}
       {attachmentPage && <>
         <img alt="" loading="lazy" src={pageUrl(files[0], attachmentPage)} className="absolute inset-0 h-full w-full object-cover"/>
         <span className="absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-center text-[11px] font-semibold text-white">{pdf ? 'PDF' : 'Image'} · {attachmentPage}</span>
       </>}
-      {(featured || compact) && <img alt="" loading="lazy" src={pageUrl(files[0], 1)}
-        className={featured ? 'h-[clamp(180px,31vh,340px)] w-full object-cover object-center motion-safe:transition-transform group-hover:scale-[1.02]' : 'h-14 w-11 shrink-0 rounded object-cover'} />}
+      {(featured || compact) && <img alt="" loading="lazy" src={pageUrl(files[0], openingPage)}
+        className={featured ? 'h-[clamp(180px,31vh,340px)] w-full object-contain object-center motion-safe:transition-transform group-hover:scale-[1.02]' : 'h-14 w-11 shrink-0 rounded object-cover'} />}
       {!attachmentPage && !thumbnail && <span className={featured ? 'absolute bottom-3 left-3 flex max-w-[90%] items-center gap-2 rounded-lg bg-black/80 px-4 py-2 text-sm font-semibold text-white' : 'flex min-w-0 items-center gap-2 text-sm'}>
         <BookOpen size={17} className="shrink-0"/><span className="break-words">{label}</span>
       </span>}

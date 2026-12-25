@@ -26,7 +26,7 @@ from app.yullo.services.entities.service import create_owner_entity, update_enti
 from app.yullo.services.entities.contracts import EntityCommand, EntityPatch
 from app.yullo.services.persistence.common import finalize_space_mutation
 from app.yullo.schemas.spaces import resolve_space_type, saved_type_label
-from app.yullo.services.persistence.appearance import _parse_config
+from app.orchestra.ai.appearance_preview.persistence import _parse_config
 
 WEBSITE_IDENTITY_KEY = "space-website"
 

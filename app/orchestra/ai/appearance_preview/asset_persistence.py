@@ -304,7 +304,7 @@ async def archive_asset(
     if yullo_space and config_references_asset(yullo_space.appearance_config, asset_id):
         raise HTTPException(status_code=409, detail="Remove this image from the saved appearance first")
     if yullo_space:
-        from app.yullo.services.persistence.appearance import get_live_appearance_preview
+        from app.orchestra.ai.appearance_preview.persistence import get_live_appearance_preview
         content = await get_live_appearance_preview(db, user_id=user_id, space_id=space_id, public=True)
         if any(item.asset_id == str(asset_id) for section in content.sections for item in section.items):
             raise HTTPException(status_code=409, detail="Remove this image from the saved section first")
