@@ -253,7 +253,7 @@ def requested_document_ids(passages, question):
         for identifier, meta in by_doc.items():
             title = _words(str(meta.get('title') or ''))
             extension = str(meta.get('extension') or '').lower()
-            if (_words(descriptor) <= title and
+            if ((_words(descriptor) - {"uploaded", "attached", "provided"}) <= title and
                     (kind in title or kind == 'pdf' and meta.get('_pdf_citation')
                      or kind == 'article' and extension in ('.html', '.htm'))):
                 matches.add(identifier)

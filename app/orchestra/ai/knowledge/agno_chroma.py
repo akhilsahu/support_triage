@@ -243,6 +243,16 @@ class AgnoChromaKnowledgeBackend(BaseKnowledgeBackend):
         if not hits["ids"][0] or hits["metadatas"][0][0].get("doc_id") != doc_id:
             raise RuntimeError("Source index search failed")
 
+    def find_phrase_chunks(self, space_id, doc_id, phrase):
+        collection = self._get_store()._collection(self._chroma_collection, create=False)
+        if collection is None:
+            return []
+        variants = dict.fromkeys((phrase.lower(), phrase.title(), phrase.upper()))
+        rows = collection.get(where=_make_filters(space_id, None, None, specific_doc_ids=[doc_id]),
+                              where_document={"$or": [{"$contains": v} for v in variants]},
+                              limit=24, include=["documents", "metadatas"])
+        return list(zip(rows["documents"], rows["metadatas"]))
+
     def read_chunks(self, space_id: str, doc_id: str, indices: list[int], *, content: bool = True) -> list[dict]:
         return self._get_store().get_chunks_by_indices(
             space_id, doc_id, indices, content=content, collection=self._chroma_collection,

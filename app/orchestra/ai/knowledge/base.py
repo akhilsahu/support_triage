@@ -86,6 +86,10 @@ class BaseKnowledgeBackend(ABC):
         """
         ...
 
+    def find_phrase_chunks(self, space_id, doc_id, phrase):
+        """Optional bounded lexical lookup inside an authorized document."""
+        return []
+
     def read_chunks(self, space_id: str, doc_id: str, indices: list[int], *, content: bool = True) -> list[dict]:
         """Optional exact reads; unsupported backends expose no continuations."""
         return []

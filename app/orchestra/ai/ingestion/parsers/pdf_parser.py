@@ -425,13 +425,16 @@ class PdfParser(BaseParser):
                     vision_text = self._vision_page(page, page_idx + 1, rows) if rows else self._vision_page(page, page_idx + 1)
                 if vision_text or not rows:
                     text = vision_text or self._ocr_page(page, page_idx + 1)
+                    method = "page_vision" if vision_text else "page_ocr"
+                    if not text and page_plain:
+                        text, method = page_plain, "native_text"
                     if text:
                         _flush()
                         pages.append(ParsedPage(
                             page=page_idx + 1,
                             text=text,
                             section=current_section or f"Page {page_idx + 1} (scanned)",
-                            metadata={"pdf_transcription": "page_vision" if vision_text else "page_ocr"},
+                            metadata={"pdf_transcription": method},
                         ))
                 continue
 

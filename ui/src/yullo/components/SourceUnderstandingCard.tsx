@@ -269,7 +269,7 @@ export const SourceUnderstandingCard: React.FC<SourceUnderstandingCardProps> = (
               </li>
             ))}
           </ul>
-        ) : source.status === 'stored' ? <p className="text-sm text-[var(--text-secondary)]">Original saved. Check Use as knowledge to start ingestion.</p> : source.status === 'ready_to_review' ? (
+        ) : source.status === 'failed' ? <p>Your source was saved, but processing failed.</p> : source.status === 'stored' ? <p className="text-sm text-[var(--text-secondary)]">Original saved. Check Use as knowledge to start ingestion.</p> : source.status === 'ready_to_review' ? (
           <p className="text-[13px] text-[var(--text-muted)] italic leading-relaxed font-[Instrument_Sans]">
             Preview is ready. Use this source to run full indexing and structured extraction.
           </p>

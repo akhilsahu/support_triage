@@ -12,6 +12,8 @@ individually, so the output is still one ParsedPage per PDF page.
 from __future__ import annotations
 
 import base64
+import shutil
+import subprocess
 from pathlib import Path
 from typing import List
 
@@ -45,7 +47,21 @@ class ImageParser(BaseParser):
 
         mime  = _MIME.get(ext, "image/png")
         text  = self._vision_call(raw, mime, filename)
-        pages = [ParsedPage(page=1, text=text, section="")] if text else []
+        from app.orchestra.ai.ingestion.parsers.pdf_parser import _is_vision_refusal
+        if _is_vision_refusal(text):
+            text = ""
+        method = "vision"
+        if not text.strip() and shutil.which("tesseract"):
+            try:
+                result = subprocess.run(
+                    ["tesseract", "stdin", "stdout", "-l", self.cfg.pdf_ocr_language, "--psm", "11"],
+                    input=raw, capture_output=True, check=True, timeout=20,
+                )
+                text = result.stdout.decode("utf-8", errors="replace").strip()
+                method = "ocr"
+            except (OSError, subprocess.SubprocessError) as error:
+                logger.warning("ingestion.image.ocr_failed", error=type(error).__name__)
+        pages = [ParsedPage(page=1, text=text, section="", metadata={"transcription": method})] if text else []
         logger.info("ingestion.image.direct", filename=filename, chars=len(text))
         return ParsedDocument(
             filename=filename, extension=ext,

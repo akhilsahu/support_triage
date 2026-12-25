@@ -288,13 +288,107 @@ async def retrieve_passages(backend, context, query, limit, sources_by_doc, pack
 
 
 _COST_QUERY = re.compile(r'\b(?:all[ -]in|fees?|tax(?:es)?|levy|extras?|separate|surcharges?|charges?|total cost|including|excluded)\b', re.I)
-_COST_CONDITION = re.compile(r'\b(?:tax(?:es)?|VAT|GST|levy|surcharges?|fees?|waived|exempt|discount|extra|included|excluded)\b', re.I)
+_COST_CONDITION = re.compile(r'\b(?:tax(?:es)?|VAT|GST|levy|surcharges?|charges?|fees?|waived|exempt|discount|extra|included|excluded)\b', re.I)
+
+
+_IDENTITY_QUERY = re.compile(
+    r"\b(?:what|which)\s+(?:project|property|plan|product|card|offering|company|organization|"
+    r"development|scheme|fund|subject)\b|\b(?:brochure|document|booklet|report) (?:about|cover|describe)", re.I)
+
+
+async def _include_opening_passages(backend, context, query, pack, sources):
+    if not sources or not _IDENTITY_QUERY.search(query) or not pack.passages:
+        return
+    candidates = sources
+    if len(sources) > 1:
+        # Resolve a requested document type only when its title is unambiguous.
+        requested = set(re.findall(r"\b(?:brochure|booklet|report|factsheet|prospectus|catalogue)\b", query.lower()))
+        candidates = {doc: source for doc, source in sources.items()
+                      if requested.intersection(re.findall(r"[^\W_]+", (source.title or "").lower()))}
+        if len(candidates) != 1:
+            return
+    doc, source = next(iter(candidates.items()))
+    try:
+        rows = await asyncio.to_thread(backend.read_chunks, str(context.space_id), doc, list(range(6)))
+    except Exception as exc:
+        logger.warning("knowledge.opening_context_unavailable", error_type=type(exc).__name__)
+        return
+    seen = {p['meta'].get('chunk_index') for p in pack.passages if p['meta'].get('doc_id') == doc}
+    for row in sorted(rows, key=lambda r: _integer(r['metadata'], 'chunk_index') or 0):
+        meta = row['metadata']
+        if (meta.get('doc_id') != doc or str(meta.get('client_id')) != str(context.space_id)
+                or meta.get('chunk_index') in seen or not row.get('text')):
+            continue
+        pack.passages.append({'content': row['text'], 'meta': {
+            **meta, 'title': source.title, 'source_locator': source.source_locator}})
+
+    # A shared title phrase is useful only when the document itself uses it in prose.
+    title_words = re.findall(r"[^\W_]+", (source.title or "").rsplit(".", 1)[0], re.UNICODE)
+    generic = {"price", "list", "final", "copy", "brochure", "document", "terms", "conditions",
+               "report", "booklet", "version", "the", "and", "for", "of", "plan"}
+    best = None
+    for passage in pack.passages:
+        index = _integer(passage["meta"], "chunk_index")
+        if passage["meta"].get("doc_id") != doc or index is None or index >= 6:
+            continue
+        for line in re.split(r"[\n]|(?<=[.!?])\s+", passage["content"]):
+            if not 8 <= len(line.split()) <= 100:
+                continue
+            for start in range(len(title_words) - 1):
+                for width in range(2, min(6, len(title_words) - start) + 1):
+                    words = title_words[start:start + width]
+                    if sum(w.isalpha() and w.lower() not in generic for w in words) < 2:
+                        continue
+                    match = re.search(r"\b" + r"[\s_-]+".join(map(re.escape, words)) + r"\b", line, re.I)
+                    if match and (best is None or width > best[0]):
+                        best = (width, passage, match[0], line.strip())
+    if best:
+        _, passage, name, excerpt = best
+        passage["subject_evidence"] = {"name": name, "excerpt": excerpt}
+        pack.passages.remove(passage)
+        pack.passages.insert(0, passage)
 
 
 async def _cost_conditions(backend, context, query, pack, sources, config):
     """Look beside retrieved prices for omitted qualifications in the same source."""
     if not _COST_QUERY.search(query) or not pack.passages:
         return
+    # A named charge can govern multiple activities in different sections.
+    # Collect short verbatim provisions before vector ranking collapses those senses.
+    terms = re.findall(r"\b(?:a|an|the) ([a-z]+ [a-z]+)(?=[,?.]| and |$)", query.lower())
+    lookup = getattr(backend, 'find_phrase_chunks', None)
+    if lookup and terms:
+        groups = []
+        seen_text = set()
+        for doc in dict.fromkeys(p['meta'].get('doc_id') for p in pack.passages):
+            if doc not in sources:
+                continue
+            for term in terms[:3]:
+                matches = []
+                try:
+                    rows = await asyncio.to_thread(lookup, str(context.space_id), doc, term)
+                except Exception as exc:
+                    logger.warning('knowledge.phrase_lookup_failed', error_type=type(exc).__name__)
+                    continue
+                for text, meta in rows:
+                    if meta.get('doc_id') != doc or str(meta.get('client_id')) != str(context.space_id):
+                        continue
+                    for sentence in re.split(r'(?<=[.!?])\s+(?=[A-Z0-9(])', meta.get('source_text') or text):
+                        sentence = sentence.strip()
+                        if (not re.search(r'\b' + re.escape(term) + r'\b', sentence, re.I) or not re.search(r'\b(?:fees?|service charges?|surcharges?|interest|tax(?:es)?)\b', sentence, re.I)
+                                or not 30 <= len(sentence) <= 700 or (doc, sentence) in seen_text):
+                            continue
+                        seen_text.add((doc, sentence))
+                        matches.append({'content': sentence, 'requested_provision': True, 'meta': {**meta, 'title': sources[doc].title,
+                                          'source_locator': sources[doc].source_locator}})
+                # Numbered provisions are stronger candidates than incidental mentions.
+                matches.sort(key=lambda p: not re.match(r'^\d+(?:\.\d+)+\s', p['content']))
+                if matches:
+                    groups.append(matches)
+            break  # Supplement only the top authorized document.
+        # Give each term a slot before a frequent term consumes the budget.
+        for i in range(4):
+            pack.passages.extend(group[i] for group in groups if i < len(group))
     seen = set()
     candidates = {}
     for passage in pack.passages:
@@ -304,7 +398,7 @@ async def _cost_conditions(backend, context, query, pack, sources, config):
         if not doc or index is None:
             continue
         seen.add((doc, index))
-        if re.search(r'[₹$€£]|\b(?:rs\.?|inr|usd|gbp|eur)\s*\d', passage['content'], re.I):
+        if _COST_CONDITION.search(passage['content']) or re.search(r'[₹$€£]|\b(?:rs\.?|inr|usd|gbp|eur)\s*\d', passage['content'], re.I):
             candidates.setdefault(doc, set()).update(range(max(0, index - 2), index + 4))
     if not candidates:
         return
@@ -357,6 +451,9 @@ async def retrieve_evidence(context, query, limit=None, *, backend, load_sources
         pack.structured_facts.extend(await load_facts(context, kb_ids))
     if config.chunks_enabled:
         pack.retrieval_status = await retrieve_passages(backend, context, query, limit, sources_by_doc, pack)
+        from .section_evidence import include_section_evidence
+        await include_section_evidence(backend, context, query, pack, sources_by_doc)
+        await _include_opening_passages(backend, context, query, pack, sources_by_doc)
         if config.continuations_enabled:
             await _cost_conditions(backend, context, query, pack, sources_by_doc, config)
         attach_assets(sources_by_doc, query, pack)

@@ -148,7 +148,8 @@ async def load_registered_source_assets(db, sources):
                   if (src.source_metadata or {}).get('asset_registry_version') == (src.source_version or 1)}
     pdfs = {doc_id for doc_id, src in sources.items() if resource_kind(src) == 'pdf'}
     notes = {doc_id for doc_id, src in sources.items() if resource_kind(src) == 'note'}
-    originals = pdfs | notes
+    images = {doc_id for doc_id, src in sources.items() if resource_kind(src) == 'image'}
+    originals = pdfs | notes | images
     if not registered and not originals:
         return sources
     revisions = [(source.id, source.space_id, source.source_version or 1) for source in registered.values()]
@@ -185,8 +186,8 @@ async def load_registered_source_assets(db, sources):
             projection._asset_records = records
         if doc_id in originals:
             shared = resource_state(source, sharing.get(source.id))['public_resource']
-            if doc_id in notes:
-                projection.note_resource_url = resource_url(source) if shared else None
+            if doc_id in notes or doc_id in images:
+                projection.original_resource_url = resource_url(source) if shared else None
             else:
                 projection.pdf_resource_url = resource_url(source) if shared else None
             if shared and doc_id in pdfs and doc_id in registered:
@@ -207,8 +208,8 @@ def hydrate_passage_assets(sources, passages):
             meta['_pdf_citation'] = True
             meta['source_locator'] = source.pdf_resource_url
             meta.pop('url', None)
-        elif hasattr(source, 'note_resource_url'):
-            meta['source_locator'] = source.note_resource_url
+        elif hasattr(source, 'original_resource_url'):
+            meta['source_locator'] = source.original_resource_url
             meta.pop('url', None)
         elif (getattr(source, 'item_type', None) == 'url'
               and str(meta.get('extension', '')).lower().lstrip('.') == 'pdf'

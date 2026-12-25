@@ -3,6 +3,7 @@ import argparse
 import asyncio
 from contextlib import contextmanager
 import io
+import mimetypes
 import json
 import os
 from pathlib import Path
@@ -129,7 +130,11 @@ async def open_evidence(client, turn, directory):
                 if fragment.isdecimal():
                     with fitz.open(stream=response.content, filetype='pdf') as pdf:
                         page_text = ' '.join(pdf[int(fragment) - 1].get_text().split())
-                        citation['excerpt_on_page'] = bool(citation.get('snippet')) and citation['snippet'] in page_text
+                        snippet = ' '.join((citation.get('snippet') or '').split())
+                        citation['excerpt_on_page'] = bool(snippet) and snippet in page_text
+            elif response.is_success and citation['media_type'].startswith('text/plain'):
+                snippet = ' '.join((citation.get('snippet') or '').split())
+                citation['excerpt_in_text'] = bool(snippet) and snippet in ' '.join(response.text.split())
         elif not url:
             citation['link_status'] = 'no URL supplied'
         elif not url.startswith(('https://', 'http://', '/')):
@@ -153,7 +158,7 @@ async def open_evidence(client, turn, directory):
             card['original_pdf_opened'] = original is not None and original.is_success and original.content.startswith(b'%PDF-')
 
 
-async def evaluate(directory, report):
+async def evaluate(directory, report, source=None, questions=()):
     import httpx
     from fastapi import FastAPI
     from sqlalchemy import text
@@ -198,8 +203,9 @@ async def evaluate(directory, report):
         api.include_router(yullo_onboarding.router)
         api.dependency_overrides[current_user] = lambda: owner
         upload_path = next(route.path for route in yullo_onboarding.router.routes if getattr(route, 'endpoint', None) is yullo_onboarding.add_source_file)
-        path = directory / 'Cedar-guide.pdf'
-        make_guide(path)
+        path = source or directory / 'Cedar-guide.pdf'
+        if source is None:
+            make_guide(path)
         async def timed_api(scope, receive, send):
             started = time.monotonic()
             async def timed_send(message):
@@ -219,7 +225,7 @@ async def evaluate(directory, report):
             # Run the job captured from the real upload route in this process.
             with patch.object(yullo_onboarding, '_enqueue_ingestion') as dispatch:
                 upload = await client.post(upload_path, data={'space_id': str(sid), 'public_resource': 'true'},
-                                           files={'file': (path.name, path.read_bytes(), 'application/pdf')})
+                                           files={'file': (path.name, path.read_bytes(), mimetypes.guess_type(path.name)[0] or 'application/octet-stream')})
             upload.raise_for_status()
             job_id, = dispatch.call_args.args
             await ingest_knowledge_item(job_id=str(job_id))
@@ -236,7 +242,7 @@ async def evaluate(directory, report):
                 chunks = get_vector_store().read_client_chunks(str(sid), doc_id=item.indexed_doc_id, limit=None)
                 report['indexed_chunks'] = [{'page': meta.get('page'), 'text': body}
                     for meta, body in zip(chunks['metadatas'], chunks['documents'])]
-                if len(report['indexed_chunks']) <= 5:
+                if source is None and len(report['indexed_chunks']) <= 5:
                     raise RuntimeError('Fixture must produce more than five competing chunks')
             report['stage'] = 'public chat'
             api.dependency_overrides.pop(current_user)
@@ -247,8 +253,8 @@ async def evaluate(directory, report):
             headers = {'X-Yullo-Chat-Token': session.json()['guest_token']}
             retrieve = retrieve_chunks.retrieve_evidence
             expand = retrieve_chunks.expand_continuations
-            for index, question in enumerate((*QUESTIONS, 'How do I handle a damaged sample?')):
-                if index == len(QUESTIONS):
+            for index, question in enumerate(questions or (*QUESTIONS, 'How do I handle a damaged sample?')):
+                if source is None and index == len(QUESTIONS):
                     from app.yullo.services.sources.resources import update_resource
                     from app.yullo.schemas.knowledge import PublicResourceUpdate
                     async with AsyncSessionLocal() as db:
@@ -329,7 +335,13 @@ async def evaluate(directory, report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--live', action='store_true', required=True, help='Allow configured ingestion, embedding and chat model calls')
-    parser.parse_args()
+    parser.add_argument('--source', type=Path, help='Use a local document in the isolated visitor Space')
+    parser.add_argument('--question', action='append', default=[], help='Visitor question, in conversation order')
+    args = parser.parse_args()
+    if bool(args.source) != bool(args.question):
+        parser.error('--source and --question must be supplied together')
+    if args.source and (not args.source.is_file() or args.source.suffix.lower() not in {'.pdf', '.txt', '.png', '.textclipping'}):
+        parser.error('Expected a readable PDF, TXT, PNG or text clipping')
     directory = Path(tempfile.mkdtemp(prefix='aura-document-chat-'))
     sys.stdout.write(f'Review artifacts: {directory}\n')
     sys.stdout.flush()
@@ -346,12 +358,15 @@ def main():
                 'SESSION_STORE': 'sqlite', 'AGNO_SESSION_DB_URL': str(directory / 'history.db'),
                 'FRONTEND_URL': ORIGIN, 'DEBUG': 'false', 'ANONYMIZED_TELEMETRY': 'false',
             }):
-                asyncio.run(asyncio.wait_for(evaluate(directory, report), timeout=600))
+                asyncio.run(asyncio.wait_for(evaluate(directory, report, args.source, args.question), timeout=1200 if args.source else 600))
     except Exception as error:
         report['error_type'] = type(error).__name__
         raise
     finally:
-        report['evidence_review'] = summarize_evidence(report)
+        if args.source:
+            report['source'] = args.source.name
+        else:
+            report['evidence_review'] = summarize_evidence(report)
         (directory / 'report.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
 
 

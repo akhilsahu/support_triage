@@ -54,6 +54,8 @@ def resource_kind(source):
     if item_type in ("text", "qna"):
         return "note"
     extension = PurePosixPath(getattr(source, "source_locator", None) or getattr(source, "title", None) or "").suffix.lower()
+    if extension in (".txt", ".md", ".markdown"):
+        return "note"
     return "pdf" if extension == ".pdf" else "image" if extension in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif") else "file"
 
 

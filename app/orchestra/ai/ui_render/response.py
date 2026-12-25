@@ -86,6 +86,8 @@ def prepare_response_tools(available_entities, retrieved, *, expand, gallery_lim
         scoped = requested_document_ids(passages.values(), question) if pack.structured_facts else None
         allowed_items = {p['meta'].get('_source_item_id') for p in passages.values()
                          if scoped is not None and p['meta'].get('doc_id') in scoped}
+        if pack.passages:
+            return events  # Document citations are selected after the answer is available.
         for fact in pack.structured_facts:
             if scoped is not None and (not fact.get('source_item_id') or fact['source_item_id'] not in allowed_items):
                 continue
@@ -100,6 +102,7 @@ def prepare_response_tools(available_entities, retrieved, *, expand, gallery_lim
         return events
 
     initial_events = citations(retrieved)
+    initial_passages = tuple(retrieved.passages)
     pending_events, nodes = ([], set())
     displayed_images = set()
     attached_ids = set()
@@ -144,7 +147,8 @@ def prepare_response_tools(available_entities, retrieved, *, expand, gallery_lim
         scope = _scope_warning(question, events)
         guidance += scope
         return {'status': 'partial' if missing or invalid or scope else 'verified',
-                'evidence': [e['citation']['snippet'] for e in events], 'unmatched': missing,
+                'evidence': [{'source': e['citation']['label'], 'quote': e['citation']['snippet']} for e in events],
+                'unmatched': missing,
                 'calculations': results, 'instruction': guidance + 'Arithmetic checks expressions only. Confirm operands and units against sources or explicit assumptions. Use the calculated values. Omit intermediate amounts unless computed. Preserve the exact scope of conditions. For unmatched claims, retry with a distinctive shorter exact phrase or search for missing evidence. Include all final anchors together.'}
 
     async def show_source_images(image_ids: list[str], requested_medium: str = "any"):
@@ -254,8 +258,84 @@ def prepare_response_tools(available_entities, retrieved, *, expand, gallery_lim
 
     def finish_citations(answer):
         selected = verified or passage_citations(passages.values(), answer, question=question)
-        return complete_citations(passages.values(), question, answer, selected,
-                                  calculation_check.results if calculation_check is not None else ())
+        events = complete_citations(passages.values(), question, answer, selected,
+                                    calculation_check.results if calculation_check is not None else ())
+        if re.search(r'\b(?:cite|citations?|pages?|sections?)\b', question, re.I):
+            from .citations import _citation_target
+            seen = {' '.join(e['citation'].get('snippet', '').split()) for e in events}
+            for passage in retrieved.passages:
+                if not passage.get('requested_provision'):
+                    continue
+                snippet = ' '.join(passage['content'].split())
+                if snippet in seen:
+                    continue
+                seen.add(snippet)
+                label, url = _citation_target(passage, passage['content'])
+                events.append({'type': 'citation.add', 'citation': {
+                    'id': f'provision_{len(events)}', 'label': label, 'snippet': snippet,
+                    **({'sourceUrl': url} if url else {}),
+                }})
+        # A verified tool result can omit a later quotation from the final answer.
+        # Add it only when the words and the stated page match a retrieved source.
+        from .citations import _citation_target, _pdf_page
+        mentioned_pages = {int(n) for n in re.findall(r"\bpage\s+(\d+)\b", answer, re.I)}
+        for excerpt in re.findall(r'["“]([^"“”\n]{16,600})["”]', answer)[:8]:
+            excerpt = " ".join(excerpt.split())
+            matches = {}
+            for passage in passages.values():
+                meta = passage["meta"]
+                if not meta.get("_pdf_citation"):
+                    continue
+                source = " ".join((meta.get("source_text") or passage["content"]).split())
+                if excerpt.casefold() not in source.casefold() or _pdf_page(meta, excerpt) not in mentioned_pages:
+                    continue
+                label, url = _citation_target(passage, excerpt)
+                if url:
+                    matches[url] = label
+            if len(matches) == 1:
+                url, label = next(iter(matches.items()))
+                if not any(e["citation"].get("sourceUrl") == url and excerpt.casefold() in
+                           e["citation"].get("snippet", "").casefold() for e in events):
+                    events.append({"type": "citation.add", "citation": {"id": f"quote_{len(events)}",
+                                   "sourceUrl": url, "label": label, "snippet": excerpt}})
+        for p in (*initial_passages, *retrieved.passages):
+            from .citations import _citation_target
+            for quote in p.get('section_quotes', []):
+                tokens = set(re.findall(r"[^\W_]{3,}", quote['name'].casefold()))
+                if quote['kind'] == 'conditions':
+                    matches = len(tokens.intersection(re.findall(r"[^\W_]{3,}", answer.casefold()))) >= 2
+                else:
+                    matches = quote['name'].casefold() in answer.casefold()
+                if not matches:
+                    continue
+                excerpt = quote['text']
+                label, url = _citation_target(p, excerpt)
+                if url and not any(e['citation'].get('snippet') == ' '.join(excerpt.split()) for e in events):
+                    events.append({'type': 'citation.add', 'citation': {
+                        'id': f'section_{len(events)}', 'label': label, 'sourceUrl': url,
+                        'snippet': ' '.join(excerpt.split())}})
+            subject = p.get('subject_evidence')
+            if not subject or subject['name'].casefold() not in answer.casefold():
+                continue
+            from .citations import _citation_target
+            excerpt = subject['excerpt']
+            label, url = _citation_target(p, excerpt)
+            if url and not any(e['citation'].get('snippet') == excerpt for e in events):
+                events.append({'type': 'citation.add', 'citation': {
+                    'id': 'document_subject', 'label': label, 'sourceUrl': url, 'snippet': excerpt}})
+        for event in events:
+            citation = event['citation']
+            row = citation.get('snippet', '')
+            if row.startswith('|') and row.endswith('|'):
+                # A PDF table's spanning header is carried in brackets for retrieval.
+                # Keep the printed cells in order; inferred context is not part of the quote.
+                cells = [cell.strip() for cell in row.strip('|').split('|') if cell.strip()]
+                if cells:
+                    heading = re.match(r'^\[([^\]]+)\] (.+)$', cells[0])
+                    if heading:
+                        cells[0] = heading[2]
+                    citation['snippet'] = ' | '.join(cells)
+        return events
 
     return dict(
         tools=functions, initial_events=initial_events, images=retrieved.images,

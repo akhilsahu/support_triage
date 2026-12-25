@@ -388,6 +388,21 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
     }
   };
 
+  const [retrying, setRetrying] = useState<string | null>(null);
+  async function retrySavedSource(id: string) {
+    if (!draftId || retrying) return;
+    setRetrying(id);
+    try {
+      const updated = await yulloOnboardingApi.retrySource(draftId, id);
+      setSources(prev => prev.map(source => source.id === id ? updated : source));
+    } catch { setError('Couldn’t retry processing. Try again.'); }
+    finally { setRetrying(null); }
+  }
+  const enabledSources = sources.filter(s => s.is_confirmed !== false);
+  const allFailed = enabledSources.length > 0 && enabledSources.every(s => s.status === 'failed');
+  const topics = [...new Set<string>(enabledSources.flatMap(s => (s.facts || [])
+    .map((fact: FactItem | string) => typeof fact === 'object' && fact.label ? fact.label : '')
+    .filter(Boolean)))].slice(0, 3);
   const hasProcessingSources = sources.some(source => ['uploaded', 'queued', 'processing', 'pending', 'running', 'parsing_preview'].includes(source.status));
   useEffect(() => {
     if (!draftId || !hasProcessingSources) return;
@@ -688,6 +703,7 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
                 <div className="space-y-3 mt-4">
                   {sources.map((s) => (
                     <div key={s.id}>
+                    {s.status === 'failed' && <button type="button" disabled={!!retrying} onClick={() => retrySavedSource(s.id)} className="text-sm font-semibold text-[var(--accent)]">Retry processing</button>}
                     <SourceUnderstandingCard
                       key={s.id}
                       source={s}
@@ -852,9 +868,9 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
               <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
                 <h2 className="text-lg font-semibold">Ask your Aura</h2>
                 <p className="text-sm text-[var(--text-secondary)]">Check an answer against your sources. Then ask about something you left out. Aura should say when it doesn’t know.</p>
-                <AuraQuestion endpoint={`/onboarding/draft/${draftId}/ask`} beforeAsk={saveProfile} onBusy={setPreviewBusy}
+                {allFailed ? <p>Retry your saved source above to ask questions about it.</p> : <AuraQuestion endpoint={`/onboarding/draft/${draftId}/ask`} beforeAsk={saveProfile} onBusy={setPreviewBusy}
                   disabled={isCreating || isGeneratingAbout || addingSource}
-                  label="Ask about your work" prompts={['What work have I done?', 'How can someone contact me?', 'Am I available next Tuesday?']} />
+                  label="Ask about this Space" prompts={topics.length ? topics.map(topic => `What does the source say about ${topic}?`) : ['What does this Space cover?']} />}
               </section>
               <p className="text-sm leading-relaxed text-[var(--text-secondary)]">Anyone with the link can ask about enabled sources, even when the original files are hidden. Remove private details before publishing. Only files you choose to share can be opened directly.</p>
             </div>
@@ -960,12 +976,12 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
             <Dialog.Title className="text-[18px] font-[Satoshi] font-semibold text-[var(--text-primary)]">Upload a file</Dialog.Title>
             <SourceUseFields value={sourceUse} onChange={setSourceUse} disabled={addingSource} />
             <p className="text-[14px] text-[var(--text-secondary)]">
-              Choose a PDF, document, text file or image with text (up to 20 MB). For portfolio photos, use Add portfolio photos after publishing.
+              Choose a document up to 30 MB or an image with text up to 20 MB. For portfolio photos, use Add portfolio photos after publishing.
             </p>
             <input
               aria-label="Upload a file"
               type="file"
-              accept=".pdf,.docx,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp"
+              accept=".textClipping,.pdf,.docx,.txt,.md,.markdown,.png,.jpg,.jpeg,.webp"
               onChange={handleUploadFile}
               className="w-full text-[14px] text-[var(--text-secondary)] file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-[14px] file:font-medium file:bg-[var(--surface-soft)] file:text-[var(--text-primary)] hover:file:bg-[var(--border)] cursor-pointer"
             />

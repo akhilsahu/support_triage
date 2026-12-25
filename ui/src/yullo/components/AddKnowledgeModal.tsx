@@ -528,7 +528,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
               <input
                 type="file"
                 disabled={isLoading || uploadStage === 'processing'}
-                accept=".pdf,.docx,.txt,.md"
+                accept=".textClipping,.pdf,.docx,.txt,.md"
                 onChange={e => {
                   const file = e.target.files?.[0] || null;
                   if (file) {
@@ -555,7 +555,7 @@ export const AddKnowledgeModal: React.FC<AddKnowledgeModalProps> = ({
                       Choose a file
                     </p>
                     <p className="text-[13px] text-[var(--text-secondary)] mt-1.5">
-                      PDF, DOCX, TXT or Markdown · up to 20 MB{sourceUse.ingest && !waitForPreview && ' · Processes in the background'}
+                      PDF, DOCX, TXT or Markdown · up to 30 MB{sourceUse.ingest && !waitForPreview && ' · Processes in the background'}
                     </p>
                   </div>
                 </div>

@@ -794,7 +794,7 @@ async def open_public_resource(space_id: uuid.UUID, source_id: uuid.UUID, versio
                 signature = await file.read(16)
     except FileNotFoundError:
         raise HTTPException(404, "Resource not available") from None
-    media = "text/plain" if source.item_type == "text" else (
+    media = "text/plain" if resource_kind(source) == "note" else (
         "application/pdf" if signature.startswith(b"%PDF-") else
         "image/png" if signature.startswith(b"\x89PNG\r\n\x1a\n") else
         "image/jpeg" if signature.startswith(b"\xff\xd8\xff") else

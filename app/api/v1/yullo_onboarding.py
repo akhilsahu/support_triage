@@ -468,16 +468,28 @@ async def add_source_file(
     original_filename = (file.filename or "document").replace("\\", "/").split("/")[-1].strip()
     filename = re.sub(r"[^A-Za-z0-9._-]+", "_", original_filename)[:200] or "document"
     extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    allowed_extensions = {"pdf", "docx", "txt", "md", "markdown", "png", "jpg", "jpeg", "webp"}
+    allowed_extensions = {"pdf", "docx", "txt", "md", "markdown", "textclipping", "png", "jpg", "jpeg", "webp"}
     if extension not in allowed_extensions:
-        raise HTTPException(status_code=400, detail="Use a PDF, DOCX, TXT, Markdown, PNG, JPG or WebP file")
+        raise HTTPException(status_code=400, detail="Use a PDF, DOCX, TXT, Markdown, text clipping, PNG, JPG or WebP file")
 
-    max_bytes = 20 * 1024 * 1024
+    limit_mb = 20 if extension in {"png", "jpg", "jpeg", "webp"} else 30
+    max_bytes = limit_mb * 1024 * 1024
     body = await file.read(max_bytes + 1)
     if not body:
         raise HTTPException(status_code=400, detail="The uploaded file is empty")
     if len(body) > max_bytes:
-        raise HTTPException(status_code=400, detail="File is larger than 20 MB")
+        raise HTTPException(status_code=400, detail=f"File is larger than {limit_mb} MB")
+
+    mime_type = file.content_type or "application/octet-stream"
+    if extension == "textclipping":
+        from app.yullo.services.sources.clipping import clipping_text
+
+        try:
+            body = clipping_text(body).encode("utf-8")
+        except ValueError:
+            raise HTTPException(400, "This clipping has no readable text. Paste the selection instead.")
+        filename = filename.rsplit(".", 1)[0] + ".txt"
+        mime_type = "text/plain"
 
     if image_mode == 'visual':
         from app.orchestra.ai.embedding.multimodal import visual_available
@@ -496,7 +508,7 @@ async def add_source_file(
         space_id=space.id,
         key=f"file_{effective_upload_id.hex}{digest[:16]}_{filename}",
         body=body,
-        content_type=file.content_type or "application/octet-stream",
+        content_type=mime_type,
     )
     service = SourceService()
     accepted = await service.accept_source(
@@ -506,7 +518,7 @@ async def add_source_file(
         command=FileSourceInput(
             title=filename,
             blob_key=blob_key,
-            mime_type=file.content_type or "application/octet-stream",
+            mime_type=mime_type,
             ingest=ingest, public_resource=public_resource,
             image_mode=image_mode, image_context=image_context, image_caption=image_caption,
             collection_id=collection_id, collection_title=collection_title, image_order=image_order,

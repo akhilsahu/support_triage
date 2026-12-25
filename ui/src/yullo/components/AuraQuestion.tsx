@@ -3,6 +3,10 @@ import { isAxiosError } from 'axios'
 import { ArrowUp, Loader2 } from 'lucide-react'
 import { yulloApiClient } from '../api/client'
 
+import { OverviewMarkdown } from '../forms/subspaces/OverviewMarkdown'
+import { safeUrl } from './generative-ui/shared/safeUrl'
+
+type Reference = { id?: string; label: string; snippet?: string; sourceUrl?: string }
 type Props = {
   endpoint: string
   prompts: string[]
@@ -14,7 +18,7 @@ type Props = {
 
 export function AuraQuestion({ endpoint, prompts, label, disabled, beforeAsk, onBusy }: Props) {
   const [question, setQuestion] = useState('')
-  const [reply, setReply] = useState<{ question: string; answer: string; has_cards: boolean }>()
+  const [reply, setReply] = useState<{ question: string; answer: string; has_cards: boolean; citations: Reference[] }>()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const pending = useRef<AbortController>()
@@ -36,7 +40,10 @@ export function AuraQuestion({ endpoint, prompts, label, disabled, beforeAsk, on
         signal: controller.signal, timeout: 50000,
       })
       if (typeof data.answer !== 'string' || (!data.answer && !data.has_cards)) throw new Error()
-      setReply({ question: text, answer: data.answer, has_cards: data.has_cards })
+      const references: Reference[] = Array.isArray(data.citations) ? data.citations : []
+      const passages = references.filter(ref => ref.id && !ref.id.startsWith('fact_'))
+      setReply({ question: text, answer: data.answer, has_cards: data.has_cards,
+        citations: passages.length ? passages : references })
       setQuestion('')
     } catch (err) {
       if (!controller.signal.aborted) setError(isAxiosError(err) && err.response?.status === 429
@@ -60,7 +67,21 @@ export function AuraQuestion({ endpoint, prompts, label, disabled, beforeAsk, on
     <div aria-live="polite" className="text-sm leading-relaxed">
       {reply && <div className="space-y-3 [overflow-wrap:anywhere]">
         <p className="font-semibold">{reply.question}</p>
-        <p className="whitespace-pre-wrap">{reply.answer}</p>
+        <OverviewMarkdown text={reply.answer} />
+        {reply.citations.some(ref => ref.id?.startsWith('provision_')) && <section aria-label="Matching provisions" className="space-y-2">
+          <h3 className="font-semibold">Matching provisions</h3>
+          {reply.citations.filter(ref => ref.id?.startsWith('provision_')).map(ref =>
+            <blockquote key={ref.id} className="border-l-2 pl-3">
+              {ref.snippet} <cite className="block text-xs">{ref.label}</cite>
+            </blockquote>)}
+        </section>}
+        {reply.citations.some(ref => !ref.id?.startsWith('provision_')) && <details><summary>Retrieved references ({reply.citations.filter(ref => !ref.id?.startsWith('provision_')).length})</summary>
+          {reply.citations.filter(ref => !ref.id?.startsWith('provision_')).map((ref, i) => {
+            const href = safeUrl(ref.sourceUrl)
+            return <div key={i}>{href ? <a className="underline" href={href} target="_blank" rel="noreferrer">{ref.label}</a> : ref.label}
+              {ref.snippet && <blockquote>{ref.snippet}</blockquote>}</div>
+          })}
+        </details>}
         {reply.has_cards && <p>Visitors can also see related cards on the published page.</p>}
       </div>}
       {loading && <p>Aura is answering…</p>}

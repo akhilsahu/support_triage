@@ -4,6 +4,8 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from dataclasses import replace
 from functools import lru_cache
+import os
+from pathlib import Path
 import re
 
 from app.orchestra.ai.core.document_models import Chunk
@@ -15,6 +17,8 @@ CHUNKING_VERSION = "bounded-v4"
 @lru_cache(maxsize=8)
 def _encoding(name: str):
     import tiktoken
+    if name == "cl100k_base" and "DATA_GYM_CACHE_DIR" not in os.environ:
+        os.environ.setdefault("TIKTOKEN_CACHE_DIR", str(Path(__file__).with_name("tokenizer_cache")))
     return tiktoken.get_encoding(name)
 
 
