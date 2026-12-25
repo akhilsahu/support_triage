@@ -46,6 +46,7 @@ class VerifyPhoneOtpRequest(BaseModel):
     phone: str
     code: str
     country_code: Optional[str] = "+91"
+    channel: Optional[Literal["sms", "whatsapp"]] = None
 
 
 class SendEmailOtpRequest(BaseModel):
@@ -194,15 +195,11 @@ async def send_phone_otp(req: SendPhoneOtpRequest, request: Request):
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
-    channel = req.channel or (
-        "whatsapp" if not normalized_phone.startswith("+91") and whatsapp_otp_available() else "sms"
-    )
-    if normalized_phone.startswith("+91") and channel != "sms":
-        raise HTTPException(400, "Use SMS to verify an Indian phone number.")
+    channel = req.channel or ("whatsapp" if whatsapp_otp_available() else "sms")
     if channel == "whatsapp" and not whatsapp_otp_available():
         raise HTTPException(503, "WhatsApp codes are unavailable. Try SMS or email.")
 
-    if _uses_messagecentral(normalized_phone, request):
+    if channel == "sms" and _uses_messagecentral(normalized_phone, request):
         cooldown = await issue_messagecentral_challenge(normalized_phone)
         return {"ok": True, "phone_normalized": normalized_phone, "cooldown_seconds": cooldown, "channel": "sms"}
 
@@ -242,8 +239,11 @@ async def verify_phone_otp(req: VerifyPhoneOtpRequest, request: Request, respons
         raise HTTPException(status_code=400, detail=str(err))
 
     code = req.code.strip()
+    channel = req.channel or ("whatsapp" if whatsapp_otp_available() else "sms")
+    # WhatsApp OTPs are always stored in otp_service; only SMS challenges use Message Central.
     valid = (await verify_messagecentral_challenge(normalized_phone, code)
-             if _uses_messagecentral(normalized_phone, request) else verify_otp(normalized_phone, code))
+             if channel == "sms" and _uses_messagecentral(normalized_phone, request)
+             else verify_otp(normalized_phone, code))
     if not valid:
         raise HTTPException(status_code=400, detail="That code isn't correct. Try again.")
 

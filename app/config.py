@@ -175,6 +175,9 @@ class Settings(BaseSettings):
     FAST2SMS_OTP_ID: Optional[str] = None
     MSG91_AUTH_KEY: Optional[str] = None
 
+    # ── Pluggable WhatsApp Gateways ──────────────────────────────────────────────
+    WHATSAPP_PROVIDER: str = "meta" # "meta" | "mock"
+
     # Yullo WhatsApp Cloud API authentication template
     YULLO_WHATSAPP_ACCESS_TOKEN: Optional[str] = None
     YULLO_WHATSAPP_PHONE_NUMBER_ID: Optional[str] = None

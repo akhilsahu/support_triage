@@ -27,7 +27,7 @@ interface PhoneFormProps {
 export function PhoneForm({ onSubmit, onSwitchToEmail, loading, errorMessage, whatsappAvailable }: PhoneFormProps) {
   const [countryCode, setCountryCode] = useState('+91')
   const [preferredChannel, setPreferredChannel] = useState<PhoneChannel>('whatsapp')
-  const canUseWhatsapp = countryCode !== '+91' && whatsappAvailable
+  const canUseWhatsapp = Boolean(whatsappAvailable)
   const channel = canUseWhatsapp ? preferredChannel : 'sms'
   const [phoneNumber, setPhoneNumber] = useState('')
   const [localError, setLocalError] = useState('')

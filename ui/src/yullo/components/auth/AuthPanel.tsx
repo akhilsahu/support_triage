@@ -67,12 +67,15 @@ export function AuthPanel({ onAuthSuccess, returningToChat = false, isMobile }: 
     setPhoneData(data)
     setIsLocalPhoneChallenge(false)
     try {
-      const result = await yulloApiClient.post<{ dev_code?: string }>('/auth/phone/send-otp', {
+      const result = await yulloApiClient.post<{ dev_code?: string; channel?: 'sms' | 'whatsapp' }>('/auth/phone/send-otp', {
         phone: data.phone, 
         country_code: data.countryCode,
         channel: data.channel,
       })
 
+      if (result.data.channel) {
+        setPhoneData({ ...data, channel: result.data.channel })
+      }
       setIsLocalPhoneChallenge(Boolean(result.data.dev_code))
       setStep('phone-otp')
     } catch (err: any) {
@@ -91,6 +94,7 @@ export function AuthPanel({ onAuthSuccess, returningToChat = false, isMobile }: 
         phone: phoneData.phone,
         code,
         country_code: phoneData.countryCode,
+        channel: phoneData.channel,
       })
 
       setAuth(data.user, data.csrf_token)
