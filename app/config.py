@@ -161,12 +161,15 @@ class Settings(BaseSettings):
 
     # ── Pluggable SMS Gateways ───────────────────────────────────────────────────
     SMS_PROVIDER_GLOBAL: str = "mock"    # "twilio" | "mock"
-    SMS_PROVIDER_INDIA: str = "fast2sms" # "fast2sms" | "msg91" | "twilio" | "mock"
+    SMS_PROVIDER_INDIA: str = "fast2sms" # "fast2sms" | "messagecentral" | "msg91" | "twilio" | "mock"
 
     # Gateway API Keys
     TWILIO_ACCOUNT_SID: Optional[str] = None
     TWILIO_AUTH_TOKEN: Optional[str] = None
     TWILIO_PHONE_NUMBER: Optional[str] = None
+
+    MESSAGECENTRAL_AUTH_TOKEN: Optional[str] = None
+    MESSAGECENTRAL_CUSTOMER_ID: Optional[str] = None
 
     FAST2SMS_API_KEY: Optional[str] = None
     FAST2SMS_OTP_ID: Optional[str] = None

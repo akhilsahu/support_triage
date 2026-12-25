@@ -91,6 +91,8 @@ jobs:
       CORS_ORIGINS:        ${{ secrets.CORS_ORIGINS }}
       GOOGLE_CLIENT_ID:    ${{ secrets.GOOGLE_CLIENT_ID }}
       YULLO_GOOGLE_CLIENT_ID: ${{ secrets.YULLO_GOOGLE_CLIENT_ID }}
+      MESSAGECENTRAL_CUSTOMER_ID: ${{ secrets.MESSAGECENTRAL_CUSTOMER_ID }}
+      MESSAGECENTRAL_AUTH_TOKEN: ${{ secrets.MESSAGECENTRAL_AUTH_TOKEN }}
       FAST2SMS_API_KEY: ${{ secrets.FAST2SMS_API_KEY }}
       FAST2SMS_OTP_ID: ${{ secrets.FAST2SMS_OTP_ID }}
       YULLO_WHATSAPP_ACCESS_TOKEN: ${{ secrets.YULLO_WHATSAPP_ACCESS_TOKEN }}
@@ -114,6 +116,7 @@ jobs:
             SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_PASS,SMTP_FROM,
             ANTHROPIC_API_KEY,OPENAI_API_KEY,SUPER_ADMIN_KEY,CORS_ORIGINS,
             GOOGLE_CLIENT_ID,YULLO_GOOGLE_CLIENT_ID,
+            MESSAGECENTRAL_CUSTOMER_ID,MESSAGECENTRAL_AUTH_TOKEN,
             FAST2SMS_API_KEY,FAST2SMS_OTP_ID,
             YULLO_WHATSAPP_ACCESS_TOKEN,YULLO_WHATSAPP_PHONE_NUMBER_ID,
             YULLO_WHATSAPP_OTP_TEMPLATE,YULLO_WHATSAPP_OTP_LANGUAGE,
@@ -126,6 +129,10 @@ jobs:
             sudo cp deploy/nginx/api.support247.chat.conf /etc/nginx/sites-available/
             sudo cp deploy/nginx/support247.chat.conf     /etc/nginx/sites-available/
             sudo nginx -t && sudo systemctl reload nginx || echo "Nginx reload skipped (no config change)"
+            india_sms_provider=fast2sms
+            if [ -n "${MESSAGECENTRAL_CUSTOMER_ID}" ] && [ -n "${MESSAGECENTRAL_AUTH_TOKEN}" ]; then
+              india_sms_provider=messagecentral
+            fi
             printf '%s\n' \
               "ENVIRONMENT=production" \
               "FRONTEND_URL=${FRONTEND_URL}" \
@@ -145,6 +152,9 @@ jobs:
               "CORS_ORIGINS=${CORS_ORIGINS}" \
               "GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" \
               "YULLO_GOOGLE_CLIENT_ID=${YULLO_GOOGLE_CLIENT_ID}" \
+              "MESSAGECENTRAL_CUSTOMER_ID=${MESSAGECENTRAL_CUSTOMER_ID}" \
+              "MESSAGECENTRAL_AUTH_TOKEN=${MESSAGECENTRAL_AUTH_TOKEN}" \
+              "SMS_PROVIDER_INDIA=${india_sms_provider}" \
               "FAST2SMS_API_KEY=${FAST2SMS_API_KEY}" \
               "FAST2SMS_OTP_ID=${FAST2SMS_OTP_ID}" \
               "YULLO_WHATSAPP_ACCESS_TOKEN=${YULLO_WHATSAPP_ACCESS_TOKEN}" \

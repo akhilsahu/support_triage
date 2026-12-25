@@ -21,6 +21,7 @@ from app.models.user import User
 from app.yullo.schemas.account import AccountProfileUpdate
 from app.models.auth_identity import AuthIdentity
 from app.models.space import Space
+from app.services.auth.messagecentral_otp import issue_messagecentral_challenge, verify_messagecentral_challenge
 from app.services.auth.otp_service import normalize_e164, issue_otp, verify_otp, discard_otp
 
 from app.services.providers.whatsapp.otp import dispatch_otp_whatsapp, whatsapp_otp_available
@@ -180,6 +181,11 @@ def _local_otp_debug(request: Request) -> bool:
         return False
 
 
+def _uses_messagecentral(phone: str, request: Request) -> bool:
+    return (phone.startswith("+91") and settings.SMS_PROVIDER_INDIA.lower() == "messagecentral"
+            and not _local_otp_debug(request))
+
+
 @router.post("/phone/send-otp")
 async def send_phone_otp(req: SendPhoneOtpRequest, request: Request):
     """Sends a 6-digit OTP code to the normalized E.164 phone number."""
@@ -195,6 +201,10 @@ async def send_phone_otp(req: SendPhoneOtpRequest, request: Request):
         raise HTTPException(400, "Use SMS to verify an Indian phone number.")
     if channel == "whatsapp" and not whatsapp_otp_available():
         raise HTTPException(503, "WhatsApp codes are unavailable. Try SMS or email.")
+
+    if _uses_messagecentral(normalized_phone, request):
+        cooldown = await issue_messagecentral_challenge(normalized_phone)
+        return {"ok": True, "phone_normalized": normalized_phone, "cooldown_seconds": cooldown, "channel": "sms"}
 
     try:
         code, cooldown = issue_otp(normalized_phone)
@@ -224,14 +234,16 @@ async def send_phone_otp(req: SendPhoneOtpRequest, request: Request):
 
 
 @router.post("/phone/verify-otp", response_model=AuthResponseData)
-async def verify_phone_otp(req: VerifyPhoneOtpRequest, response: Response, db: AsyncSession = Depends(get_db)):
+async def verify_phone_otp(req: VerifyPhoneOtpRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     """Verifies a 6-digit phone OTP and signs in or registers the User account."""
     try:
         normalized_phone = normalize_e164(req.phone, req.country_code or "+91")
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
-    valid = verify_otp(normalized_phone, req.code.strip())
+    code = req.code.strip()
+    valid = (await verify_messagecentral_challenge(normalized_phone, code)
+             if _uses_messagecentral(normalized_phone, request) else verify_otp(normalized_phone, code))
     if not valid:
         raise HTTPException(status_code=400, detail="That code isn't correct. Try again.")
 
