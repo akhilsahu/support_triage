@@ -3,6 +3,8 @@ import { motion } from 'framer-motion'
 
 interface PhoneOtpFormProps {
   phoneFormatted: string
+  channel: 'sms' | 'whatsapp'
+  localChallenge?: boolean
   onSubmit: (code: string) => void
   onResend: () => void
   onChangeNumber: () => void
@@ -12,6 +14,8 @@ interface PhoneOtpFormProps {
 
 export function PhoneOtpForm({
   phoneFormatted,
+  channel,
+  localChallenge,
   onSubmit,
   onResend,
   onChangeNumber,
@@ -128,10 +132,11 @@ export function PhoneOtpForm({
       {/* Header */}
       <div>
         <h2 className="text-xl font-bold text-[#0B1220] tracking-tight" style={{ fontFamily: 'Satoshi, sans-serif' }}>
-          Check your phone
+          {localChallenge ? 'Enter your development code' : channel === 'whatsapp' ? 'Check WhatsApp' : 'Check your phone'}
         </h2>
         <p className="mt-1 text-sm text-slate-500 font-normal">
-          We sent a 6-digit code to <span className="font-semibold text-slate-800">{maskedPhone}</span>
+          {localChallenge ? 'No SMS was sent in local development.'
+            : <>We sent a 6-digit code to <span className="font-semibold text-slate-800">{maskedPhone}</span></>}
         </p>
       </div>
 

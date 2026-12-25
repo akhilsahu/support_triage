@@ -92,6 +92,14 @@ def issue_otp(identifier: str, fixed_code: Optional[str] = None) -> Tuple[str, i
     return code, 30
 
 
+def discard_otp(identifier: str, code: str) -> None:
+    """Invalidate a failed send without deleting a newer issuance."""
+    key = _hash_value(identifier.strip().lower())
+    record = _otp_store.get(key)
+    if record and record.otp_hash == _hash_otp(identifier, code):
+        _otp_store.pop(key, None)
+
+
 def verify_otp(identifier: str, code: str) -> bool:
     """
     Verifies a 6-digit OTP code against the hashed record.

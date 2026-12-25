@@ -37,7 +37,7 @@ export function SpaceDashboard() {
   const [isVectorChunksOpen, setIsVectorChunksOpen] = useState(false);
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
 
-  const { data: identity, isLoading } = useQuery({
+  const { data: identity, isLoading, error: identityError, refetch: retryIdentity } = useQuery({
     queryKey: ['identity', spaceId],
     queryFn: () => formsApi.getIdentity(spaceId!),
     enabled: !!spaceId,
@@ -150,6 +150,23 @@ export function SpaceDashboard() {
   const inferredAccent = useArtworkAccent(isChild && (!appearance || appearance.presentationSource === 'default') && !appearance?.accentColor ? identity?.logo_url : null);
   const artworkAccent = isChild && appearance && (appearance.presentationSource !== 'default' || appearance.accentColor)
     ? presentationAccent(appearance).solid : inferredAccent;
+
+  if (!identity && identityError) {
+    const status = isAxiosError(identityError) ? identityError.response?.status : undefined;
+    const unavailable = status === 403 || status === 404 || status === 422;
+    return <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)]">
+      <YulloAppHeader />
+      <main role="alert" className="mx-auto max-w-4xl px-6 py-12">
+        <h1 className="text-2xl font-semibold">{unavailable ? 'Space unavailable' : 'Could not load this Space'}</h1>
+        <p className="mt-2 text-[var(--text-secondary)]">{unavailable
+          ? 'Check the link or open a Space from Home.' : 'Try again in a moment.'}</p>
+        <div className="mt-5 flex gap-4">
+          {!unavailable && <button type="button" onClick={() => void retryIdentity()} className="underline">Try again</button>}
+          <Link to="/yullo/home" className="underline">Go to Home</Link>
+        </div>
+      </main>
+    </div>;
+  }
 
   return (
     <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)] font-[Instrument_Sans]">

@@ -48,3 +48,5 @@ The admin chat list and message pane now scroll independently within responsive 
 
 ### Timestamped chat access
 Migration 7f6d8e9a1b02 adds yullo_chat_access. Session start, authorized message submission, transcript opening and successful account linking append IP, UTC timestamp and request sign-in state. The resolver orders by timestamp then record ID. The owner activity view receives only the latest sign-in state. Raw IPs stay server-side, old sessions are not backfilled, and no timed expiry is applied. The local migration was applied after reconciling the already-present deduplication schema. A rollback-only local check verified IPv4 and IPv6 history, latest selection and the owner response fields.
+
+The Space dashboard and Conversations load together so Back to Space does not depend on a new dashboard request. SpaceRouteBoundary offers Reload and Home if rendering fails. Dashboard identity errors offer a visible recovery path. TypeScript passed, and Back to Space from Migsun Realty Conversations opened the dashboard in the local browser.

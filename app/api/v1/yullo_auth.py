@@ -4,7 +4,8 @@ Supports Google OAuth, Phone OTP (E.164), and Email OTP.
 Authenticates User/Account identity without implicitly creating public Spaces.
 """
 
-from typing import Optional
+from typing import Literal, Optional
+from ipaddress import ip_address
 import re
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -20,7 +21,9 @@ from app.models.user import User
 from app.yullo.schemas.account import AccountProfileUpdate
 from app.models.auth_identity import AuthIdentity
 from app.models.space import Space
-from app.services.auth.otp_service import normalize_e164, issue_otp, verify_otp
+from app.services.auth.otp_service import normalize_e164, issue_otp, verify_otp, discard_otp
+
+from app.services.providers.whatsapp.otp import dispatch_otp_whatsapp, whatsapp_otp_available
 
 logger = structlog.get_logger()
 router = APIRouter(prefix="/yullo/auth", tags=["yullo-auth"])
@@ -35,6 +38,7 @@ class GoogleAuthRequest(BaseModel):
 class SendPhoneOtpRequest(BaseModel):
     phone: str
     country_code: Optional[str] = "+91"
+    channel: Literal["sms", "whatsapp"] | None = None
 
 
 class VerifyPhoneOtpRequest(BaseModel):
@@ -105,7 +109,10 @@ async def check_handle(slug: str = Query(...), db: AsyncSession = Depends(get_db
 
 @router.get("/providers")
 async def auth_providers():
-    return {"googleClientId": settings.YULLO_GOOGLE_CLIENT_ID or settings.GOOGLE_CLIENT_ID or None}
+    return {
+        "googleClientId": settings.YULLO_GOOGLE_CLIENT_ID or settings.GOOGLE_CLIENT_ID or None,
+        "whatsappOtp": whatsapp_otp_available(),
+    }
 
 
 @router.post("/google", response_model=AuthResponseData)
@@ -163,31 +170,57 @@ async def google_auth(req: GoogleAuthRequest, response: Response, db: AsyncSessi
     return await _build_auth_response(user, response, db)
 
 
+def _local_otp_debug(request: Request) -> bool:
+    if settings.ENVIRONMENT != "development" or request.url.hostname not in ("localhost", "127.0.0.1", "::1"):
+        return False
+    from app.core.rate_limit import client_ip
+    try:
+        return ip_address(client_ip(request)).is_loopback
+    except ValueError:
+        return False
+
+
 @router.post("/phone/send-otp")
-async def send_phone_otp(req: SendPhoneOtpRequest):
+async def send_phone_otp(req: SendPhoneOtpRequest, request: Request):
     """Sends a 6-digit OTP code to the normalized E.164 phone number."""
     try:
         normalized_phone = normalize_e164(req.phone, req.country_code or "+91")
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err))
 
+    channel = req.channel or (
+        "whatsapp" if not normalized_phone.startswith("+91") and whatsapp_otp_available() else "sms"
+    )
+    if normalized_phone.startswith("+91") and channel != "sms":
+        raise HTTPException(400, "Use SMS to verify an Indian phone number.")
+    if channel == "whatsapp" and not whatsapp_otp_available():
+        raise HTTPException(503, "WhatsApp codes are unavailable. Try SMS or email.")
+
     try:
         code, cooldown = issue_otp(normalized_phone)
-        from app.services.providers.sms.factory import dispatch_otp_sms
-        await dispatch_otp_sms(normalized_phone, code, app_name="yullo")
-
-        logger.info("yullo_auth.phone_otp_sent")
-        from app.config import settings
-        res = {
-            "ok": True,
-            "phone_normalized": normalized_phone,
-            "cooldown_seconds": cooldown,
-        }
-        if settings.ENVIRONMENT == "development":
-            res["dev_code"] = code
-        return res
     except ValueError as err:
-        raise HTTPException(status_code=429, detail=str(err))
+        raise HTTPException(status_code=429, detail=str(err)) from None
+
+    local_debug = _local_otp_debug(request)
+    if channel == "whatsapp":
+        sent = await dispatch_otp_whatsapp(normalized_phone, code)
+    else:
+        from app.services.providers.sms.factory import dispatch_otp_sms
+        sent = await dispatch_otp_sms(normalized_phone, code, app_name="yullo", allow_local_code=local_debug)
+    if not sent:
+        discard_otp(normalized_phone, code)
+        raise HTTPException(503, "Could not send the verification code. Try again or choose a different sign-in method.")
+
+    logger.info("yullo_auth.phone_otp_sent", channel=channel, local_debug=local_debug)
+    res = {
+        "ok": True,
+        "phone_normalized": normalized_phone,
+        "cooldown_seconds": cooldown,
+        "channel": channel,
+    }
+    if local_debug and channel == "sms":
+        res["dev_code"] = code
+    return res
 
 
 @router.post("/phone/verify-otp", response_model=AuthResponseData)
@@ -242,22 +275,25 @@ async def verify_phone_otp(req: VerifyPhoneOtpRequest, response: Response, db: A
 
 
 @router.post("/email/send-otp")
-async def send_email_otp(req: SendEmailOtpRequest):
+async def send_email_otp(req: SendEmailOtpRequest, request: Request):
     """Sends a 6-digit OTP code to the requested email address."""
     clean_email = req.email.strip().lower()
     try:
         code, cooldown = issue_otp(clean_email)
         from app.services.providers.email.smtp_sender import dispatch_otp_email
-        await dispatch_otp_email(clean_email, code, app_name="yullo")
+        local_debug = _local_otp_debug(request)
+        sent = await dispatch_otp_email(clean_email, code, app_name="yullo", allow_local_code=local_debug)
+        if not sent:
+            discard_otp(clean_email, code)
+            raise HTTPException(503, "Could not send the verification code. Try again or choose a different sign-in method.")
 
-        logger.info("yullo_auth.email_otp_sent")
-        from app.config import settings
+        logger.info("yullo_auth.email_otp_sent", local_debug=local_debug)
         res = {
             "ok": True,
             "email": clean_email,
             "cooldown_seconds": cooldown,
         }
-        if settings.ENVIRONMENT == "development":
+        if local_debug:
             res["dev_code"] = code
         return res
     except ValueError as err:

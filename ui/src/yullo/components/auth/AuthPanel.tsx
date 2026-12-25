@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { motion, AnimatePresence } from 'framer-motion'
 import { GoogleAuthButton } from './GoogleAuthButton'
-import { PhoneForm } from './PhoneForm'
+import { PhoneForm, type PhoneEntry } from './PhoneForm'
 import { PhoneOtpForm } from './PhoneOtpForm'
 import { EmailForm } from './EmailForm'
 import { EmailOtpForm } from './EmailOtpForm'
@@ -20,7 +21,14 @@ interface AuthPanelProps {
 
 export function AuthPanel({ onAuthSuccess, returningToChat = false, isMobile }: AuthPanelProps) {
   const [step, setStep] = useState<AuthStep>('identity')
-  const [phoneData, setPhoneData] = useState<{ phone: string; countryCode: string }>({ phone: '', countryCode: '+91' })
+  const [phoneData, setPhoneData] = useState<PhoneEntry>({ phone: '', countryCode: '+91', channel: 'sms' })
+  const { data: providers } = useQuery({
+    queryKey: ['yullo', 'auth-providers'],
+    queryFn: async ({ signal }) => (await yulloApiClient.get<{ whatsappOtp?: boolean }>('/auth/providers', { signal })).data,
+    staleTime: 60_000,
+    retry: false,
+  })
+  const [isLocalPhoneChallenge, setIsLocalPhoneChallenge] = useState(false)
   const [emailData, setEmailData] = useState<string>('')
   const [loading, setLoading] = useState<boolean>(false)
   const [errorMessage, setErrorMessage] = useState<string>('')
@@ -53,16 +61,19 @@ export function AuthPanel({ onAuthSuccess, returningToChat = false, isMobile }: 
   }
 
   // Submit Phone -> Send OTP
-  const handlePhoneSubmit = async (data: { phone: string; countryCode: string }) => {
+  const handlePhoneSubmit = async (data: PhoneEntry) => {
     setLoading(true)
     setErrorMessage('')
     setPhoneData(data)
+    setIsLocalPhoneChallenge(false)
     try {
-      await yulloApiClient.post('/auth/phone/send-otp', { 
+      const result = await yulloApiClient.post<{ dev_code?: string }>('/auth/phone/send-otp', {
         phone: data.phone, 
-        country_code: data.countryCode 
+        country_code: data.countryCode,
+        channel: data.channel,
       })
 
+      setIsLocalPhoneChallenge(Boolean(result.data.dev_code))
       setStep('phone-otp')
     } catch (err: any) {
       setErrorMessage(err.response?.data?.detail || err.message || 'Could not send verification code.')
@@ -177,6 +188,7 @@ export function AuthPanel({ onAuthSuccess, returningToChat = false, isMobile }: 
                     </div>
                     <PhoneForm
                       onSubmit={handlePhoneSubmit}
+                      whatsappAvailable={providers?.whatsappOtp}
                       onSwitchToEmail={() => {
                         setErrorMessage('')
                         setStep('email')
@@ -190,6 +202,8 @@ export function AuthPanel({ onAuthSuccess, returningToChat = false, isMobile }: 
                 {step === 'phone-otp' && (
                   <PhoneOtpForm
                     phoneFormatted={`${phoneData.countryCode} ${phoneData.phone}`}
+                    channel={phoneData.channel}
+                    localChallenge={isLocalPhoneChallenge}
                     onSubmit={handleVerifyPhoneOtp}
                     onResend={() => handlePhoneSubmit(phoneData)}
                     onChangeNumber={() => {
@@ -315,6 +329,7 @@ export function AuthPanel({ onAuthSuccess, returningToChat = false, isMobile }: 
 
                   <PhoneForm
                     onSubmit={handlePhoneSubmit}
+                    whatsappAvailable={providers?.whatsappOtp}
                     onSwitchToEmail={() => {
                       setErrorMessage('')
                       setStep('email')
@@ -329,6 +344,8 @@ export function AuthPanel({ onAuthSuccess, returningToChat = false, isMobile }: 
               {step === 'phone-otp' && (
                 <PhoneOtpForm
                   phoneFormatted={`${phoneData.countryCode} ${phoneData.phone}`}
+                  channel={phoneData.channel}
+                  localChallenge={isLocalPhoneChallenge}
                   onSubmit={handleVerifyPhoneOtp}
                   onResend={() => handlePhoneSubmit(phoneData)}
                   onChangeNumber={() => {

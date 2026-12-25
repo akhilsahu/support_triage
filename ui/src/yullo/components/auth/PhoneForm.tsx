@@ -13,15 +13,22 @@ const COUNTRY_CODES = [
   { code: '+65', country: 'Singapore', flag: '🇸🇬' },
 ]
 
+export type PhoneChannel = 'sms' | 'whatsapp'
+export type PhoneEntry = { phone: string; countryCode: string; channel: PhoneChannel }
+
 interface PhoneFormProps {
-  onSubmit: (data: { phone: string; countryCode: string }) => void
+  onSubmit: (data: PhoneEntry) => void
+  whatsappAvailable?: boolean
   onSwitchToEmail: () => void
   loading?: boolean
   errorMessage?: string
 }
 
-export function PhoneForm({ onSubmit, onSwitchToEmail, loading, errorMessage }: PhoneFormProps) {
+export function PhoneForm({ onSubmit, onSwitchToEmail, loading, errorMessage, whatsappAvailable }: PhoneFormProps) {
   const [countryCode, setCountryCode] = useState('+91')
+  const [preferredChannel, setPreferredChannel] = useState<PhoneChannel>('whatsapp')
+  const canUseWhatsapp = countryCode !== '+91' && whatsappAvailable
+  const channel = canUseWhatsapp ? preferredChannel : 'sms'
   const [phoneNumber, setPhoneNumber] = useState('')
   const [localError, setLocalError] = useState('')
   const [shake, setShake] = useState(false)
@@ -43,7 +50,7 @@ export function PhoneForm({ onSubmit, onSwitchToEmail, loading, errorMessage }: 
       return
     }
 
-    onSubmit({ phone: digitsOnly, countryCode })
+    onSubmit({ phone: digitsOnly, countryCode, channel })
   }
 
   const triggerShake = () => {
@@ -111,6 +118,16 @@ export function PhoneForm({ onSubmit, onSwitchToEmail, loading, errorMessage }: 
         )}
       </div>
 
+      {canUseWhatsapp && <fieldset disabled={loading} className="flex flex-wrap gap-3 text-sm text-slate-700">
+        <legend className="mb-1 font-medium">Send code by</legend>
+        <label className="inline-flex items-center gap-2">
+          <input type="radio" name="phone-channel" checked={channel === 'whatsapp'} onChange={() => setPreferredChannel('whatsapp')} /> WhatsApp
+        </label>
+        <label className="inline-flex items-center gap-2">
+          <input type="radio" name="phone-channel" checked={channel === 'sms'} onChange={() => setPreferredChannel('sms')} /> SMS
+        </label>
+      </fieldset>}
+
       {/* Main CTA */}
       <button
         type="submit"
@@ -126,7 +143,7 @@ export function PhoneForm({ onSubmit, onSwitchToEmail, loading, errorMessage }: 
             Sending code…
           </span>
         ) : (
-          <span>Continue</span>
+          <span>{channel === 'whatsapp' ? 'Send code on WhatsApp' : 'Send SMS code'}</span>
         )}
       </button>
 

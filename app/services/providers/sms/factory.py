@@ -31,7 +31,7 @@ def get_sms_provider(phone_e164: str) -> BaseSMSProvider:
     return MockSMSProvider()
 
 
-async def dispatch_otp_sms(phone_e164: str, code: str, app_name: str = "yullo") -> bool:
+async def dispatch_otp_sms(phone_e164: str, code: str, app_name: str = "yullo", *, allow_local_code: bool = False) -> bool:
     """Formats brand-aware OTP message and dispatches via configured SMS provider."""
     app_key = app_name.lower().strip()
 
@@ -44,6 +44,10 @@ async def dispatch_otp_sms(phone_e164: str, code: str, app_name: str = "yullo") 
 
     message = f"Your {brand_name} verification code is {code}. Valid for 5 minutes."
 
-    provider = get_sms_provider(phone_e164)
+    local_debug = settings.ENVIRONMENT == "development" and allow_local_code
+    provider = MockSMSProvider() if local_debug else get_sms_provider(phone_e164)
+    if isinstance(provider, MockSMSProvider) and not local_debug:
+        logger.warning("sms.otp_unconfigured", app=brand_name)
+        return False
     logger.info("sms.dispatching_otp", app=brand_name, phone=phone_e164, provider=provider.__class__.__name__)
     return await provider.send_sms(phone_e164, message, sender_id=sender_id)

@@ -12,7 +12,7 @@ from app.config import settings
 logger = structlog.get_logger()
 
 
-async def dispatch_otp_email(to_email: str, code: str, app_name: str = "yullo") -> bool:
+async def dispatch_otp_email(to_email: str, code: str, app_name: str = "yullo", *, allow_local_code: bool = False) -> bool:
     """Sends server-handled email OTP using per-domain SMTP credentials."""
     app_key = app_name.lower().strip()
 
@@ -32,8 +32,11 @@ async def dispatch_otp_email(to_email: str, code: str, app_name: str = "yullo") 
         brand_name = "Yullo"
 
     if not user or not password:
-        logger.info("email.otp_dev_mode", app=brand_name, to=to_email, code=code)
-        return True  # Local dev mode fallback (returns dev code in API response)
+        if settings.ENVIRONMENT == "development" and allow_local_code:
+            logger.info("email.otp_dev_mode", app=brand_name, code=code)
+            return True
+        logger.warning("email.otp_unconfigured", app=brand_name)
+        return False
 
     try:
         msg = MIMEMultipart("alternative")
@@ -64,5 +67,5 @@ async def dispatch_otp_email(to_email: str, code: str, app_name: str = "yullo") 
         logger.info("email.otp_sent_success", app=brand_name, to=to_email)
         return True
     except Exception as err:
-        logger.error("email.otp_sent_failed", app=brand_name, to=to_email, error=str(err))
+        logger.error("email.otp_sent_failed", app=brand_name, to=to_email, error_type=type(err).__name__)
         return False

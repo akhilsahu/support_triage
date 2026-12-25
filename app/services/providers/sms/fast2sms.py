@@ -87,7 +87,6 @@ class Fast2SMSSMSProvider(BaseSMSProvider):
                         "sms.fast2sms_dispatched_success",
                         phone=phone_e164,
                         request_id=response_data.get("request_id"),
-                        message=response_data.get("message"),
                     )
                     return True
 
@@ -95,10 +94,9 @@ class Fast2SMSSMSProvider(BaseSMSProvider):
                     "sms.fast2sms_failed",
                     status=resp.status,
                     phone=phone_e164,
-                    response=response_data,
                 )
                 return False
 
         except Exception as err:
-            logger.error("sms.fast2sms_exception", error=str(err), phone=phone_e164)
+            logger.error("sms.fast2sms_exception", error_type=type(err).__name__, phone=phone_e164)
             return False

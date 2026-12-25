@@ -1,3 +1,4 @@
+import { SpaceRouteBoundary } from './yullo/components/SpaceRouteBoundary'
 import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom'
 import { API_CONFIG } from './config/api'
@@ -43,8 +44,12 @@ const YulloAuth = lazy(() => import('./yullo/screens/YulloAuth').then(module => 
 const YulloAccount = lazy(() => import('./yullo/screens/YulloAccount').then(module => ({ default: module.YulloAccount })))
 const YulloHome = lazy(() => import('./yullo/screens/YulloHome').then(module => ({ default: module.YulloHome })))
 const PublicYulloLink = lazy(() => import('./yullo/screens/public/PublicYulloLink').then(module => ({ default: module.PublicYulloLink })))
-const SpaceConversations = lazy(() => import('./yullo/screens/SpaceConversations'))
-const SpaceDashboard = lazy(() => import('./yullo/screens/SpaceDashboard').then(module => ({ default: module.SpaceDashboard })))
+const loadSpaceAdmin = () => Promise.all([
+  import('./yullo/screens/SpaceDashboard'),
+  import('./yullo/screens/SpaceConversations'),
+])
+const SpaceDashboard = lazy(async () => ({ default: (await loadSpaceAdmin())[0].SpaceDashboard }))
+const SpaceConversations = lazy(async () => ({ default: (await loadSpaceAdmin())[1].default }))
 const NewSpaceScreen = lazy(() => import('./yullo/screens/NewSpaceScreen').then(module => ({ default: module.NewSpaceScreen })))
 const IdentityFormScreen = lazy(() => import('./yullo/screens/identity/IdentityFormScreen').then(module => ({ default: module.IdentityFormScreen })))
 const AuraKnowledgeScreen = lazy(() => import('./yullo/screens/knowledge/AuraKnowledgeScreen').then(module => ({ default: module.AuraKnowledgeScreen })))
@@ -192,9 +197,9 @@ export default function App() {
           <Route path="/yullo/account" element={<YulloPrivateRoute><YulloAccount /></YulloPrivateRoute>} />
           <Route path="/yullo/home" element={<YulloPrivateRoute><YulloHome /></YulloPrivateRoute>} />
           <Route path="/yullo/spaces/new" element={<YulloPrivateRoute><NewSpaceScreen /></YulloPrivateRoute>} />
-          <Route path="/yullo/spaces/:spaceId/conversations" element={<YulloPrivateRoute><SpaceConversations /></YulloPrivateRoute>} />
+          <Route path="/yullo/spaces/:spaceId/conversations" element={<YulloPrivateRoute><SpaceRouteBoundary><SpaceConversations /></SpaceRouteBoundary></YulloPrivateRoute>} />
           <Route path="/yullo/spaces/:spaceId/appearance" element={<YulloPrivateRoute><AppearanceScreen /></YulloPrivateRoute>} />
-          <Route path="/yullo/spaces/:spaceId" element={<YulloPrivateRoute><SpaceDashboard /></YulloPrivateRoute>}>
+          <Route path="/yullo/spaces/:spaceId" element={<YulloPrivateRoute><SpaceRouteBoundary><SpaceDashboard /></SpaceRouteBoundary></YulloPrivateRoute>}>
             <Route path="identity/edit" element={<IdentityFormScreen />} />
             <Route path="aura-knowledge" element={<AuraKnowledgeScreen />} />
             <Route path="knowledge" element={<AuraKnowledgeScreen />} />

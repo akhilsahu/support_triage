@@ -42,5 +42,5 @@ class TwilioSMSProvider(BaseSMSProvider):
                 logger.error("sms.twilio_failed", status=resp.status)
                 return False
         except Exception as err:
-            logger.error("sms.twilio_exception", error=str(err), phone=phone_e164)
+            logger.error("sms.twilio_exception", error_type=type(err).__name__, phone=phone_e164)
             return False

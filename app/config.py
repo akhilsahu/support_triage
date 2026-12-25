@@ -172,6 +172,12 @@ class Settings(BaseSettings):
     FAST2SMS_OTP_ID: Optional[str] = None
     MSG91_AUTH_KEY: Optional[str] = None
 
+    # Yullo WhatsApp Cloud API authentication template
+    YULLO_WHATSAPP_ACCESS_TOKEN: Optional[str] = None
+    YULLO_WHATSAPP_PHONE_NUMBER_ID: Optional[str] = None
+    YULLO_WHATSAPP_OTP_TEMPLATE: Optional[str] = None
+    YULLO_WHATSAPP_OTP_LANGUAGE: str = "en_US"
+
     # ── Per-Domain SMTP Email Credentials (yullo.co vs support247.chat) ─────────
     # Yullo Domain Credentials (yullo.co)
     YULLO_SMTP_HOST: str = "smtp.zoho.com"
