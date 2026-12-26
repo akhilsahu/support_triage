@@ -16,7 +16,7 @@ class Industry:
 
 INDUSTRIES = {
     "restaurant": Industry(
-        r"restaurant|cafe|café|bistro|kitchen|dining|eatery|bakery|catering",
+        r"restaurant|cafe|café|bistro|kitchen|dining|dineout|eatery|bakery|catering|bar(?! association\b| exam\b| council\b)|pub|brewpub|brasserie|tavern|taproom",
         r"food menu|dinner menu|menu items|appetizers|main course|desserts|dish prices",
         "Keep each dish with its variant, portion, currency and price. Only state dietary or "
         "allergen information explicitly documented for that dish. Never infer allergy safety.",

@@ -66,8 +66,9 @@ export function CollectionReader({ space, leading = false }: { space: PublicSpac
     label={books.length === 1 && /(?:^|[^a-z])menus?(?:$|[^a-z])/i.test(book[0].title) ? 'View full menu' : book[0].kind === 'pdf' ? resourceTitle(book[0].title) : 'View photos'} owner={space.ownerPreview} />)}</>
 }
 
-export function ReaderBook({ files, label, owner, featured, compact, attachmentPage, thumbnail, openingPage = 1 }: {
+export function ReaderBook({ files, label, owner, featured, compact, attachmentPage, thumbnail, menuTitle, openingPage = 1 }: {
   openingPage?: number
+  menuTitle?: string
   thumbnail?: boolean
   files: ReaderFile[]
   label: string
@@ -122,11 +123,15 @@ export function ReaderBook({ files, label, owner, featured, compact, attachmentP
   const samplePages = featured && pdf && visualPublication.test(file.title + ' ' + label)
     ? [2, 3, 4].filter(number => number <= (file.pageCount || 1)) : []
   const button = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--presentation-border)] disabled:opacity-35'
-  return <div className={thumbnail ? 'dining-thumb' : attachmentPage ? 'mb-2 w-fit' : compact ? 'min-w-0 flex-1' : 'my-3 w-full max-w-[var(--presentation-content-width)]'}>
-    <button type="button" aria-label={attachmentPage || thumbnail ? label : undefined} className={button + (attachmentPage
+  return <div className={menuTitle ? 'dining-menu-card' : thumbnail ? 'dining-thumb' : attachmentPage ? 'mb-2 w-fit' : compact ? 'min-w-0 flex-1' : 'my-3 w-full max-w-[var(--presentation-content-width)]'}>
+    <button type="button" aria-label={attachmentPage || thumbnail || menuTitle ? label : undefined} className={button + (attachmentPage
       ? ' relative h-16 w-16 overflow-hidden bg-[var(--presentation-surface)] focus-visible:outline focus-visible:outline-2' : featured
       ? ' group relative w-full overflow-hidden bg-[var(--presentation-surface)]'
       : ' max-w-full gap-2 px-3 py-2 text-left')} onClick={() => openPage(attachmentPage || openingPage)}>
+      {menuTitle && <>
+        <img alt="" loading="lazy" src={pageUrl(files[0], 1)} />
+        <strong>{menuTitle}</strong><small>{files.length} {files.length === 1 ? 'page' : 'pages'}</small>
+      </>}
       {thumbnail && <img alt="" loading="lazy" src={pageUrl(files[0], 1)} />}
       {attachmentPage && <>
         <img alt="" loading="lazy" src={pageUrl(files[0], attachmentPage)} className="absolute inset-0 h-full w-full object-cover"/>
@@ -134,7 +139,7 @@ export function ReaderBook({ files, label, owner, featured, compact, attachmentP
       </>}
       {(featured || compact) && <img alt="" loading="lazy" src={pageUrl(files[0], openingPage)}
         className={featured ? 'h-[clamp(180px,31vh,340px)] w-full object-contain object-center motion-safe:transition-transform group-hover:scale-[1.02]' : 'h-14 w-11 shrink-0 rounded object-cover'} />}
-      {!attachmentPage && !thumbnail && <span className={featured ? 'absolute bottom-3 left-3 flex max-w-[90%] items-center gap-2 rounded-lg bg-black/80 px-4 py-2 text-sm font-semibold text-white' : 'flex min-w-0 items-center gap-2 text-sm'}>
+      {!attachmentPage && !thumbnail && !menuTitle && <span className={featured ? 'absolute bottom-3 left-3 flex max-w-[90%] items-center gap-2 rounded-lg bg-black/80 px-4 py-2 text-sm font-semibold text-white' : 'flex min-w-0 items-center gap-2 text-sm'}>
         <BookOpen size={17} className="shrink-0"/><span className="break-words">{label}</span>
       </span>}
     </button>

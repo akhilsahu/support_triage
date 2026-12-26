@@ -60,7 +60,7 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
     : space.isSubspace || presentation.hero.layout !== 'centered' || presentation.backgroundTreatment === 'image' ? space.avatarUrl : undefined
   const usesBackgroundImage = !space.isSubspace && Boolean(heroAssetUrl) && (presentation.backgroundTreatment === 'image' || presentation.hero.layout === 'image_background')
   const headerIdentity = !space.isSubspace && !assetId && !usesBackgroundImage
-    && !space.locationLabel && !space.bookingLinks?.length && !space.subspaceFields
+    && !space.pageDetails?.locationLabel && !space.locationLabel && !space.bookingLinks?.length && !space.subspaceFields
     && presentation.sections.some(section => section.type === 'identity' && section.visible)
   const themeStyle = presentationThemeStyle(presentation)
   const immersiveEvent = space.isSubspace && space.pageDetails?.spaceType === 'event' &&

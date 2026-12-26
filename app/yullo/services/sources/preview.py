@@ -89,11 +89,17 @@ async def _extract_and_persist_link_preview(
 
     # Fetch and clean page content via shared Smart Scraper engine
     from app.yullo.services.sources.dining import listing_media, zomato_listing_url
-    scrape_res, dining = await asyncio.gather(smart_scrape_url(
+    from app.yullo.services.sources.swiggy import listing_id
+    scrape = smart_scrape_url(
         zomato_listing_url(target_url) or target_url,
         space_id=space_id,
         item_id=item_id,
-    ), listing_media(target_url, preview_version))
+    )
+    if listing_id(target_url):
+        scrape_res = await scrape
+        dining = await listing_media(target_url, preview_version, source_html=scrape_res.raw_bytes)
+    else:
+        scrape_res, dining = await asyncio.gather(scrape, listing_media(target_url, preview_version))
 
     domain = scrape_res.domain or urlparse(target_url).netloc.replace("www.", "") or target_url
     title = scrape_res.title or domain
@@ -126,8 +132,22 @@ async def _extract_and_persist_link_preview(
         try:
             events.info('preview.preparation_started', source_id=str(item_id),
                         source_version=preview_version)
+            raw = scrape_res.raw_bytes or clean_text.encode('utf-8')
+            if dining and dining.get('details'):
+                # Keep the original for indexing and extraction, adding the same listing's
+                # structured record as citable text before recommendations and site navigation.
+                details = '\n'.join(f'{key}: {value}' for key, value in dining['details'].items())
+                if (scrape_res.filename or '').lower().endswith(('.html', '.htm')):
+                    from bs4 import BeautifulSoup
+                    dom = BeautifulSoup(raw, 'html.parser')
+                    block = dom.new_tag('pre')
+                    block.string = details
+                    (dom.find('main') or dom.body or dom).insert(0, block)
+                    raw = str(dom).encode('utf-8')
+                else:
+                    raw = details.encode('utf-8') + b'\n\n' + raw
             prepared = await asyncio.to_thread(
-                prepare_source, scrape_res.raw_bytes or clean_text.encode('utf-8'),
+                prepare_source, raw,
                 scrape_res.filename if scrape_res.raw_bytes else 'content.md',
                 web=True,
             )
@@ -201,6 +221,10 @@ async def _extract_and_persist_link_preview(
             except Exception as error:
                 logger.warning('preview.extraction_failed source_id=%s error_type=%s',
                                item_id, type(error).__name__)
+
+    from app.yullo.services.sources.dining import listing_entities
+    listing_candidates = listing_entities(dining) if indexing_status == 'done' else []
+    entity_candidates = [*listing_candidates, *entity_candidates]
 
     # Reload under a row lock after model calls. Confirmation or a newer source
     # version must win over a late preview, including its job/publication state.
@@ -322,7 +346,8 @@ async def _extract_and_persist_link_preview(
             db,
             source_item_id=kb_item.id,
             source_version=kb_item.source_version or 1,
-            candidates=entity_candidates,
+            candidates=entity_candidates, authoritative_listing=listing_candidates,
+            reconcile=bool(knowledge and not knowledge.entity_error),
         )
 
     await db.commit()

@@ -32,13 +32,24 @@ def dining_sections(rows, source, *, classified):
                 sourceVersion=source.source_version or 1, chunkId=chunk)],
         ))
 
+    from app.yullo.services.sources.swiggy import listing_id
+    swiggy = listing_id(source.source_locator or '')
+    fields = {'Cuisines': ('featured', 'cuisines'), 'Cost for two': ('featured', 'cost'),
+              'Dining rating': ('featured', 'rating'), 'Popular dishes': ('services', 'dishes'),
+              'Menu link': ('location', 'menu')}
     for row in rows:
+        if swiggy and re.search(r'(?:^|\n)(?:Recommended options in|Near .+|Explore restaurants by cuisine)\s*(?:\n|$)', row['text'], re.I):
+            break
         text = ' '.join(row['text'].split())
         chunk = row['id']
         if re.match(r'^(Similar restaurants|Restaurants around|Related to)\b', text, re.I):
             break
         lines = [line.strip() for line in row['text'].splitlines() if line.strip()]
         for index, line in enumerate(lines):
+            field, _, value = line.partition(': ')
+            if (classified or swiggy) and field in fields and 0 < len(value) <= 240 and (field != 'Menu link' or swiggy):
+                kind, key = fields[field]
+                add(kind, key, 'View full menu' if key == 'menu' else field, value, chunk)
             if address := re.fullmatch(r'(?:Address|Location)\s*:\s*(.{8,200})', line, re.I):
                 add('featured', 'address', 'Address', address[1], chunk)
             if hours := re.fullmatch(r'(?:Opening hours|Hours|Timings)\s*:\s*(.{3,150})', line, re.I):
@@ -51,12 +62,14 @@ def dining_sections(rows, source, *, classified):
                     add('location', 'hours', 'Hours on the day listed', hours[1].strip(), chunk)
                 if index and 10 <= len(lines[index-1]) <= 200 and ',' in lines[index-1]:
                     add('featured', 'address', 'Address', lines[index-1], chunk)
+            if (classified or swiggy) and line.lower() == 'cuisines' and index + 1 < len(lines) and len(lines[index + 1]) <= 120:
+                add('featured', 'cuisines', 'Cuisines', lines[index + 1], chunk)
             if index and lines[index-1] == 'Delivery Ratings' and ',' in line and len(line) <= 180:
                 add('featured', 'cuisines', 'Cuisines', line.replace(' ,', ','), chunk)
-            if line.lower() == 'top dishes' and len(lines) > index + 1:
+            if line.lower() in {'top dishes', 'popular dishes'} and len(lines) > index + 1:
                 dishes = []
                 for dish in lines[index+1:]:
-                    if re.match(r'(?:Food|Bar|Beverages)(?: menu)?$|People Say|Average Cost|\d+ pages?', dish, re.I):
+                    if re.match(r'(?:Food|Bar|Beverages)(?: menu)?$|People Say|Average Cost|Cuisines|Amenities|\d+ pages?', dish, re.I):
                         break
                     if len(dish) <= 65:
                         dishes.append(dish)
@@ -68,7 +81,7 @@ def dining_sections(rows, source, *, classified):
         if costs:
             cost = max(costs, key=lambda value: len(value[0]))
             # An overview price may omit its qualifications. Use the qualified occurrence.
-            if 'without alcohol' in cost[0].lower() and 'exclusive of applicable taxes' in cost[0].lower():
+            if swiggy or ('without alcohol' in cost[0].lower() and 'exclusive of applicable taxes' in cost[0].lower()):
                 add('featured', 'cost', 'Approximate cost for two', cost[0], chunk)
         if rating := _RATING.search(text):
             add('featured', 'rating', 'Dining rating', f'{rating[1]} · {rating[2]} dining ratings', chunk)
@@ -82,7 +95,7 @@ def dining_sections(rows, source, *, classified):
             add('services', 'access', 'Access and seating', ' · '.join(dict.fromkeys(matches)), chunk)
 
     has_menu = bool(by_type['products'])
-    if not classified and not (has_menu and 'rating' in keys and 'cost' in keys):
+    if not swiggy and not classified and not (has_menu and 'rating' in keys and 'cost' in keys):
         return []
     from app.yullo.services.sources.service import public_source_asset
     from app.yullo.services.sources.dining import zomato_listing_url
@@ -108,16 +121,21 @@ async def first_restaurant_layout(db, space, current):
     from app.yullo.services.sources.service import load_chat_sources
 
     classified = matches(INDUSTRIES['restaurant'].category, space.category)
-    if (space.category and not classified) or (space.purpose != 'business' and not classified):
+    if space.purpose != 'business' and not classified:
         return None
     _, sources = await load_chat_sources(db, YulloExecutionContext(space_id=space.id, kb_ids=[]), refresh=True)
+    from app.yullo.services.sources.swiggy import listing_id
+    from app.yullo.services.sources.dining import zomato_listing_url
     best = []
     for doc, source in list(sources.items())[:6]:
+        venue_listing = bool(listing_id(source.source_locator or '') or zomato_listing_url(source.source_locator or ''))
+        if space.category and not classified and not venue_listing:
+            continue
         rows = await asyncio.to_thread(get_vector_store().get_chunks_by_indices, str(space.id), doc, list(range(20)))
         if len(rows) == 20:
             rows.extend(await asyncio.to_thread(get_vector_store().get_chunks_by_indices, str(space.id), doc, list(range(20, 40))))
         rows.sort(key=lambda r: int(r['id'].rsplit(':', 1)[-1]))
-        sections = dining_sections(rows, source, classified=classified)
+        sections = dining_sections(rows, source, classified=classified or venue_listing)
         if sum(len(s.items) for s in sections) > sum(len(s.items) for s in best):
             best = sections
     if not best:
@@ -141,10 +159,14 @@ async def first_restaurant_layout(db, space, current):
     source = images.sources.get(source_id)
     if not source:
         return config, content
+    swiggy = listing_id(source.source_locator or '')
     listing = urlsplit(source.source_locator or '').hostname in ('www.zomato.com', 'zomato.com')
     gallery, covers = {}, {}
     group = None
     inventory = (source.source_metadata or {}).get('assets') or {}
+    media = (source.source_metadata or {}).get('dining_media') or {}
+    # The surrounding listing also advertises other venues. Match only this venue's gallery.
+    venue_images = {url.partition('/DINEOUT_ALL_RESTAURANTS/')[2] for url in media.get('photos', [])}
     for image in inventory.get('images') or []:
         if not public_source_asset(image):
             continue
@@ -156,7 +178,12 @@ async def first_restaurant_layout(db, space, current):
         section = image.get('section') or ''
         if re.search(r'\b(logo|icon|related|similar|advertisement|featured in)\b', f'{section} {label}', re.I):
             continue
-        if menu := re.fullmatch(r'(food|bar|beverages) menu', label, re.I):
+        if swiggy:
+            path = urlsplit(url)
+            photo = path.path.partition('/DINEOUT_ALL_RESTAURANTS/')[2]
+            if path.hostname == 'dineout-media-assets.swiggy.com' and photo and photo in venue_images:
+                gallery.setdefault(photo, asset)
+        elif menu := re.fullmatch(r'(food|bar|beverages) menu', label, re.I):
             covers.setdefault('dining:menu-' + menu[1].lower(), asset)
         elif listing:
             photo = re.match(r'https://[a-z0-9.-]+\.zmtcdn\.com/data/pictures/\d+/(\d+)/', url)
@@ -177,7 +204,7 @@ async def first_restaurant_layout(db, space, current):
                 asset = None
             if asset:
                 item.asset_id, item.image_url = asset['id'], asset['preview_url']
-            elif listing:
+            elif listing or swiggy:
                 # Generic term matches can pick a neighbouring listing or another menu's cover.
                 item.asset_id, item.image_url = None, None
     return config, content

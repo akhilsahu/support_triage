@@ -15,6 +15,8 @@ export function PublicHeader({ space, identityVisible, headerIdentity, showDescr
   busy?: boolean
 }) {
   if (!space) return null
+  const listings = Object.values(space.diningMedia || {})
+  const avatar = space.avatarUrl || (listings.length === 1 ? listings[0].logo : undefined)
 
   return (
     <motion.header 
@@ -30,7 +32,7 @@ export function PublicHeader({ space, identityVisible, headerIdentity, showDescr
           aria-haspopup={onHistoryToggle ? 'dialog' : undefined}
           className="flex h-11 shrink-0 items-center justify-center gap-1 px-1.5 overflow-hidden rounded-full border border-[var(--presentation-border)] bg-[var(--presentation-accent-soft)] font-bold text-[var(--presentation-text)] enabled:hover:border-[var(--presentation-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--presentation-accent)]">
           <Menu size={18} aria-hidden="true" />
-          <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full">{space.avatarUrl ? <img src={space.avatarUrl} alt="" className="h-full w-full object-cover" /> : space.displayName.charAt(0).toUpperCase()}</span>
+          <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full">{avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : space.displayName.charAt(0).toUpperCase()}</span>
         </button>
         {headerIdentity ? <div className="min-w-0 text-start">
           <h1 className="truncate text-base font-semibold leading-tight text-[var(--presentation-text)] sm:text-lg">{space.displayName}</h1>

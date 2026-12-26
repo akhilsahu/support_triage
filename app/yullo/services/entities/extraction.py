@@ -129,7 +129,8 @@ def validate_entity_candidate(raw: dict, source_text: str, *, space_name: str = 
         return None
 
 
-async def persist_entity_candidates(db: AsyncSession, *, source_item_id: uuid.UUID, source_version: int, candidates: List[ValidatedEntityCandidate]) -> List[uuid.UUID]:
+async def persist_entity_candidates(db: AsyncSession, *, source_item_id: uuid.UUID, source_version: int, candidates: List[ValidatedEntityCandidate],
+                                    authoritative_listing=(), reconcile=True) -> List[uuid.UUID]:
     """
     Opens a short transaction, locks and revalidates the current same-Space item version,
     validates every entity payload and evidence locator, then inserts or reuses yullo_space_entities
@@ -157,7 +158,7 @@ async def persist_entity_candidates(db: AsyncSession, *, source_item_id: uuid.UU
         ).where(
             YulloSpaceEntity.space_id == space_id,
             YulloSpaceEntity.origin_type == "extracted",
-            YulloSpaceEntity.review_status == "extracted",
+            YulloSpaceEntity.review_status.in_(("extracted", "source_authoritative")),
             YulloSpaceEntityEvidence.source_item_id == source_item_id,
             YulloSpaceEntityEvidence.source_version == source_version,
         )
@@ -206,7 +207,7 @@ async def persist_entity_candidates(db: AsyncSession, *, source_item_id: uuid.UU
                 schema_version=cand.schema_version,
                 payload_json=normalized_payload,
                 origin_type="extracted",
-                review_status="extracted",
+                review_status="source_authoritative" if cand in authoritative_listing else "extracted",
                 is_active=True,
                 is_public=False, # Extracted entities remain unavailable to public Aura until owner confirmation
                 revision=1
@@ -237,7 +238,7 @@ async def persist_entity_candidates(db: AsyncSession, *, source_item_id: uuid.UU
 
         inserted_ids.append(entity_id)
         
-    for entity in prior:
+    for entity in prior if reconcile else ():
         if entity.id in inserted_ids:
             continue
         other_evidence = await db.scalar(select(YulloSpaceEntityEvidence.id).where(

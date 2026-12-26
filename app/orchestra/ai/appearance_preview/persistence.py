@@ -49,7 +49,7 @@ from app.yullo.schemas.appearance_preview import (
 )
 from app.yullo.services.entities.service import public_entity_predicates
 from app.yullo.services.entities.payloads import public_entity_summary
-from app.yullo.services.entities.presentation import public_page_details, owner_preview_booking_links, owner_preview_page_details
+from app.yullo.services.entities.presentation import managed_page_records, filter_extracted_cards, public_page_details, owner_preview_booking_links, owner_preview_page_details
 from app.yullo.services.entities.service import get_public_entities
 from app.orchestra.ai.prompts.yullo.industry import with_guidance
 from app.orchestra.ai.appearance_preview.prompts import PREVIEW_SYSTEM_PROMPT as SYSTEM_PROMPT
@@ -178,13 +178,19 @@ async def get_appearance(
         })
         if draft.config.hero.asset_id and draft.config.hero.asset_id not in {asset.id for asset in assets}:
             draft.config.hero.asset_id = None
-    summary = _space_summary(space, yullo_space, yullo_config, await get_public_entities(db, space_id, entity_types=("action", "event", "location")), owner_entities)
+    managed, overridden = await managed_page_records(db, space_id)
+    if draft:
+        draft.preview_content = filter_extracted_cards(draft.preview_content, managed, overridden)
+    public_records = await get_public_entities(db, space_id, entity_types=("action", "event", "location"))
+    summary = _space_summary(space, yullo_space, yullo_config,
+                             [row for row in public_records if str(row.id) not in overridden],
+                             [row for row in owner_entities if str(row.id) not in overridden])
     if summary.page_details:
         summary.page_details.type_label = saved_type_label(yullo_space.space_type, yullo_config.settings if yullo_config else None)
     from app.yullo.schemas.appearance import ReaderResource
     summary.reader_resources = [ReaderResource.model_validate(row) for row in await reader_resources(db, space_id, owner_preview=True)]
     from app.yullo.services.sources.dining import dining_media
-    summary.dining_media = await dining_media(db, space_id)
+    summary.dining_media = await dining_media(db, space_id, managed=managed)
     summary.gallery_videos = await gallery_videos(db, space_id)
     summary.upcoming_events = await upcoming_public_child_events(
         db, space_id, parent_slug=space.slug, is_subspace=yullo_space.parent_space_id is not None,
@@ -691,6 +697,8 @@ async def get_live_appearance_preview(
         {fact["id"] for fact in facts},
         await eligible_preview_chunks(db, space_id=space_id, contents=[applied_preview(settings)]),
     )
+    managed, overridden = await managed_page_records(db, space_id)
+    content = filter_extracted_cards(content, managed, overridden)
     return await resolve_preview_images(db, space_id=space_id, content=content, public=public)
 
 

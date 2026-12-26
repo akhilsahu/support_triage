@@ -75,6 +75,9 @@ function diningAction(item: AppearancePreviewItem) {
   if (item.key === 'dining:phone' && /^\+?[\d ()-]{7,22}$/.test(value)) {
     return { label: 'Call', href: 'tel:' + value.replace(/[ ()-]/g, '') }
   }
+  if (item.key === 'dining:menu' && /^https:\/\/(?:www\.)?swiggy\.com\/restaurants\/(?:[\w-]+\/){1,3}[\w-]+-\d+\/dineout\/menu$/.test(value)) {
+    return { label: 'Open on Swiggy', href: value }
+  }
   if ((item.key === 'dining:menu' || item.key === 'dining:book') &&
       /^https:\/\/(www\.)?zomato\.com\/[a-z0-9-]+\/[a-z0-9-]+\/(menu|book)$/.test(value) &&
       value.endsWith('/' + item.key.slice(7))) {
@@ -98,6 +101,10 @@ function DiningSection({ items, type, title, align, space, separateMenus, menuLi
   const source = items[0].sourceChunks?.[0]
   const listing = source && space.diningMedia?.[source.sourceItemId]
   const media = listing && listing.version === source?.sourceVersion ? listing : undefined
+  const menus = Object.entries(media?.menus || {}).filter(([, urls]) => urls.length)
+  const namedMenus = menus.filter(([name]) => name !== 'all')
+  const groupedPages = new Set(namedMenus.flatMap(([, urls]) => urls))
+  const menuGroups = menus.filter(([name, urls]) => name !== 'all' || urls.some(url => !groupedPages.has(url)))
   const pages = media?.menus.all || []
   const files = (urls: string[], title: string) => urls.map((href, i) => ({
     id: source?.sourceItemId + ':' + title + ':' + i, title, kind: 'image' as const, href,
@@ -118,22 +125,35 @@ function DiningSection({ items, type, title, align, space, separateMenus, menuLi
       {extras.map((url, index) => <ReaderBook key={url} files={files([url], 'Restaurant photo')}
         label={'Photo ' + (index + 1)} thumbnail />)}
     </div>}
-    {!!pages.length && (type === 'products' || (gallery && !separateMenus)) &&
-      <ReaderBook key={pages[0]} files={files(pages, 'Menu')} label={'Full menu · ' + pages.length + ' pages'} />}
+    {menuGroups.length > 0 && (type === 'products' || (gallery && !separateMenus)) &&
+      <div className="w-full text-start">
+        {gallery && <h3 className="mb-2 font-semibold">Menu</h3>}
+        <div className="dining-menu-grid">{menuGroups.map(([name, urls]) => {
+          const title = name === 'all' ? 'Full menu' : name.charAt(0).toUpperCase() + name.slice(1)
+          return <ReaderBook key={name} files={files(urls, title)} menuTitle={title}
+            label={`${title} · ${urls.length} ${urls.length === 1 ? 'page' : 'pages'}`} />
+        })}</div>
+      </div>}
     <div className="dining-details" data-kind={type} dir="auto" style={{ textAlign: align === 'right' ? 'right' : 'left' }}>
       {items.map(item => {
+        if ((item.key === 'dining:address' && media?.useListingAddress === false) ||
+            (item.key === 'dining:book' && media?.useListingBooking === false)) return null
         const group = type === 'products' && item.sourceChunks?.[0]?.sourceItemId === source?.sourceItemId
           ? media?.menus[item.key.replace(/^dining:menu-/, '')] : undefined
         const sourceRef = item.sourceChunks?.[0]
         const isMenu = type === 'products' && item.key.startsWith('dining:menu-')
         const menuPages = group?.length ? group : isMenu && item.imageUrl ? [item.imageUrl] : []
+        if (isMenu && group?.length && menuGroups.length) return null
         const fallbackMenu = !menuPages.length && isMenu && sourceRef
           ? menuLinks.find(link => link.sourceChunks?.some(ref =>
               ref.sourceItemId === sourceRef.sourceItemId && ref.sourceVersion === sourceRef.sourceVersion))
           : undefined
         const menuLink = fallbackMenu && diningAction(fallbackMenu)
         const internalMenu = item.key === 'dining:menu' && pages.length > 0
-        const action = internalMenu ? null : menuLink || diningAction(item)
+        const refMedia = sourceRef && space.diningMedia?.[sourceRef.sourceItemId]
+        const attribution = item.key === 'dining:rating' && refMedia?.version === sourceRef?.sourceVersion && refMedia?.listingUrl && refMedia.provider
+          ? { label: `Rated on ${refMedia.provider}`, href: refMedia.listingUrl } : null
+        const action = internalMenu ? null : attribution || menuLink || diningAction(item)
         const external = action?.href.startsWith('https://')
         const destination = item.key === 'dining:menu' || item.key === 'dining:book'
         return <div key={item.key} className={`dining-detail ${menuLink && !editor ? 'relative' : ''}`}>
@@ -149,11 +169,18 @@ function DiningSection({ items, type, title, align, space, separateMenus, menuLi
         {internalMenu && <ReaderBook key={pages[0]} files={files(pages, 'Menu')} label={pages.length + ' pages'} />}
         {action && <a href={action.href} target={external ? '_blank' : undefined} rel="noopener noreferrer"
           className="mt-1 inline-flex min-h-9 items-center text-sm font-semibold underline underline-offset-4"
-          aria-label={destination || menuLink ? item.title + ' on Zomato' : action.label}>
+          aria-label={destination || menuLink ? item.title + ' · ' + action.label : action.label}>
           {menuLink && !editor && <span className="absolute inset-0 rounded-[inherit]" aria-hidden="true" />}
           {action.label} ↗
         </a>}
       </div>})}
+      {type === 'location' && media?.provider === 'Swiggy' && media.useListingBooking !== false && media.listingUrl && !space.bookingLinks?.some(link => link.url === media.bookingUrl || link.url === media.listingUrl) && !items.some(item => item.key === 'dining:book') &&
+        <div className="dining-detail">
+          <a href={media.bookingUrl || media.listingUrl} target="_blank" rel="noopener noreferrer"
+            className="inline-flex min-h-9 items-center text-sm font-semibold underline underline-offset-4">
+            {media.bookingUrl ? 'Book a table on Swiggy' : 'View booking options on Swiggy'} ↗
+          </a>
+        </div>}
     </div>
   </PlaceholderSection>
 }

@@ -50,7 +50,19 @@ def parse_media(html, path):
     return {'menus': result, 'photos': photos[:16], 'restaurant': rid}
 
 
-async def listing_media(url, version):
+async def listing_media(url, version, *, source_html=None):
+    from . import swiggy
+    swiggy_id = swiggy.listing_id(url)
+    if swiggy_id:
+        try:
+            if source_html is None:
+                from app.orchestra.ai.ingestion.scraper.registry import fetch_url
+                source_html = (await fetch_url(url, mode='quick')).raw
+            result = await asyncio.to_thread(swiggy.read_listing, source_html, url)
+            return {'version': version, **result} if any(result.values()) else None
+        except Exception as exc:
+            log.warning('listing.swiggy_unavailable', error_type=type(exc).__name__)
+            return None
     base = zomato_listing_url(url)
     if not base or not settings.FIRECRAWL_API_KEY:
         return None
@@ -78,11 +90,38 @@ async def listing_media(url, version):
     return {'version': version, 'menus': menus, 'photos': photos} if menus or photos else None
 
 
-async def dining_media(db, space_id, *, content=None):
+def listing_entities(media):
+    """Use venue-owned listing fields as evidence for editable dashboard entries."""
+    from app.yullo.services.entities.extraction import validate_entity_candidate
+
+    media = media or {}
+    details = media.get('details') or {}
+    name, address = details.get('Venue'), details.get('Address')
+    booking = media.get('bookingUrl')
+    entries = []
+    if name and address:
+        entries.append(('location', {'name': name, 'address': address}, f'{name} · {address}'))
+    if booking:
+        entries.append(('action', {'kind': 'booking', 'label': 'Book a table', 'destination_url': booking},
+                        f'Book a table: {booking}'))
+    candidates = []
+    for kind, payload, excerpt in entries:
+        candidate = validate_entity_candidate({
+            'entity_type': kind, 'payload_json': payload,
+            'evidence_locators': [{'evidence_excerpt': excerpt}],
+        }, excerpt)
+        if candidate:
+            candidates.append(candidate)
+    return candidates
+
+
+async def dining_media(db, space_id, *, content=None, managed=()):
     from app.yullo.services.sources.resources import _source_query
     from app.yullo.services.sources.service import public_source_asset
     from app.orchestra.ai.db_utils.source_loader import active_chunk_doc_id
     from app.models.knowledge_base import KnowledgeBaseItem
+
+    from .swiggy import listing_id
 
     result = {}
     query = _source_query(space_id).where(KnowledgeBaseItem.item_type == 'url',
@@ -94,9 +133,18 @@ async def dining_media(db, space_id, *, content=None):
     for source in (await db.scalars(query)).all():
         meta = source.source_metadata or {}
         media = meta.get('dining_media')
-        if (media and media['version'] == (source.source_version or 1)
+        if (media and media.get('version') == (source.source_version or 1)
                 and active_chunk_doc_id(source) and public_source_asset(meta)):
-            result[str(source.id)] = media
+            url = (source.source_locator or '').split('?')[0].split('#')[0].rstrip('/')
+            swiggy = listing_id(url)
+            overview = url.split('/dineout')[0] + '/dineout' if swiggy else zomato_listing_url(url)
+            result[str(source.id)] = {'version': media['version'], 'photos': media.get('photos') or [],
+                                      'menus': media.get('menus') or {}, 'logo': media.get('logo'),
+                                      'listingUrl': overview, 'provider': 'Swiggy' if swiggy else 'Zomato' if overview else None,
+                                      'useListingBooking': 'booking' not in managed,
+                                      'useListingAddress': 'location' not in managed,
+                                      'bookingUrl': media.get('bookingUrl') if 'booking' not in managed and swiggy and media.get('bookingUrl') ==
+                                      f'https://www.swiggy.com/restaurants/{swiggy}/dineout/book' else None}
     return result
 
 

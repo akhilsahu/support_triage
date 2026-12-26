@@ -5,6 +5,46 @@ from app.models.yullo_space_entity import YulloSpaceEntity
 from app.yullo.services.entities.payloads import project_public_entity_payload, _remove_payload_path
 
 
+def _managed_kind(entity):
+    if entity.entity_type == 'location':
+        return 'location'
+    if entity.entity_type == 'action' and (entity.payload_json or {}).get('kind') == 'booking':
+        return 'booking'
+    return None
+
+
+async def managed_page_records(db, space_id):
+    """Resolve owner precedence before filtering for public visibility."""
+    from sqlalchemy import select
+
+    rows = (await db.scalars(select(YulloSpaceEntity).where(
+        YulloSpaceEntity.space_id == space_id,
+        YulloSpaceEntity.entity_type.in_(('action', 'location')),
+        YulloSpaceEntity.review_status.in_(('owner_confirmed', 'source_authoritative')),
+    ))).all()
+    kinds, owner_kinds = set(), set()
+    for row in rows:
+        kind = _managed_kind(row)
+        if kind and (row.is_active or row.origin_type == 'owner'):
+            kinds.add(kind)
+            if row.origin_type == 'owner' or row.review_status == 'owner_confirmed':
+                owner_kinds.add(kind)
+    overridden = {str(row.id) for row in rows if _managed_kind(row) in owner_kinds
+                  and row.origin_type != 'owner' and row.review_status != 'owner_confirmed'}
+    return kinds, overridden
+
+
+def filter_extracted_cards(content, kinds, overridden):
+    keys = {'dining:address': 'location', 'dining:book': 'booking'}
+    sections = []
+    for section in content.sections:
+        items = [item for item in section.items if keys.get(item.key) not in kinds
+                 and item.source_entity_id not in overridden]
+        if items or section.gallery_video_ids:
+            sections.append(section.model_copy(update={'items': items}))
+    return content.model_copy(update={'sections': sections})
+
+
 def _page_payload(entity):
     if (not entity.is_active or not entity.is_public
             or entity.review_status not in ("owner_confirmed", "source_authoritative")

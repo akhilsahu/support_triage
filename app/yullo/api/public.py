@@ -46,7 +46,7 @@ from app.yullo.services.entities.payloads import (
 from app.yullo.services.entities.service import public_entity_predicates
 from app.orchestra.ai.inference.streaming import generate_response, prepare_response
 
-from app.yullo.services.entities.presentation import public_page_details
+from app.yullo.services.entities.presentation import public_page_details, managed_page_records, filter_extracted_cards
 from app.yullo.services.entities.presentation import public_booking_links as _public_booking_links  # noqa: F401 - compatibility export
 
 def _prevent_storage(response: Response) -> None:
@@ -413,6 +413,8 @@ async def get_public_space(
             )
         ).all()
     )
+    managed, overridden = await managed_page_records(db, space.id)
+    public_entities = [entity for entity in public_entities if str(entity.id) not in overridden]
     landing_content = build_deterministic_landing_content(
         [public_entity_summary(entity) for entity in public_entities]
     )
@@ -425,6 +427,7 @@ async def get_public_space(
             applied_preview(yullo_config.settings if yullo_config else {}),
         ]),
     )
+    landing_content = filter_extracted_cards(landing_content, managed, overridden)
     landing_content = await resolve_preview_images(db, space_id=space.id, content=landing_content, public=True)
     section_types = {section.type.value for section in landing_content.sections}
     # AuraIntro builds dining questions from visible cards in both Studio and chat.
@@ -469,7 +472,7 @@ async def get_public_space(
         "presentationConfig": presentation.model_dump(mode="json", by_alias=True),
         "landingContent": landing_content.model_dump(mode="json", by_alias=True),
         "readerResources": public_reader_files,
-        "diningMedia": await dining_media(db, space.id, content=landing_content) if dining else {},
+        "diningMedia": await dining_media(db, space.id, content=landing_content, managed=managed) if dining else {},
         "heroAsset": hero_asset,
         **page,
         "auraEnabled": True

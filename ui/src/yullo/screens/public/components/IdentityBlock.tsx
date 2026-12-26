@@ -5,6 +5,7 @@ import type { SpacePresentationConfig } from '../../appearance/presentation/sche
 
 export function IdentityBlock({ space, align = 'center', density = 'balanced', emphasis = 'balanced' }: { space: PublicSpace; align?: 'center' | 'start' | 'end'; density?: SpacePresentationConfig['visualDensity']; emphasis?: SpacePresentationConfig['landingEmphasis'] }) {
   const titleSize = density === 'expressive' ? 'text-[calc(clamp(34px,5vw,56px)*var(--presentation-hero-scale))]' : density === 'minimal' ? 'text-[calc(clamp(26px,3.5vw,38px)*var(--presentation-hero-scale))]' : 'text-[calc(clamp(28px,4vw,44px)*var(--presentation-hero-scale))]'
+  const location = space.pageDetails?.locationLabel || space.locationLabel
   const isEnd = align === 'end'
   const isStart = align === 'start'
   return (
@@ -27,9 +28,9 @@ export function IdentityBlock({ space, align = 'center', density = 'balanced', e
         <p className={`${align === 'center' ? 'mx-auto' : isEnd ? 'ml-auto' : 'mr-auto'} max-w-xl text-[clamp(15px,2vw,18px)] leading-relaxed text-[var(--presentation-muted)]`}>
           {space.description}
         </p>
-        {space.locationLabel && (
+        {location && (
           <p className="mt-2 text-sm text-[var(--presentation-muted)]">
-            {space.locationLabel}
+            {location}
           </p>
         )}
       </div>
