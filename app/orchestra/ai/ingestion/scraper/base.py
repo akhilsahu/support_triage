@@ -9,7 +9,7 @@ lets this package be reused from a job, a CLI, or a test.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 
@@ -30,6 +30,7 @@ class FetchedPage:
     status_code:  int
     provider:     str = ""
     mode:         ScrapeMode = "quick"
+    rendered_html: bytes = field(default=b"", repr=False)
 
     @property
     def size_bytes(self) -> int:

@@ -301,3 +301,6 @@ IdentityFormScreen now follows the navigation height at the mobile and desktop b
 The dashboard logo opens an inline dialog that reuses ImageField and updates the same revision-checked logo_url field as the Identity editor. The shared identity cache reflects saves from both places.
 
 Both logo upload controls now open the same crop preview for local files. The circular preview supports dragging, keyboard arrows and zoom. Applying a crop produces a square PNG for the existing logo field. Use original preserves the selected file format. TypeScript and diff checks passed. Browser upload and drag remain unverified.
+
+- Home’s Create Space actions now start an empty draft and keep the previous draft in Home. Refreshing the wizard resumes the current draft. Reuses the existing onboarding draft endpoint and its expected-draft ID check.
+- Space QR now defaults to the saved Identity logo and keeps QR-only artwork controls. Exports embed the chosen logo so exported QR artwork can stand alone.

@@ -19,7 +19,23 @@ export interface PublicSpace {
   readerResources?: { id: string; title: string; kind: "pdf" | "image"; pageCount?: number | null; href: string }[]
   ownerPreview?: boolean
   draftChat?: boolean
-  diningMedia?: Record<string, { version: number; menus: Record<string, string[]>; photos: string[]; logo?: string | null; listingUrl?: string | null; provider?: string | null; bookingUrl?: string | null; useListingBooking?: boolean; useListingAddress?: boolean }>
+  diningMedia?: Record<string, {
+    version: number
+    menus: Record<string, string[]>
+    photos: string[]
+    curated?: boolean
+    logo?: string | null
+    listingUrl?: string | null
+    provider?: string | null
+    bookingUrl?: string | null
+    reservationAvailable?: boolean
+    menuUrl?: string | null
+    menuLinks?: Record<string, string>
+    offer?: { description?: string; kind?: 'dining' | 'booking'; checkAvailability?: boolean; validThrough?: string | null } | null
+    offers?: { description?: string; kind?: 'dining' | 'booking'; checkAvailability?: boolean; validThrough?: string | null }[]
+    useListingBooking?: boolean
+    useListingAddress?: boolean
+  }>
   galleryVideos?: GalleryVideo[]
   upcomingEvents?: UpcomingEvent[]
   pageDetails?: { spaceType: string; typeLabel?: string | null; startsAt?: string | null; endsAt?: string | null; locationLabel?: string | null; locationUrl?: string | null; latitude?: number | null; longitude?: number | null; isRemote?: boolean } | null

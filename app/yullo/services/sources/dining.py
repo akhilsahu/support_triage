@@ -1,93 +1,101 @@
-"""Import ordered restaurant media without indexing scripts or reviewer profiles."""
+"""Normalize restaurant evidence for indexing, dashboard records and Appearance."""
 import asyncio
-import json
 import re
-from urllib.parse import urlsplit
 
-import httpx
 import structlog
 
-from app.config import settings
+from . import providers
 
 log = structlog.get_logger(__name__)
-_LISTING = re.compile(
-    r'(https://(?:www\.)?zomato\.com/[a-z0-9-]+/[a-z0-9-]+)'
-    r'(?:/(?:info|menu|photos|reviews|book|order|overview))?/?', re.I
-)
 
 
-def zomato_listing_url(url: str) -> str | None:
-    """Find the restaurant overview for supported public listing tabs."""
-    match = _LISTING.fullmatch(re.split(r'[?#]', url, maxsplit=1)[0])
-    return match[1] if match else None
-
-_IMAGE = re.compile(r'https://[a-z0-9-]+\.zmtcdn\.com/data/(?:dining_catalog|menus|pictures)/[\w/-]+\.(?:jpg|jpeg|webp|png)', re.I)
-
-
-def parse_media(html, path):
-    marker = re.search(r'window\.__PRELOADED_STATE__\s*=\s*JSON\.parse\(', html)
-    if not marker:
-        return {}
-    state = json.loads(json.JSONDecoder().raw_decode(html, marker.end())[0])
-    current = state['pages']['current']
-    if current['name'] != 'restaurant' or urlsplit(current['pageUrl']).path.rstrip('/') != path:
-        return {}
-    rid = str(current['resId'])
-    sections = state['pages']['restaurant'][rid]['sections']
-    result = {}
-    for group in sections.get('SECTION_IMAGE_MENU', {}).get('menuItems', [])[:15]:
-        label = group['label'].strip().lower()
-        urls = [page['url'].split('?')[0] for page in group['pages']]
-        if (re.fullmatch(r'[\w -]{1,40}', label) and 0 < len(urls) <= 150
-                and all(_IMAGE.fullmatch(url) for url in urls)):
-            result[label] = urls
-    photos = []
-    for entity in sections.get('SECTION_GALLERY_PHOTOS', {}).get('entities', []):
-        for key in entity.get('entity_ids', []):
-            url = state['entities']['IMAGES'][key]['url'].split('?')[0]
-            if _IMAGE.fullmatch(url) and f'/{rid}/' in url and url not in photos:
-                photos.append(url)
-    return {'menus': result, 'photos': photos[:16], 'restaurant': rid}
+def listing_rows(fields):
+    """Keep subject, label and complete value on the same citable line."""
+    venue = fields.get('Venue')
+    for label, value in fields.items():
+        prefix = f'{venue} · ' if venue and label != 'Venue' else ''
+        yield label, value, f'{prefix}{label}: {value}'
 
 
-async def listing_media(url, version, *, source_html=None):
-    from . import swiggy
-    swiggy_id = swiggy.listing_id(url)
-    if swiggy_id:
-        try:
-            if source_html is None:
-                from app.orchestra.ai.ingestion.scraper.registry import fetch_url
-                source_html = (await fetch_url(url, mode='quick')).raw
-            result = await asyncio.to_thread(swiggy.read_listing, source_html, url)
-            return {'version': version, **result} if any(result.values()) else None
-        except Exception as exc:
-            log.warning('listing.swiggy_unavailable', error_type=type(exc).__name__)
-            return None
-    base = zomato_listing_url(url)
-    if not base or not settings.FIRECRAWL_API_KEY:
+def listing_candidates(fields, text):
+    venue = fields.get('Venue')
+    if not venue:
+        return
+    lines = set(text.splitlines())
+    for label, value, quote in listing_rows(fields):
+        if label in {'Venue', 'Address', 'Menu link', 'Phone'}:
+            # These are already managed as destinations or editable entities.
+            continue
+        if quote in lines:
+            yield dict(subject=venue, label=label, value=value, evidence_excerpt=quote)
+
+
+async def listing_media(url, version, *, source_html=None, assets=None, text='', extra=None):
+    """Use the shared page first. Optional readers may supply higher fidelity fields."""
+    from .restaurant import read_restaurant
+
+    provider, overview = providers.listing(url)
+    if extra is None:
+        if provider == 'Swiggy':
+            extra = await providers.swiggy.fetch_media(url, version, source_html)
+        elif provider == 'Zomato':
+            extra = await providers.zomato.fetch_media(url, version)
+    extra = extra or {}
+    expected = {name.lower(): int(count) for name, count in re.findall(
+        r'(?im)^#{1,5} ([\w -]{1,40})\n\s*(\d{1,3}) pages?\s*$', text[:16000])}
+    if provider == 'Zomato':
+        page = await asyncio.to_thread(providers.zomato.overview_media, source_html, overview)
+        if page and extra and page['restaurant'] != extra.get('restaurant'):
+            # A redirected branch must never inherit another restaurant's gallery.
+            log.warning('listing.branch_mismatch')
+            extra = {}
+        expected.update(page.get('menuCounts') or {})
+        groups = extra.get('menus') or {}
+        if groups and any(len(groups.get(name, [])) < count for name, count in expected.items()):
+            retry = await providers.zomato.fetch_media(url, version, menus_only=True)
+            if retry and retry.get('restaurant') == extra.get('restaurant'):
+                for name, pages in retry.get('menus', {}).items():
+                    if len(pages) > len(groups.get(name, [])):
+                        groups[name] = pages
+        extra = {**extra, 'details': {**extra.get('details', {}), **page.get('details', {})},
+                 'photos': extra.get('photos') or page.get('photos'),
+                 'offers': page.get('offers'), 'menus': extra.get('menus') or page.get('menus')}
+    try:
+        shared = await asyncio.to_thread(
+            read_restaurant, source_html, overview or url, assets or {}, known=bool(provider), text=text)
+    except Exception as exc:
+        log.warning('listing.reader_failed', error_type=type(exc).__name__)
+        shared = {}
+    if not shared and not any(extra.values()):
         return None
-
-    async def fetch(part):
-        try:
-            async with httpx.AsyncClient(timeout=20) as client:
-                response = await client.post(settings.FIRECRAWL_BASE_URL.rstrip('/') + '/v2/scrape',
-                    headers={'Authorization': 'Bearer ' + settings.FIRECRAWL_API_KEY.strip()},
-                    json={'url': base + part, 'formats': ['rawHtml'], 'onlyMainContent': False, 'timeout': 18000})
-                response.raise_for_status()
-                html = response.json()['data']['rawHtml']
-                if len(html) < 6000000:
-                    return parse_media(html, urlsplit(base).path + part)
-        except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError) as exc:
-            log.warning('listing.media_unavailable', part=part, error_type=type(exc).__name__)
-        return {}
-
-    menu, gallery = await asyncio.gather(fetch('/menu'), fetch('/photos'))
-    if menu and gallery and menu['restaurant'] != gallery['restaurant']:
+    details = {**shared.get('details', {}), **extra.get('details', {})}
+    media = {**shared, **{k: v for k, v in extra.items() if v}, 'version': version, 'details': details}
+    if expected and any(len((media.get('menus') or {}).get(name, [])) < count for name, count in expected.items()):
+        media['incompleteMenus'] = True
+    if menu := details.get('Menu link'):
+        media['menuUrl'] = menu
+    if media.get('menus'):
+        # Named groups may duplicate the site's aggregate menu.
+        count = len({page for pages in media['menus'].values() for page in pages})
+        details['Menu pages'] = str(count)
+        for label, pages in media['menus'].items():
+            if label != 'all':
+                details[f'{label.title()} menu'] = f'{len(pages)} pages'
+    if media.get('reservationAvailable'):
+        details['Accepts reservations'] = 'Yes'
+    offers = media.get('offers') or []
+    if offers:
+        media['offer'] = offers[0]  # Compatibility for existing single-offer clients.
+        for index, offer in enumerate(offers, 1):
+            if offer.get('description'):
+                kind = 'Dining' if offer.get('kind') == 'dining' else 'Booking'
+                details[f'{kind} offer {index} (confirm availability)'] = offer['description']
+    if not any((details, media.get('menus'), media.get('photos'), media.get('menuUrl'), media.get('bookingUrl'))):
         return None
-    menus = menu.get('menus', {})
-    photos = gallery.get('photos', [])
-    log.info('listing.media', pages=len(menus.get('all', [])), photos=len(photos))
-    return {'version': version, 'menus': menus, 'photos': photos} if menus or photos else None
+    log.info('listing.normalized', provider=provider or 'website', menu_groups=len(media.get('menus') or {}),
+             menu_link=bool(media.get('menuUrl')), booking=bool(media.get('bookingUrl') or media.get('reservationAvailable')),
+             offer=bool(media.get('offer')), photos=len(media.get('photos') or []))
+    return media
 
 
 def listing_entities(media):
@@ -115,46 +123,29 @@ def listing_entities(media):
     return candidates
 
 
-async def dining_media(db, space_id, *, content=None, managed=()):
-    from app.yullo.services.sources.resources import _source_query
-    from app.yullo.services.sources.service import public_source_asset
-    from app.orchestra.ai.db_utils.source_loader import active_chunk_doc_id
-    from app.models.knowledge_base import KnowledgeBaseItem
+def listing_photos(url, media, assets):
+    """Only consider this venue's gallery, never menu pages or nearby listings."""
+    from .providers.eazydiner import venue_listing, venue_photos
+    from .service import public_source_asset
 
-    from .swiggy import listing_id
-
-    result = {}
-    query = _source_query(space_id).where(KnowledgeBaseItem.item_type == 'url',
-                                         KnowledgeBaseItem.source_metadata['dining_media'].isnot(None))
-    if content is not None:
-        ids = {ref.source_item_id for section in content.sections for item in section.items
-               if item.key.startswith('dining:') for ref in item.source_chunks}
-        query = query.where(KnowledgeBaseItem.id.in_(ids))
-    for source in (await db.scalars(query)).all():
-        meta = source.source_metadata or {}
-        media = meta.get('dining_media')
-        if (media and media.get('version') == (source.source_version or 1)
-                and active_chunk_doc_id(source) and public_source_asset(meta)):
-            url = (source.source_locator or '').split('?')[0].split('#')[0].rstrip('/')
-            swiggy = listing_id(url)
-            overview = url.split('/dineout')[0] + '/dineout' if swiggy else zomato_listing_url(url)
-            result[str(source.id)] = {'version': media['version'], 'photos': media.get('photos') or [],
-                                      'menus': media.get('menus') or {}, 'logo': media.get('logo'),
-                                      'listingUrl': overview, 'provider': 'Swiggy' if swiggy else 'Zomato' if overview else None,
-                                      'useListingBooking': 'booking' not in managed,
-                                      'useListingAddress': 'location' not in managed,
-                                      'bookingUrl': media.get('bookingUrl') if 'booking' not in managed and swiggy and media.get('bookingUrl') ==
-                                      f'https://www.swiggy.com/restaurants/{swiggy}/dineout/book' else None}
-    return result
+    if listing := venue_listing(url):
+        images = [*assets.get('images', []), *({'url': url} for url in (media or {}).get('photos', []))]
+        photos = venue_photos(listing, {'images': images}, visible=public_source_asset)
+    else:
+        photos = (media or {}).get('photos') or []
+    blocked = {item['url'].partition('?')[0] for item in assets.get('images') or []
+               if isinstance(item, dict) and isinstance(item.get('url'), str) and not public_source_asset(item)}
+    return list(dict.fromkeys(photo for photo in photos
+                              if isinstance(photo, str) and photo.partition('?')[0] not in blocked))
 
 
 async def import_missing_media(db, *, user_id, space_id, source_id):
     """Upgrade an older listing without reindexing or overwriting edited content."""
-    from app.models.space import Space
     from app.models.knowledge_base import KnowledgeBaseItem
+    from app.models.space import Space
+    from app.orchestra.ai.db_utils.source_loader import active_chunk_doc_id
     from app.yullo.services.sources.resources import _source_query
     from app.yullo.services.sources.service import public_source_asset
-    from app.orchestra.ai.db_utils.source_loader import active_chunk_doc_id
 
     query = _source_query(space_id).join(Space, Space.id == KnowledgeBaseItem.space_id).where(
         Space.owner_user_id == user_id, Space.product == 'yullo', Space.active.is_(True),

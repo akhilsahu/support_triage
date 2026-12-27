@@ -66,10 +66,11 @@ export function CollectionReader({ space, leading = false }: { space: PublicSpac
     label={books.length === 1 && /(?:^|[^a-z])menus?(?:$|[^a-z])/i.test(book[0].title) ? 'View full menu' : book[0].kind === 'pdf' ? resourceTitle(book[0].title) : 'View photos'} owner={space.ownerPreview} />)}</>
 }
 
-export function ReaderBook({ files, label, owner, featured, compact, attachmentPage, thumbnail, menuTitle, openingPage = 1 }: {
+export function ReaderBook({ files, label, owner, featured, compact, attachmentPage, thumbnail, onThumbnailError, menuTitle, openingPage = 1 }: {
   openingPage?: number
   menuTitle?: string
   thumbnail?: boolean
+  onThumbnailError?: () => void
   files: ReaderFile[]
   label: string
   owner?: boolean
@@ -122,6 +123,7 @@ export function ReaderBook({ files, label, owner, featured, compact, attachmentP
   }
   const samplePages = featured && pdf && visualPublication.test(file.title + ' ' + label)
     ? [2, 3, 4].filter(number => number <= (file.pageCount || 1)) : []
+  const readerTitle = thumbnail ? `Photo ${page}` : label === 'View full menu' ? 'Full menu' : label
   const button = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--presentation-border)] disabled:opacity-35'
   return <div className={menuTitle ? 'dining-menu-card' : thumbnail ? 'dining-thumb' : attachmentPage ? 'mb-2 w-fit' : compact ? 'min-w-0 flex-1' : 'my-3 w-full max-w-[var(--presentation-content-width)]'}>
     <button type="button" aria-label={attachmentPage || thumbnail || menuTitle ? label : undefined} className={button + (attachmentPage
@@ -132,7 +134,7 @@ export function ReaderBook({ files, label, owner, featured, compact, attachmentP
         <img alt="" loading="lazy" src={pageUrl(files[0], 1)} />
         <strong>{menuTitle}</strong><small>{files.length} {files.length === 1 ? 'page' : 'pages'}</small>
       </>}
-      {thumbnail && <img alt="" loading="lazy" src={pageUrl(files[0], 1)} />}
+      {thumbnail && <img alt="" loading="lazy" onError={onThumbnailError} src={pageUrl(files[openingPage - 1], 1)} />}
       {attachmentPage && <>
         <img alt="" loading="lazy" src={pageUrl(files[0], attachmentPage)} className="absolute inset-0 h-full w-full object-cover"/>
         <span className="absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-center text-[11px] font-semibold text-white">{pdf ? 'PDF' : 'Image'} · {attachmentPage}</span>
@@ -150,10 +152,10 @@ export function ReaderBook({ files, label, owner, featured, compact, attachmentP
         <span className="py-1 text-xs">Page {number}</span>
       </button>)}
     </div>}
-    <dialog ref={dialog} aria-label={label} onClose={() => setOpen(false)}
+    <dialog ref={dialog} aria-label={readerTitle} onClose={() => setOpen(false)}
       className="m-auto h-[90dvh] max-h-[96dvh] w-[min(92vw,900px)] max-w-[96vw] rounded-xl border border-[var(--presentation-border)] bg-[var(--presentation-surface)] p-0 text-[var(--presentation-text)] backdrop:bg-black/70">
       <div className="flex h-full flex-col">
-        <header className="flex items-center justify-between gap-3 px-3 py-2"><strong className="min-w-0 break-words">{label === 'View full menu' ? 'Full menu' : label}</strong>
+        <header className="flex items-center justify-between gap-3 px-3 py-2"><strong className="min-w-0 break-words">{readerTitle}</strong>
           <button type="button" className={button + ' ml-auto shrink-0'} aria-label="Rotate page clockwise" title="Rotate 90° clockwise" onClick={() => setRotation(angle => (angle + 90) % 360)}><RotateCw size={18}/></button>
           <button className={button} aria-label="Close reader" onClick={() => dialog.current?.close()}><X size={18}/></button></header>
         {error ? <p role="alert" className="flex-1 p-4">This page could not load.</p> : open && image ?

@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import re
 import json
 import hashlib
 from typing import Optional, Dict, Any, List, Tuple
@@ -17,6 +19,45 @@ logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "identity-v4-owner-draft"
 
+_LINK = re.compile(r"!?\[([^\]\n]*)\]\([^\s)]+\)")
+_URL = re.compile(r"(?:https?://|www\.)[^\s<>]+")
+
+
+def _category_text(blocks, name):
+    """Prefer subject-bearing prose over menus, breadcrumbs and link lists."""
+    name_words = set(re.findall(r"[^\W_]{4,}", name.casefold()))
+    lines = {}
+    for block in blocks:
+        for line in block.splitlines():
+            line = line.strip()
+            if _LINK.fullmatch(line) or re.fullmatch(r"login|log in|sign in|search(?: restaurant)?", line, re.I):
+                continue
+            line = _URL.sub("", _LINK.sub(r"\1", line)).strip()
+            if not any(ch.isalpha() for ch in line):
+                continue
+            words = set(re.findall(r"[^\W_]{4,}", line.casefold()))
+            lines.setdefault(line, (bool(words & name_words) and len(words) >= 5, len(words) >= 8))
+    return "\n".join(sorted(lines, key=lines.get, reverse=True))[:1000]
+
+
+async def _indexed_category_text(item, space_id, name, fallback):
+    from app.orchestra.ai.db_utils.source_loader import active_chunk_doc_id
+    from app.orchestra.ai.knowledge.vector_store import get_vector_store
+
+    doc_id = active_chunk_doc_id(item)
+    blocks = []
+    if doc_id:
+        try:
+            chunks = await asyncio.to_thread(
+                get_vector_store().get_chunks_by_indices, str(space_id), doc_id, list(range(20)),
+            )
+            chunks.sort(key=lambda chunk: int(chunk["id"].rsplit(":", 1)[-1]))
+            blocks = [chunk["metadata"].get("source_text") or chunk["text"] for chunk in chunks]
+        except Exception as exc:
+            logger.warning("yullo.identity.category_index_unavailable", extra={"error_type": type(exc).__name__})
+    return _category_text(blocks or [fallback], name)
+
+
 async def collect_about_context(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -31,6 +72,7 @@ async def collect_about_context(
     draft_presence: Optional[str] = None,
     draft_description: Optional[str] = None,
     description_source: Optional[str] = None,
+    main_content_only: bool = False,
 ) -> Dict[str, Any]:
     """
     Server-side resolution of space identity, ownership, and all available knowledge sources.
@@ -89,6 +131,10 @@ async def collect_about_context(
 
     def add_excerpt(source_id: str, title: str, text: str, url: str = "", version: int = 1, facts: List[str] = None):
         cleaned_text = (text or "").strip()
+        if main_content_only:
+            title, url, facts = _URL.sub("", title), "", []
+            if _URL.search(cleaned_text) or _LINK.search(cleaned_text):
+                cleaned_text = _category_text([cleaned_text], space_name)
         sid = str(source_id)
         if sid not in seen_source_ids and (cleaned_text or facts):
             seen_source_ids.add(sid)
@@ -122,6 +168,8 @@ async def collect_about_context(
                     continue
 
                 text_content = (item.content or item.description or meta.get("raw_text") or "").strip()
+                if main_content_only:
+                    text_content = await _indexed_category_text(item, resolved_space_id, space_name, text_content)
                 extracted_facts = item.extracted_facts or meta.get("facts") or []
                 
                 add_excerpt(
@@ -187,7 +235,7 @@ async def collect_about_context(
         if url_match:
             active_website = url_match.group(0)
 
-    if active_website and active_website.strip():
+    if not main_content_only and active_website and active_website.strip():
         add_excerpt(
             source_id="draft-website",
             title="Owner Website",
@@ -196,7 +244,7 @@ async def collect_about_context(
         )
 
     search_candidates: List[Dict[str, Any]] = []
-    if not excerpts and space_name:
+    if not main_content_only and not excerpts and space_name:
         try:
             from app.orchestra.ai.tools.web_search import search_web
             query = " ".join(str(value) for value in (space_name, owner_category, space_type, presence) if value).strip()
@@ -253,7 +301,8 @@ def build_about_prompt(
         sid = e.get("source_id", f"source-{idx}")
         valid_source_ids.append(sid)
         facts_line = f"\n  Facts: {'; '.join(e['facts'])}" if e.get("facts") else ""
-        excerpts_text += f"\n[source_id: {sid} | Title: {e.get('title')} | URL: {e.get('url')}]:\n  Text: {e.get('text')}{facts_line}\n"
+        source_url = f" | URL: {e['url']}" if e.get("url") else ""
+        excerpts_text += f"\n[source_id: {sid} | Title: {e.get('title')}{source_url}]:\n  Text: {e.get('text')}{facts_line}\n"
 
     search_candidates_text = ""
     for idx, sc in enumerate(search_candidates, start=1):

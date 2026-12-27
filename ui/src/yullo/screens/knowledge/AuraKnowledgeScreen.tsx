@@ -1,3 +1,4 @@
+import { isSourceProcessing, SourceProcessingStatus } from '../../components/SourceProcessingStatus';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { 
@@ -145,13 +146,13 @@ export const AuraKnowledgeScreen: React.FC = () => {
   }, [spaceId, sourceRevision, isLoading, queryClient]);
 
   const hasProcessingSource = sources.some(source =>
-    ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(source.status)
+    isSourceProcessing(source)
   );
 
   useEffect(() => {
     const currentProcessing = new Set(
       sources
-        .filter(s => ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(s.status))
+        .filter(s => isSourceProcessing(s))
         .map(s => s.id)
     );
     if (sources.some(s => processingSourceIdsRef.current.has(s.id) && !currentProcessing.has(s.id))) {
@@ -184,7 +185,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
         const next = (JSON.parse(e.data) as SourceItem[]).filter(source => !removedSourceIdsRef.current.has(source.id));
         lastUpdate = Date.now();
         setSources(next);
-        if (!next.some(source => ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(source.status))) {
+        if (!next.some(source => isSourceProcessing(source))) {
 
           eventSource.close();
         }
@@ -381,7 +382,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
     : 'Presence not set';
 
   const activeProcessingSources = sources.filter(s =>
-    ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(s.status)
+    isSourceProcessing(s)
   );
 
   const readyPreviewSources = sources.filter(s =>
@@ -625,6 +626,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
                   <h2 className="text-[20px] font-semibold text-[var(--text-primary)] font-[Satoshi] tracking-tight">
                     Source library <span className="ml-1 align-middle rounded-md bg-[var(--surface-soft)] px-2 py-1 text-xs text-[var(--text-secondary)]">{sources.length}</span>
                   </h2>
+                  {activeProcessingSources.length > 0 && <SourceProcessingStatus label="Reading sources…"/>}
                 </div>
 
                 {sources.length === 0 ? (
@@ -666,7 +668,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
                       return (
                         <div 
                           key={source.id} 
-                          className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-[Instrument_Sans]"
+                          className={`py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-[Instrument_Sans] ${isSourceProcessing(source) ? 'rounded-lg bg-[var(--accent-soft)] ring-1 ring-inset ring-[var(--accent-soft)] px-3' : ''}`}
                         >
                           {/* Source Info Left */}
                           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -715,15 +717,18 @@ export const AuraKnowledgeScreen: React.FC = () => {
                                 )}
 
                                 {source.status === 'ready' && (source.is_confirmed ?? true) ? (
-                                  <span className="text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
-                                    Ready
-                                  </span>
-                                ) : ['uploaded', 'pending', 'queued', 'running', 'processing', 'parsing_preview'].includes(source.status) ? (
+                                  source.assets?.incomplete_menus ? (
+                                    <span className="text-xs text-amber-600">Some menu pages are missing</span>
+                                  ) : [source.fact_extraction_status, source.entity_extraction_status].some(s =>
+                                    s === 'partial' || s === 'failed' || s === 'candidates_rejected') ? (
+                                    <span className="text-xs text-amber-600">Indexed · Review extraction</span>
+                                  ) : <span className="text-[12px] font-medium text-emerald-700 dark:text-emerald-400">Ready</span>
+                                ) : isSourceProcessing(source) ? (
                                   <button
                                     onClick={() => setProcessingSource(source)}
                                     className="text-[12px] font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1.5 hover:underline cursor-pointer border-none bg-transparent p-0 text-left"
                                   >
-                                    <Clock className="w-3 h-3 animate-spin text-amber-600" />
+                                    <Clock className="w-3 h-3 motion-safe:animate-spin text-amber-600" />
                                     <span>
                                       {source.stage || 'Processing'} {source.progress != null ? `${source.progress}%` : ''}
                                       {source.eta_seconds != null && source.eta_seconds > 0
@@ -975,9 +980,16 @@ export const AuraKnowledgeScreen: React.FC = () => {
                         <div key={source.id} className="py-3">
                           <button type="button" onClick={() => handleOpenReview(source)} className="text-left text-[14px] font-medium text-[var(--accent-ink)] underline">{source.title || source.content_ref}</button>
                           <p className="mt-1 text-[12px] text-[var(--text-secondary)]">{source.page_count != null ? `${source.page_count} pages · ` : ''}{source.chunk_count != null ? `${source.chunk_count} searchable passages · ` : ''}{source.is_confirmed === false ? 'Paused' : source.status === 'ready' ? 'Ready' : source.status}</p>
-                          {source.status === 'failed' || source.fact_extraction_status === 'failed' || source.entity_extraction_status === 'failed' ? (
+                          {source.status === 'failed' || [source.fact_extraction_status, source.entity_extraction_status].some(s => s === 'partial' || s === 'failed') ? (
                             <div className="mt-1 flex items-center gap-1.5 text-[12px] text-rose-600">
-                              <span>Extraction failed.</span>
+                              <span>{[source.fact_extraction_status, source.entity_extraction_status].includes('partial')
+                                ? 'Some sections could not be processed. Completed results are saved.'
+                                : source.status === 'failed' ? 'Processing failed. Check the source and retry.'
+                                : source.fact_extraction_status === 'failed' && source.entity_extraction_status === 'failed'
+                                  ? 'Aura couldn’t extract facts or listings. Retry extraction.'
+                                  : source.fact_extraction_status === 'failed'
+                                    ? 'Aura couldn’t extract facts. Retry extraction.'
+                                    : 'Aura couldn’t extract listings. Retry extraction.'}</span>
                               <button 
                                 type="button" 
                                 onClick={() => void handleRetryFailedSource(source.id)}
@@ -987,9 +999,6 @@ export const AuraKnowledgeScreen: React.FC = () => {
                               >
                                 <RefreshCw className={`w-3.5 h-3.5 ${retryingSourceId === source.id ? 'animate-spin' : ''}`} />
                               </button>
-                              <span className="text-[11px] opacity-70 truncate max-w-xs" title={source.error_msg || source.fact_extraction_error || source.entity_extraction_error || 'Please review or upload again.'}>
-                                {source.error_msg || source.fact_extraction_error || source.entity_extraction_error || 'Please review or upload again.'}
-                              </span>
                             </div>
                           ) : ['queued', 'running', 'processing', 'parsing_preview'].includes(source.status) ? (
                             <button 
@@ -997,7 +1006,7 @@ export const AuraKnowledgeScreen: React.FC = () => {
                               onClick={() => setProcessingSource(source)}
                               className="mt-1 flex items-center gap-1.5 text-[12px] text-amber-700 dark:text-amber-400 hover:opacity-80 transition-opacity cursor-pointer border-none bg-transparent p-0 text-left"
                             >
-                              <Clock className="w-3 h-3 animate-spin text-amber-600" />
+                              <Clock className="w-3 h-3 motion-safe:animate-spin text-amber-600" />
                               <span>
                                 {source.stage || 'Processing'} {source.progress != null ? `${source.progress}% complete` : ''}
                                 {source.eta_seconds != null && source.eta_seconds > 0

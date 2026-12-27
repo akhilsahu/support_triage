@@ -41,6 +41,7 @@ export interface SourceItem {
   favicon_url?: string;
   preview_image_url?: string;
   assets?: {
+    incomplete_menus?: boolean
     favicon_url?: string;
     preview_image_url?: string;
     logo_url?: string;
@@ -201,7 +202,7 @@ export const SourceUnderstandingCard: React.FC<SourceUnderstandingCardProps> = (
             <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-amber-500 bg-amber-500/10 px-3 py-1 rounded-full font-[Instrument_Sans]">
               <AlertCircle className="w-3.5 h-3.5" /> Insufficient context
             </span>
-          ) : source.status === 'queued' || source.status === 'running' ? (
+          ) : isProcessingSource ? (
             <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-blue-500 bg-blue-500/10 px-3 py-1 rounded-full font-[Instrument_Sans]">
               <Loader2 className="w-3.5 h-3.5 animate-spin" /> Ingestion in progress...
             </span>
@@ -215,6 +216,10 @@ export const SourceUnderstandingCard: React.FC<SourceUnderstandingCardProps> = (
 
       {/* 2. What We Understood Section */}
       <div className="py-3.5 border-b border-[var(--border)]">
+        {!isProcessingSource && source.assets?.incomplete_menus &&
+          <p className="text-sm text-amber-600">Some menu pages could not be imported. Check the original menu.</p>}
+        {!isProcessingSource && [source.fact_extraction_status, source.entity_extraction_status].includes('partial') &&
+          <p className="mb-2 text-sm text-[var(--text-secondary)]">Some sections could not be processed. Completed results are saved.</p>}
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
             <span className="text-[12px] font-semibold text-[var(--text-muted)] tracking-wider uppercase block font-[Instrument_Sans]">

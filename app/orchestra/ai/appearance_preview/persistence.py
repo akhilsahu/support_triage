@@ -108,7 +108,9 @@ def _space_summary(
 ) -> AppearanceSpaceSummary:
     identity = ((yullo_config.settings or {}).get("identity") or {}) if yullo_config else {}
     return AppearanceSpaceSummary(
-        previewPageDetails=owner_preview_page_details(owner_entities, space_type=yullo_space.space_type, space_name=space.display_name) if yullo_space.parent_space_id else None,
+        previewPageDetails=owner_preview_page_details(
+            owner_entities, space_type=yullo_space.space_type, space_name=space.display_name,
+        ) if yullo_space.parent_space_id or any(row.entity_type == 'location' for row in owner_entities) else None,
         previewBookingLinks=owner_preview_booking_links(owner_entities),
         promptStarters=identity.get("prompt_starters") or [],
         **public_page_details(public_entities, space_type=yullo_space.space_type, space_name=space.display_name, is_subspace=yullo_space.parent_space_id is not None),
@@ -189,7 +191,7 @@ async def get_appearance(
         summary.page_details.type_label = saved_type_label(yullo_space.space_type, yullo_config.settings if yullo_config else None)
     from app.yullo.schemas.appearance import ReaderResource
     summary.reader_resources = [ReaderResource.model_validate(row) for row in await reader_resources(db, space_id, owner_preview=True)]
-    from app.yullo.services.sources.dining import dining_media
+    from app.orchestra.ai.appearance_preview.renderengine.dining import dining_media
     summary.dining_media = await dining_media(db, space_id, managed=managed)
     summary.gallery_videos = await gallery_videos(db, space_id)
     summary.upcoming_events = await upcoming_public_child_events(

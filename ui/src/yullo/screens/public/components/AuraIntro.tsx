@@ -78,6 +78,9 @@ function diningAction(item: AppearancePreviewItem) {
   if (item.key === 'dining:menu' && /^https:\/\/(?:www\.)?swiggy\.com\/restaurants\/(?:[\w-]+\/){1,3}[\w-]+-\d+\/dineout\/menu$/.test(value)) {
     return { label: 'Open on Swiggy', href: value }
   }
+  if (item.key === 'dining:menu' && /^https:\/\/www\.eazydiner\.com\/[a-z0-9-]+\/[a-z0-9-]+-\d+\/menu$/.test(value)) {
+    return { label: 'Open on EazyDiner', href: value }
+  }
   if ((item.key === 'dining:menu' || item.key === 'dining:book') &&
       /^https:\/\/(www\.)?zomato\.com\/[a-z0-9-]+\/[a-z0-9-]+\/(menu|book)$/.test(value) &&
       value.endsWith('/' + item.key.slice(7))) {
@@ -86,7 +89,8 @@ function diningAction(item: AppearancePreviewItem) {
   return null
 }
 
-function DiningSection({ items, type, title, align, space, separateMenus, menuLinks }: {
+function DiningSection({ items, type, title, align, space, separateMenus, menuLinks, hasBookingCard }: {
+  hasBookingCard: boolean
   menuLinks: AppearancePreviewItem[]
   space: PublicSpace
   separateMenus: boolean
@@ -97,19 +101,41 @@ function DiningSection({ items, type, title, align, space, separateMenus, menuLi
 }) {
   const editor = useSectionEditor()
   const gallery = type === 'featured'
-  const photos = items.filter(item => item.imageUrl)
+  const [unavailable, setUnavailable] = useState<string[]>([])
   const source = items[0].sourceChunks?.[0]
   const listing = source && space.diningMedia?.[source.sourceItemId]
   const media = listing && listing.version === source?.sourceVersion ? listing : undefined
+  const photos = items.filter(item => item.imageUrl && !(media?.curated && item.automaticImage))
   const menus = Object.entries(media?.menus || {}).filter(([, urls]) => urls.length)
   const namedMenus = menus.filter(([name]) => name !== 'all')
   const groupedPages = new Set(namedMenus.flatMap(([, urls]) => urls))
   const menuGroups = menus.filter(([name, urls]) => name !== 'all' || urls.some(url => !groupedPages.has(url)))
-  const pages = media?.menus.all || []
+  const externalMenus = new Map<string, string>()
+  if (media?.menuUrl && !menuLinks.length && !menuGroups.length) externalMenus.set(media.menuUrl, 'View full menu')
+  for (const [label, link] of Object.entries(media?.menuLinks || {})) {
+    if (!menuLinks.some(item => item.description === link)) externalMenus.set(link, label)
+  }
+  const privateBookings = gallery && media?.useListingBooking === false
+    ? editor?.bookingPreview?.filter(link => !link.visibleOnPage) : undefined
+  const booking = media?.useListingBooking !== false && !hasBookingCard && !space.bookingLinks?.length
+    ? media?.bookingUrl || (media?.reservationAvailable && media.listingUrl) : null
+  const offers = media?.offers ?? (media?.offer ? [media.offer] : [])
+  const offerType = offers.some(o => o.kind === 'dining') ? 'Dining' : 'Booking'
+  const privateAddress = media?.useListingAddress === false && !space.pageDetails?.locationLabel
+    ? editor?.pageDetailsPreview?.locationLabel : null
+  const actionClass = 'inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4'
   const files = (urls: string[], title: string) => urls.map((href, i) => ({
     id: source?.sourceItemId + ':' + title + ':' + i, title, kind: 'image' as const, href,
   }))
-  const extras = media?.photos.filter(url => !photos.some(item => item.imageUrl?.split('?')[0] === url)) || []
+  const extras = media?.photos.filter(url => !unavailable.includes(url) &&
+    !photos.some(item => item.imageUrl?.split('?')[0] === url.split('?')[0])) || []
+  const featuredCount = media?.curated && !photos.length ? Math.min(3, extras.length) : 0
+  const galleryFiles = files(extras, 'Restaurant photo')
+  const thumbnail = (url: string, index: number) => (
+    <ReaderBook key={url + ':' + extras.length} files={galleryFiles} openingPage={index + 1}
+      onThumbnailError={() => setUnavailable(previous => [...previous, url])}
+      label={'Photo ' + (index + 1)} thumbnail />
+  )
   const imageButton = (item: AppearancePreviewItem) => !item.imageUrl && editor?.openImagePicker && (
     <button type="button" aria-label={`Add image for ${item.title}`}
       className="shrink-0 p-2 rounded-full hover:bg-[var(--presentation-accent-soft)] focus-visible:outline"
@@ -121,9 +147,11 @@ function DiningSection({ items, type, title, align, space, separateMenus, menuLi
     {gallery && photos.length > 0 && <div className="dining-photos" data-size={photos.length}>
       {photos.map(item => <SectionItemImage key={item.key} item={item} sectionType={type} imageFrame="min-h-0" />)}
     </div>}
-    {gallery && extras.length > 0 && <div className="dining-strip">
-      {extras.map((url, index) => <ReaderBook key={url} files={files([url], 'Restaurant photo')}
-        label={'Photo ' + (index + 1)} thumbnail />)}
+    {gallery && featuredCount > 0 && <div className="dining-photos" data-size={featuredCount}>
+      {extras.slice(0, featuredCount).map(thumbnail)}
+    </div>}
+    {gallery && extras.length > featuredCount && <div className="dining-strip">
+      {extras.slice(featuredCount).map((url, index) => thumbnail(url, index + featuredCount))}
     </div>}
     {menuGroups.length > 0 && (type === 'products' || (gallery && !separateMenus)) &&
       <div className="w-full text-start">
@@ -142,18 +170,22 @@ function DiningSection({ items, type, title, align, space, separateMenus, menuLi
           ? media?.menus[item.key.replace(/^dining:menu-/, '')] : undefined
         const sourceRef = item.sourceChunks?.[0]
         const isMenu = type === 'products' && item.key.startsWith('dining:menu-')
-        const menuPages = group?.length ? group : isMenu && item.imageUrl ? [item.imageUrl] : []
+        // A multi-page listing's cover is only a thumbnail. Never claim it is the document.
+        const coverOnly = isMenu && Number(item.description?.match(/(\d+) pages? listed/i)?.[1]) > 1
+        const menuPages = group?.length ? group : isMenu && item.imageUrl && !coverOnly ? [item.imageUrl] : []
         if (isMenu && group?.length && menuGroups.length) return null
         const fallbackMenu = !menuPages.length && isMenu && sourceRef
           ? menuLinks.find(link => link.sourceChunks?.some(ref =>
               ref.sourceItemId === sourceRef.sourceItemId && ref.sourceVersion === sourceRef.sourceVersion))
           : undefined
-        const menuLink = fallbackMenu && diningAction(fallbackMenu)
-        const internalMenu = item.key === 'dining:menu' && pages.length > 0
+        const menuLink = (fallbackMenu && diningAction(fallbackMenu)) ||
+          (coverOnly && !group?.length && media?.menuUrl ? { label: 'Open full menu', href: media.menuUrl } : null)
+        if (item.key === 'dining:menu' && menuGroups.length) return null
         const refMedia = sourceRef && space.diningMedia?.[sourceRef.sourceItemId]
         const attribution = item.key === 'dining:rating' && refMedia?.version === sourceRef?.sourceVersion && refMedia?.listingUrl && refMedia.provider
           ? { label: `Rated on ${refMedia.provider}`, href: refMedia.listingUrl } : null
-        const action = internalMenu ? null : attribution || menuLink || diningAction(item)
+        const action = attribution || menuLink || diningAction(item) || (item.key === 'dining:menu' && media?.menuUrl
+          ? { label: 'Open menu', href: media.menuUrl } : null)
         const external = action?.href.startsWith('https://')
         const destination = item.key === 'dining:menu' || item.key === 'dining:book'
         return <div key={item.key} className={`dining-detail ${menuLink && !editor ? 'relative' : ''}`}>
@@ -166,7 +198,6 @@ function DiningSection({ items, type, title, align, space, separateMenus, menuLi
         </div>
         {!destination && <InlineEditableText as="p" value={item.description} ariaLabel={`${type} description`}
           onSave={value => editor?.updateSectionItem?.(type, item.key, { description: value })} />}
-        {internalMenu && <ReaderBook key={pages[0]} files={files(pages, 'Menu')} label={pages.length + ' pages'} />}
         {action && <a href={action.href} target={external ? '_blank' : undefined} rel="noopener noreferrer"
           className="mt-1 inline-flex min-h-9 items-center text-sm font-semibold underline underline-offset-4"
           aria-label={destination || menuLink ? item.title + ' · ' + action.label : action.label}>
@@ -174,13 +205,38 @@ function DiningSection({ items, type, title, align, space, separateMenus, menuLi
           {action.label} ↗
         </a>}
       </div>})}
-      {type === 'location' && media?.provider === 'Swiggy' && media.useListingBooking !== false && media.listingUrl && !space.bookingLinks?.some(link => link.url === media.bookingUrl || link.url === media.listingUrl) && !items.some(item => item.key === 'dining:book') &&
+      {gallery && externalMenus.size > 0 &&
         <div className="dining-detail">
-          <a href={media.bookingUrl || media.listingUrl} target="_blank" rel="noopener noreferrer"
-            className="inline-flex min-h-9 items-center text-sm font-semibold underline underline-offset-4">
-            {media.bookingUrl ? 'Book a table on Swiggy' : 'View booking options on Swiggy'} ↗
-          </a>
+          <h4>Menu</h4>
+          <div className="flex flex-wrap gap-x-4">{Array.from(externalMenus, ([link, label]) =>
+            <a key={link} href={link} target="_blank" rel="noopener noreferrer" className={actionClass}>{label} ↗</a>)}</div>
         </div>}
+      {gallery && privateAddress && <div className="dining-detail">
+        <h4>Address · Private</h4><p>{privateAddress}</p>
+      </div>}
+      {privateBookings?.map(link => <div key={link.id} className="dining-detail">
+        <h4>Booking · Private</h4>
+        <a href={link.url} target="_blank" rel="noopener noreferrer" className={actionClass}>{link.label} ↗</a>
+      </div>)}
+      {gallery && booking && <div className="dining-detail">
+        <h4>Reservations</h4>
+        <a href={booking} target="_blank" rel="noopener noreferrer" className={actionClass}>
+          {media?.bookingUrl && booking !== media.listingUrl ? 'Book a table' : 'View booking options'}{media?.provider && ' on ' + media.provider} ↗
+        </a>
+      </div>}
+      {gallery && offers.length > 0 && media?.listingUrl && <div className="dining-detail col-span-full">
+        <h4>{offerType} {offers.length === 1 ? 'offer' : 'offers'}</h4>
+        <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {offers.map((offer, i) => offer.description && <li key={i}>
+            <p>{offer.description}</p>
+            {offer.validThrough && <p>Valid through {offer.validThrough.slice(0, 10)}</p>}
+          </li>)}
+        </ul>
+        {offers.some(offer => offer.checkAvailability) && <p className="mt-2">{offerType === 'Dining' ? 'Eligibility and payment terms apply. Check current offers.' : 'Offers and fees can change. Confirm before booking.'}</p>}
+        <a href={media.listingUrl} target="_blank" rel="noopener noreferrer" className={actionClass}>
+          Check terms{media.provider && ' on ' + media.provider} ↗
+        </a>
+      </div>}
     </div>
   </PlaceholderSection>
 }
@@ -913,7 +969,7 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
           return <Fragment key={type}>
             {type === 'products' && diningMenu && (space.presentationConfig?.reader || space.readerResources?.length || !space.diningMedia?.[items[0].sourceChunks?.[0]?.sourceItemId || '']?.menus.all) && <CollectionReader space={space} />}
             <PreviewSection type={type} source={sectionSource(items)} index={index}>
-              <DiningSection menuLinks={previewContent?.sections.flatMap(section =>
+              <DiningSection hasBookingCard={diningKeys.has('dining:book')} menuLinks={previewContent?.sections.flatMap(section =>
                 section.items.filter(item => item.key === 'dining:menu')) ?? []} space={space} separateMenus={diningMenu} title={title || type} type={type} items={items} align={contentLayout} />
             </PreviewSection>
           </Fragment>

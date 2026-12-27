@@ -173,7 +173,7 @@ def _normalise_evidence(value: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", (value or "").lower()))
 
 
-def _has_precise_evidence(
+def _evidence_error(
     *,
     subject: str,
     label: str,
@@ -181,7 +181,7 @@ def _has_precise_evidence(
     evidence: str,
     chunk: Dict[str, Any],
     subject_evidence: str = "",
-) -> bool:
+) -> str | None:
     """Require the cited passage to prove this exact subject/value binding."""
     source_norm = _normalise_evidence(_source_text(chunk))
     evidence_norm = _normalise_evidence(evidence)
@@ -189,9 +189,9 @@ def _has_precise_evidence(
     value_norm = _normalise_evidence(value)
     label_norm = _normalise_evidence(label)
     if not evidence_norm or evidence_norm not in source_norm:
-        return False
+        return "excerpt_not_in_passage"
     if not subject_norm or not value_norm or value_norm not in evidence_norm:
-        return False
+        return "value_not_in_excerpt"
     if subject_norm not in evidence_norm:
         # A prose heading may identify the subject separately from its paragraph.
         # Both quotes must exist in the same original chunk; table rows stay strict.
@@ -200,13 +200,13 @@ def _has_precise_evidence(
             or not subject_evidence_norm
             or subject_evidence_norm not in source_norm
             or subject_norm not in subject_evidence_norm):
-            return False
+            return "subject_not_in_evidence"
     # Reconstructed table-row chunks contain an explicit attribute cell. Its
     # presence prevents a correct subject/value pair from being assigned the
     # wrong label.
     if (chunk.get("metadata") or {}).get("is_table_row") and label_norm not in evidence_norm:
-        return False
-    return True
+        return "table_label_missing"
+    return None
 
 
 # Values that answer nothing. Observed in real output: the model would rather
@@ -264,14 +264,19 @@ class FactExtractionResult(list):
 def validated_fact_candidates(candidates, chunks, *, seen, diagnostics,
                               normalize=str.casefold, duplicates_first=False):
     """One grounded fact boundary; callers retain their provenance projection."""
+    def reject(reason):
+        diagnostics['rejected'] += 1
+        counts = diagnostics.setdefault('rejection_reasons', {})
+        counts[reason] = counts.get(reason, 0) + 1
+
     for raw in candidates:
         diagnostics['candidates'] += 1
         if not isinstance(raw, dict):
-            diagnostics['rejected'] += 1
+            reject('invalid_shape')
             continue
         subject, label, value = (str(raw.get(k) or '').strip() for k in ('subject', 'label', 'value'))
         if not subject or not label or not _is_answer(value):
-            diagnostics['rejected'] += 1
+            reject('missing_field_or_non_answer')
             continue
         key = fact_key(subject, label, value, normalize=normalize)
         if duplicates_first and key in seen:
@@ -279,16 +284,16 @@ def validated_fact_candidates(candidates, chunks, *, seen, diagnostics,
             continue
         index = raw.get('chunk_index')
         if type(index) is not int or not 0 <= index < len(chunks):
-            diagnostics['rejected'] += 1
+            reject('invalid_chunk')
             logger.info('facts.extract.rejected_missing_chunk')
             continue
         chunk = chunks[index]
-        if not _has_precise_evidence(
+        if reason := _evidence_error(
             subject=subject, label=label, value=value,
             evidence=str(raw.get('evidence_excerpt') or ''), chunk=chunk,
             subject_evidence=str(raw.get('subject_evidence_excerpt') or ''),
         ):
-            diagnostics['rejected'] += 1
+            reject(reason)
             logger.info('facts.extract.rejected_imprecise_evidence')
             continue
         if not duplicates_first and key in seen:

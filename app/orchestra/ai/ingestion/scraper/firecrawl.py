@@ -52,7 +52,7 @@ def _provider_error(response: httpx.Response) -> ScrapeError | None:
     return None
 
 
-def _response_data(response: httpx.Response) -> tuple[str, dict[str, Any], list[str]]:
+def _response_data(response: httpx.Response) -> tuple[str, dict[str, Any], list[str], str]:
     try:
         payload = response.json()
         if payload.get("success") is False:
@@ -65,7 +65,8 @@ def _response_data(response: httpx.Response) -> tuple[str, dict[str, Any], list[
         links = data.get("links", [])
         if not isinstance(links, list) or any(not isinstance(link, str) for link in links):
             raise TypeError("unexpected Firecrawl links")
-        return markdown.strip(), metadata, links
+        html = data.get("rawHtml")
+        return markdown.strip(), metadata, links, html if isinstance(html, str) else ""
     except (TypeError, ValueError, AttributeError) as exc:
         raise ScrapeError(
             "Deep Preview returned an invalid response.",
@@ -94,7 +95,7 @@ async def fetch_firecrawl(url: str, cfg: dict) -> FetchedPage:
             headers = {"Authorization": f"Bearer {api_key}"}
             payload = {
                 "url": safe_url,
-                "formats": ["markdown", "links"],
+                "formats": ["markdown", "links", "rawHtml"] if cfg.get("include_markup") else ["markdown", "links"],
                 "onlyMainContent": settings.FIRECRAWL_ONLY_MAIN_CONTENT,
                 "timeout": max(1, min(300000, int(cfg['timeout_s'] * 1000) - 1000)),
             }
@@ -120,7 +121,7 @@ async def fetch_firecrawl(url: str, cfg: dict) -> FetchedPage:
     if error is not None:
         raise error
 
-    markdown, metadata, links = _response_data(response)
+    markdown, metadata, links, html = _response_data(response)
     raw = markdown.encode("utf-8")
     if not raw:
         raise ScrapeError(
@@ -178,6 +179,7 @@ async def fetch_firecrawl(url: str, cfg: dict) -> FetchedPage:
     if len(raw) > cfg['max_bytes']:
         raise ScrapeError("Deep Preview content is too large.", reason="too_large", status_hint=413)
 
+    rendered = html.encode("utf-8") if cfg.get("include_markup") else b""
     return FetchedPage(
         raw=raw,
         final_url=final_url,
@@ -185,6 +187,7 @@ async def fetch_firecrawl(url: str, cfg: dict) -> FetchedPage:
         filename="page.md",
         title=str(metadata.get("title") or final_url)[:200],
         status_code=status_code,
+        rendered_html=rendered if len(rendered) <= min(cfg["max_bytes"], 6000000) else b"",
     )
 
 

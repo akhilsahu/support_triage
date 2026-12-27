@@ -62,6 +62,7 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const customHandle = useRef(Boolean(claimedHandle));
   const sourceTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const startFresh = useRef(!onboarding && location.state?.startFresh === true);
   const initialization = useRef<ReturnType<typeof yulloOnboardingApi.getDraft> | null>(null);
   const draftWrites = useRef<Promise<unknown>>(Promise.resolve());
   const updateDraft = useCallback((data: Parameters<typeof yulloOnboardingApi.updateDraft>[0]) => {
@@ -236,11 +237,19 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
   useEffect(() => {
     const initDraft = async () => {
       try {
-        initialization.current ??= yulloOnboardingApi.getDraft().catch(error => {
+        initialization.current ??= yulloOnboardingApi.getDraft().then(
+          draft => startFresh.current ? yulloOnboardingApi.createDraft('business', draft.id) : draft,
+        ).catch(error => {
           if (isAxiosError(error) && error.response?.status === 404) return yulloOnboardingApi.createDraft('business');
           throw error;
         });
         const freshDraft = await initialization.current;
+        if (startFresh.current) {
+          startFresh.current = false;
+          const { startFresh: _used, ...remainingState } = location.state || {};
+          navigate(location.pathname + location.search, { replace: true, state: remainingState });
+          void queryClient.invalidateQueries({ queryKey: ['yullo-home'] });
+        }
         // Load canonical optional fields before enabling autosave so resumed values survive.
         const identity = await formsApi.getIdentity(freshDraft.id);
         const savedName = identity?.display_name || '';

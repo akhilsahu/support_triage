@@ -458,15 +458,37 @@ async def rebuild_space_layout(
     appearance = await get_appearance(db, user_id=user_id, space_id=space_id)
     current = current_config or appearance.effective_config
 
-    brief = category_brief(appearance.space.category, appearance.space.description, appearance.space.display_name)
+    space = appearance.space
+    category = (space.category or "").strip()
+    brief = category_brief(category, space.description, space.display_name)
     first_layout = not force and current.presentation_source == PresentationSource.default and not current.keep_design
-    if initialize and first_layout and not current.keep_sections and not current.manual_section_order:
+    if ((initialize and first_layout) or (force and not current.keep_design)) and not current.keep_sections and not current.manual_section_order:
         from app.orchestra.ai.appearance_preview.layouts.restaurant import first_restaurant_layout
-        try:
-            restaurant = await first_restaurant_layout(db, appearance.space, current)
-        except Exception as exc:
-            logger.warning("yullo.appearance.dining_defaults_unavailable", extra={"error_type": type(exc).__name__})
-            restaurant = None
+
+        async def try_dining(layout_space):
+            try:
+                return await first_restaurant_layout(db, layout_space, current, listing_only=not initialize)
+            except Exception as exc:
+                logger.warning("yullo.appearance.dining_defaults_unavailable", extra={"error_type": type(exc).__name__})
+                return None
+
+        restaurant = await try_dining(space)
+        if initialize and not restaurant and not category and not brief:
+            from .category import suggest_layout_category
+
+            # Use the grounded category suggestion only for layout. The owner still
+            # controls Identity, and unsupported suggestions keep the generic layout.
+            try:
+                inferred = await asyncio.wait_for(
+                    suggest_layout_category(db, user_id=user_id, space_id=space_id), timeout=15,
+                )
+            except TimeoutError:
+                inferred = None
+                logger.info("yullo.appearance.category_suggestion_timed_out", extra={"space_id": str(space_id)})
+            if inferred:
+                brief = category_brief(inferred, None)
+                if brief and brief == category_brief("restaurant", None):
+                    restaurant = await try_dining(space.model_copy(update={"category": inferred}))
         if restaurant:
             config, content = restaurant
             return AppearanceRebuildLayoutResponse(

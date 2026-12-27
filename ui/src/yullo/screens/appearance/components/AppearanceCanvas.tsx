@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Minus, Plus } from 'lucide-react'
+import { Loader2, Minus, Plus } from 'lucide-react'
 import type { AppearanceAsset, AppearanceSpaceSummary } from '../../../api/appearance'
 import type { SpacePresentationConfig } from '../presentation/schema'
 import { DeviceSwitcher, type PreviewDevice } from './DeviceSwitcher'
@@ -22,7 +22,12 @@ export function AppearanceCanvas({ space, config, assets, device, onDeviceChange
           <DeviceSwitcher value={device} onChange={onDeviceChange} />
         </div>
       </div>
-      <div className={`appearance-preview-stage ${isGenerating ? 'is-generating' : ''}`}><PublicLinkPreview space={space} config={config} assets={assets} device={device} previewContent={previewContent} zoom={zoom} /></div>
+      <div className={`appearance-preview-stage ${isGenerating ? 'is-generating' : ''}`}><PublicLinkPreview space={space} config={config} assets={assets} device={device} previewContent={previewContent} zoom={zoom} />
+        {isGenerating && <div className="appearance-building" role="status">
+          <Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin" />
+          Building your preview…
+        </div>}
+      </div>
     </section>
   )
 }

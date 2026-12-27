@@ -1,3 +1,5 @@
+import { isSourceProcessing, SourceProcessingStatus } from '../components/SourceProcessingStatus';
+import type { SourceItem } from '../components/SourceUnderstandingCard';
 import { isAxiosError } from 'axios';
 import { hierarchyKey, spaceBranch, spacePath, spaceItemLabel, useSpaceHierarchy } from '../api/spaces';
 import React, { useRef, useState } from 'react';
@@ -43,11 +45,13 @@ export function SpaceDashboard() {
     enabled: !!spaceId,
   });
 
-  const { data: sources = [] } = useQuery({
+  const { data: sources = [] } = useQuery<SourceItem[]>({
     queryKey: ['space-sources', spaceId],
     queryFn: () => yulloOnboardingApi.getSpaceSources(spaceId!),
     enabled: !!spaceId,
+    refetchInterval: query => query.state.data?.some(isSourceProcessing) ? 3000 : false,
   });
+  const activeSource = sources.find(isSourceProcessing);
 
   const queryClient = useQueryClient();
   const logoDialog = useRef<HTMLDialogElement>(null);
@@ -231,7 +235,7 @@ export function SpaceDashboard() {
                     <CopyProfileLink compact key={publicPath} spaceId={spaceId} url={new URL('/' + publicPath, window.location.origin).href} />
                   )}
               </div>}
-              <SpaceQr key={spaceId} spaceId={spaceId} name={identity.display_name || 'Space'}
+              <SpaceQr key={spaceId} spaceId={spaceId} name={identity.display_name || 'Space'} profileLogo={identity.logo_url}
                 live={isLive && branch.length > 0 && branch.every(node => node.active && node.status === 'live')} />
 
               <div className="flex items-center gap-2">
@@ -314,7 +318,7 @@ export function SpaceDashboard() {
           </div>
           
           {/* Row 2: Knowledge & Details */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between py-6 gap-4 border-t border-[var(--border)]">
+          <div className={`flex flex-col md:flex-row md:items-center justify-between py-6 gap-4 border-t border-[var(--border)] ${activeSource ? 'bg-[var(--accent-soft)] ring-1 ring-inset ring-[var(--accent-soft)] rounded-lg px-3' : ''}`}>
             <div className="flex-1">
               <div className="flex items-center gap-3 mb-1">
                 <h3 className="font-[Satoshi] font-medium text-[18px] text-[var(--text-primary)]">{isChild ? `What Aura knows about this ${itemLabel}` : 'What Aura knows'}</h3>
@@ -322,6 +326,7 @@ export function SpaceDashboard() {
               <p className="text-[15px] font-[Instrument_Sans] text-[var(--text-secondary)]">
                 {isChild ? `Add information, files and FAQs so Aura can answer questions about this ${itemLabel}.` : 'Manage links, files, text notes, and FAQs for Aura to learn from.'}
               </p>
+              {activeSource && <SourceProcessingStatus label={activeSource.stage || 'Reading your sources…'} />}
             </div>
             <div className="flex items-center gap-2 self-start md:self-auto">
               <button 

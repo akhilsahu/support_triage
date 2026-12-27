@@ -157,7 +157,8 @@ async def has_pending_sources(db, space_id):
     for item in (await db.scalars(pending)).all():
         meta = item.source_metadata or {}
         media = meta.get('dining_media') or {}
-        if not (item.item_type == 'url' and media.get('menus') and media.get('version') == (item.source_version or 1)
+        usable = media.get('menus') or (media.get('photos') and media.get('details'))
+        if not (item.item_type == 'url' and usable and media.get('version') == (item.source_version or 1)
                 and meta.get('indexing_status') == 'done' and active_chunk_doc_id(item) and public_source_asset(meta)):
             return True
     return False

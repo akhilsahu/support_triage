@@ -565,6 +565,9 @@ async def finalize_item_success(
             elif extracted_facts is None:
                 meta["fact_extraction_status"] = "failed"
                 meta["fact_extraction_error"] = fact_extraction_error or "extraction_unavailable"
+            elif fact_extraction_error == "partial":
+                meta["fact_extraction_status"] = "partial"
+                meta.pop("fact_extraction_error", None)
             elif len(extracted_facts) == 0:
                 diagnostics = getattr(extracted_facts, "diagnostics", {})
                 meta["fact_extraction_status"] = (
@@ -627,14 +630,24 @@ async def finalize_item_success(
                                     and (row.review_status == "extracted" or
                                          (row.review_status == "source_authoritative" and row.maintenance_mode == "auto_from_source"))]
 
+                if fact_extraction_error == 'partial':
+                    # A partial retry may add evidence, but it cannot retire an earlier batch.
+                    from app.orchestra.ai.knowledge.extraction.source_extraction import merge_partial_facts
+                    existing_ids, bindings = [], {}
+                    held_keys.update((await db.execute(sa_select(KBFact.subject, KBFact.label, KBFact.value).where(
+                        KBFact.source_item_id == item.id, KBFact.space_id == item.space_id,
+                        KBFact.source_version == item.source_version, KBFact.superseded_by_id.is_(None),
+                    ))).tuples().all())
+                    item.extracted_facts = merge_partial_facts(item.extracted_facts, extracted_facts, result.doc_id)
+                else:
+                    item.extracted_facts = extracted_facts
+
                 if existing_ids:
                     logger.info(
                         "ingestion.finalize.superseding_old_facts",
                         item_id=str(item.id),
                         count=len(existing_ids),
                     )
-
-                item.extracted_facts = extracted_facts
 
                 new_facts: list[KBFact] = []
                 for f in extracted_facts:
@@ -707,6 +720,15 @@ async def finalize_item_success(
             elif entity_candidates is None:
                 meta["entity_extraction_status"] = "failed"
                 meta["entity_extraction_error"] = entity_extraction_error or "extraction_unavailable"
+            elif entity_extraction_error == 'partial':
+                from app.yullo.services.entities.extraction import persist_entity_candidates
+                if entity_candidates:
+                    await persist_entity_candidates(
+                        db, source_item_id=item.id, source_version=item.source_version,
+                        candidates=entity_candidates, reconcile=False,
+                    )
+                meta['entity_extraction_status'] = 'partial'
+                meta.pop('entity_extraction_error', None)
             elif not entity_candidates:
                 from app.yullo.services.entities.extraction import persist_entity_candidates
                 await persist_entity_candidates(

@@ -609,7 +609,7 @@ export function AppearanceScreen() {
             updateSectionItem: handleUpdateSectionItem,
           }}>
             {/* Keep zoom and scroll when draft content changes. */}
-            <AppearanceCanvas key={spaceId} space={query.data.space} config={history.draft} assets={query.data.assets} device={device} onDeviceChange={setDevice} previewContent={previewContent} isGenerating={previewState.isGenerating || isInitializing} />
+            <AppearanceCanvas key={spaceId} space={query.data.space} config={history.draft} assets={query.data.assets} device={device} onDeviceChange={setDevice} previewContent={previewContent} isGenerating={previewState.isGenerating || isInitializing || isRebuildingLayout} />
           </SectionEditorContext.Provider>
         </div>
         <div className={`appearance-mode appearance-customize-mode ${mobileMode === 'customize' ? 'is-active' : ''}`} aria-hidden={isCompactLayout && mobileMode !== 'customize'} {...inactive('customize')}>

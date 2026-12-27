@@ -1,11 +1,11 @@
 """Compose a first restaurant preview from current, visitor-eligible evidence."""
 import asyncio
 import re
-from urllib.parse import urlsplit
 
 from app.yullo.schemas.appearance import LandingEmphasis, PresentationSection, PresentationSource
 from app.yullo.schemas.appearance_preview import AppearancePreviewContent, AppearancePreviewSection
 from app.yullo.schemas.retrieval import YulloExecutionContext
+from app.yullo.services.sources import providers
 
 _COST = re.compile(
     r'(?:₹|INR\s*)[\d,]+(?:\.\d{1,2})?\s+for two(?: people)?(?:\s*\(approx\.\))?'
@@ -16,6 +16,27 @@ _MENU = re.compile(r'\b(Food|Bar|Beverages)\s+(\d{1,3})\s+pages?\b', re.I)
 _CUISINES = re.compile(r'\bCuisines\s+(.+?)\s+Top dishes\b', re.I)
 _DISHES = re.compile(r'\bTop dishes\s+(.+?)(?=\b(?:(?:Food|Bar|Beverages)\s+\d{1,3}\s+pages?|People Say|Average Cost)\b)', re.I)
 _ACCESS = re.compile(r'\b(?:wheelchair accessible|step-free entry|valet parking|indoor seating)\b', re.I)
+
+# Soft canvas, deeper ink. Only unambiguous whole words in the venue name
+# influence the starter design, never dish names or nearby listings.
+_PALETTES = {
+    'pink': ('#FFE7F1', '#AD285E'), 'rose': ('#FCE6EC', '#A53552'),
+    'red': ('#FCE8E6', '#A12B27'), 'orange': ('#FFF0DB', '#A14714'),
+    'gold': ('#FFF3D6', '#895914'), 'yellow': ('#FFF6CF', '#805912'),
+    'green': ('#E4F4E8', '#206741'), 'teal': ('#DCF4F1', '#10635E'),
+    'blue': ('#E5F0FF', '#265991'), 'purple': ('#F1E8FF', '#7137A2'),
+    'violet': ('#F1E8FF', '#7137A2'),
+}
+
+
+def _dining_palette(name, current):
+    colors = {_PALETTES[w] for w in re.findall(r'\w+', (name or '').casefold()) if w in _PALETTES}
+    canvas, ink = next(iter(colors)) if len(colors) == 1 else ('#F9EFE7', '#A46D51')
+    palette = {'background_color': canvas, 'halo_color': ink}
+    if len(colors) == 1 and not current.accent_color:
+        palette['accent_color'] = ink
+    return {key: value for key, value in palette.items()
+            if key not in current.sampled_colors and not getattr(current, key)}
 
 
 def dining_sections(rows, source, *, classified):
@@ -32,11 +53,17 @@ def dining_sections(rows, source, *, classified):
                 sourceVersion=source.source_version or 1, chunkId=chunk)],
         ))
 
-    from app.yullo.services.sources.swiggy import listing_id
-    swiggy = listing_id(source.source_locator or '')
+    provider, overview = providers.listing(source.source_locator or '')
+    eazydiner, swiggy = provider == 'EazyDiner', provider == 'Swiggy'
+    media = (source.source_metadata or {}).get('dining_media') or {}
+    if media.get('version') != (source.source_version or 1):
+        media = {}
+    classified = classified or bool(media)
+    venue = (media.get('details') or {}).get('Venue')
+    row_prefix = f'{venue} · ' if venue else ''
     fields = {'Cuisines': ('featured', 'cuisines'), 'Cost for two': ('featured', 'cost'),
               'Dining rating': ('featured', 'rating'), 'Popular dishes': ('services', 'dishes'),
-              'Menu link': ('location', 'menu')}
+              'Amenities': ('services', 'amenities'), 'Menu link': ('location', 'menu')}
     for row in rows:
         if swiggy and re.search(r'(?:^|\n)(?:Recommended options in|Near .+|Explore restaurants by cuisine)\s*(?:\n|$)', row['text'], re.I):
             break
@@ -44,7 +71,7 @@ def dining_sections(rows, source, *, classified):
         chunk = row['id']
         if re.match(r'^(Similar restaurants|Restaurants around|Related to)\b', text, re.I):
             break
-        lines = [line.strip() for line in row['text'].splitlines() if line.strip()]
+        lines = [line.strip().removeprefix(row_prefix) for line in row['text'].splitlines() if line.strip()]
         for index, line in enumerate(lines):
             field, _, value = line.partition(': ')
             if (classified or swiggy) and field in fields and 0 < len(value) <= 240 and (field != 'Menu link' or swiggy):
@@ -75,8 +102,11 @@ def dining_sections(rows, source, *, classified):
                         dishes.append(dish)
                 if dishes and len(', '.join(dishes)) <= 160:
                     add('services', 'dishes', 'Dish highlights', ', '.join(dishes), chunk)
-        if extras := re.findall(r'\b(?:takeaway available|full bar available|live music|EV charging station|free parking|kid friendly|all day breakfast|vegetarian friendly|gluten free options)\b', text, re.I):
+        if not eazydiner and (extras := re.findall(r'\b(?:takeaway available|full bar available|live music|EV charging station|free parking|kid friendly|all day breakfast|vegetarian friendly|gluten free options)\b', text, re.I)):
             add('services', 'amenities', 'Amenities', ' · '.join(dict.fromkeys(extras))[:240], chunk)
+        if eazydiner:
+            for detail in providers.eazydiner.indexed_details(text, row['text']):
+                add(*detail, chunk)
         costs = list(_COST.finditer(text))
         if costs:
             cost = max(costs, key=lambda value: len(value[0]))
@@ -91,23 +121,34 @@ def dining_sections(rows, source, *, classified):
             add('featured', 'cuisines', 'Cuisines', cuisines[1], chunk)
         if (dishes := _DISHES.search(text)) and len(dishes[1]) <= 160:
             add('services', 'dishes', 'Dish highlights', dishes[1], chunk)
-        if matches := _ACCESS.findall(text):
+        if not eazydiner and 'Amenities' not in (media.get('details') or {}) and (matches := _ACCESS.findall(text)):
             add('services', 'access', 'Access and seating', ' · '.join(dict.fromkeys(matches)), chunk)
 
+    # An imported menu, gallery or reservation may be the only structured evidence.
+    # Anchor the section in the actual indexed source, even on sparse pages.
+    if media and not any(item['key'] != 'dining:address' for item in by_type['featured']):
+        for field in ('Venue', 'Menu pages', 'Accepts reservations'):
+            value = (media.get('details') or {}).get(field)
+            anchor = next((r for r in rows if value and f'{field}: {value}' in r['text']), None)
+            if anchor:
+                add('featured', 'venue', field, value, anchor['id'])
+                break
     has_menu = bool(by_type['products'])
     if not swiggy and not classified and not (has_menu and 'rating' in keys and 'cost' in keys):
         return []
     from app.yullo.services.sources.service import public_source_asset
-    from app.yullo.services.sources.dining import zomato_listing_url
-    listing_url = zomato_listing_url(source.source_locator or '')
+    listing_url = overview if provider in ('EazyDiner', 'Zomato') else None
     if listing_url:
         # Only offer destinations explicitly linked by this listing.
         links = (source.source_metadata or {}).get('assets', {}).get('links', [])
         for path, label in [('menu', 'View full menu'), ('book', 'Book a table')]:
+            if path == 'menu' and media.get('menus'):
+                continue
             url = f'{listing_url}/{path}'
             if len(url) <= 240 and any(public_source_asset(link) and link.get('url') == url for link in links):
                 anchor = next((row for row in rows if label.lower() in row['text'].lower()
-                               or (path == 'menu' and 'See all menus' in row['text'])), None)
+                               or (path == 'menu' and ('See all menus' in row['text']
+                                   or (eazydiner and re.search(r'\[menu\]\(|\bView menu\b', row['text'], re.I))))), None)
                 if anchor:
                     add('location', path, label, url, anchor['id'])
     headings = {'location': 'Plan your visit', 'products': 'Menus', 'featured': 'Dining at a glance', 'services': 'Good to know'}
@@ -115,27 +156,30 @@ def dining_sections(rows, source, *, classified):
             for kind, items in by_type.items() if items]
 
 
-async def first_restaurant_layout(db, space, current):
-    from app.orchestra.ai.prompts.yullo.industry import INDUSTRIES, matches
+async def first_restaurant_layout(db, space, current, *, listing_only=False):
     from app.orchestra.ai.knowledge.vector_store import get_vector_store
+    from app.orchestra.ai.prompts.yullo.industry import INDUSTRIES, matches
     from app.yullo.services.sources.service import load_chat_sources
 
     classified = matches(INDUSTRIES['restaurant'].category, space.category)
     if space.purpose != 'business' and not classified:
         return None
     _, sources = await load_chat_sources(db, YulloExecutionContext(space_id=space.id, kb_ids=[]), refresh=True)
-    from app.yullo.services.sources.swiggy import listing_id
-    from app.yullo.services.sources.dining import zomato_listing_url
     best = []
     for doc, source in list(sources.items())[:6]:
-        venue_listing = bool(listing_id(source.source_locator or '') or zomato_listing_url(source.source_locator or ''))
-        if space.category and not classified and not venue_listing:
+        recognized, _ = providers.listing(source.source_locator or '')
+        media = (source.source_metadata or {}).get('dining_media') or {}
+        imported = bool(media) and media.get('version') == (source.source_version or 1)
+        if listing_only and not (imported or recognized == 'EazyDiner'):
+            continue
+        venue_source = imported or bool(recognized)
+        if space.category and not classified and not recognized:
             continue
         rows = await asyncio.to_thread(get_vector_store().get_chunks_by_indices, str(space.id), doc, list(range(20)))
         if len(rows) == 20:
             rows.extend(await asyncio.to_thread(get_vector_store().get_chunks_by_indices, str(space.id), doc, list(range(20, 40))))
         rows.sort(key=lambda r: int(r['id'].rsplit(':', 1)[-1]))
-        sections = dining_sections(rows, source, classified=classified or venue_listing)
+        sections = dining_sections(rows, source, classified=classified or venue_source)
         if sum(len(s.items) for s in sections) > sum(len(s.items) for s in best):
             best = sections
     if not best:
@@ -145,13 +189,25 @@ async def first_restaurant_layout(db, space, current):
     sections = [by_type.get(kind) or PresentationSection(type=kind) for kind in order]
     sections.extend(section for section in current.sections if section.type.value not in order)
     config = current.model_copy(update=dict(
-        theme_preset='warm', background_color='#F9EFE7', halo_color='#A46D51',
+        theme_preset='warm', **_dining_palette(space.display_name, current),
         landing_emphasis=LandingEmphasis.balanced, presentation_source=PresentationSource.aura,
         manual_section_order=True, sections=sections,
     ))
+    content = AppearancePreviewContent(sections=best)
+    selected_source_id = best[0].items[0].source_chunks[0].source_item_id
+    selected = next(source for source in sources.values() if source.id == selected_source_id)
+    from app.orchestra.ai.appearance_preview.renderengine.dining import prepare_listing_gallery
+    await prepare_listing_gallery(db, selected)
+    media = (selected.source_metadata or {}).get('dining_media') or {}
+    selected_provider, _ = providers.listing(selected.source_locator or '')
+    if selected_provider == 'EazyDiner' or (
+        media.get('version') == (selected.source_version or 1)
+        and not selected_provider
+    ):
+        # The dining media projection already supplies venue-scoped photos.
+        return config, content
     # The first-open shortcut must use the same visibility and matching rules as regeneration.
     from app.orchestra.ai.appearance_preview.images import load_appearance_images
-    content = AppearancePreviewContent(sections=best)
     images = await load_appearance_images(db, space_id=space.id, content=content, suggest=True)
     images.suggest(content)
     from app.yullo.services.sources.service import public_source_asset
@@ -159,14 +215,13 @@ async def first_restaurant_layout(db, space, current):
     source = images.sources.get(source_id)
     if not source:
         return config, content
-    swiggy = listing_id(source.source_locator or '')
-    listing = urlsplit(source.source_locator or '').hostname in ('www.zomato.com', 'zomato.com')
+    swiggy, listing = selected_provider == 'Swiggy', selected_provider == 'Zomato'
     gallery, covers = {}, {}
     group = None
     inventory = (source.source_metadata or {}).get('assets') or {}
     media = (source.source_metadata or {}).get('dining_media') or {}
     # The surrounding listing also advertises other venues. Match only this venue's gallery.
-    venue_images = {url.partition('/DINEOUT_ALL_RESTAURANTS/')[2] for url in media.get('photos', [])}
+    venue_images = {providers.swiggy.gallery_key(url) for url in media.get('photos', [])}
     for image in inventory.get('images') or []:
         if not public_source_asset(image):
             continue
@@ -179,21 +234,23 @@ async def first_restaurant_layout(db, space, current):
         if re.search(r'\b(logo|icon|related|similar|advertisement|featured in)\b', f'{section} {label}', re.I):
             continue
         if swiggy:
-            path = urlsplit(url)
-            photo = path.path.partition('/DINEOUT_ALL_RESTAURANTS/')[2]
-            if path.hostname == 'dineout-media-assets.swiggy.com' and photo and photo in venue_images:
+            photo = providers.swiggy.gallery_key(url)
+            if photo and photo in venue_images:
                 gallery.setdefault(photo, asset)
         elif menu := re.fullmatch(r'(food|bar|beverages) menu', label, re.I):
             covers.setdefault('dining:menu-' + menu[1].lower(), asset)
         elif listing:
-            photo = re.match(r'https://[a-z0-9.-]+\.zmtcdn\.com/data/pictures/\d+/(\d+)/', url)
+            photo = providers.zomato.gallery_group(url)
             if photo and section and not image.get('destination_url'):
-                group = group or photo[1]
-                if group == photo[1]:
+                group = group or photo
+                if group == photo:
                     gallery.setdefault(url.split('?')[0], asset)
         elif re.search(r'\b(interior|ambience|dining room|terrace|restaurant|buffet)\b', label, re.I):
             gallery.setdefault(url, asset)
-    photos = iter(gallery.values())
+    # Ranked listing photos are served once via diningMedia, independent of fact cards.
+    selection = (source.source_metadata or {}).get('appearance_gallery') or {}
+    curated = selection.get('version') == (source.source_version or 1) and (listing or swiggy)
+    photos = iter(()) if curated else iter(gallery.values())
     for section in content.sections:
         for item in section.items:
             if section.type.value == 'featured':

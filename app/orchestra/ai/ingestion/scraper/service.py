@@ -132,6 +132,8 @@ class SmartScrapeResult:
     final_url: str = ""
     domain: str = ""
     filename: str = "page.html"
+    # Preserve public structured markup when the deep pass returns only Markdown.
+    original_html: bytes = field(default=b"", repr=False)
 
 
 async def smart_scrape_url(
@@ -140,6 +142,7 @@ async def smart_scrape_url(
     space_id: Optional[UUID] = None,
     item_id: Optional[UUID] = None,
     force_deep: bool = False,
+    include_markup: bool = False,
 ) -> SmartScrapeResult:
     """
     Fetches a URL and processes it with unified quality assessment and automatic quick-to-deep fallback:
@@ -236,7 +239,7 @@ async def smart_scrape_url(
                 clean_text = soup.get_text(separator=" ", strip=True)
                 quality = assess_extraction(clean_text, raw_bytes_len=len(page.raw))
         except Exception as quick_err:
-            scrape_logger.warning("scraper.quick_failed", error_type=type(quick_err).__name__)
+            scrape_logger.warning("scraper.quick_failed", error_type=type(quick_err).__name__, reason=getattr(quick_err, "reason", None))
             clean_text = ""
 
     # 2. Determine if deep scraping fallback is required
@@ -269,6 +272,7 @@ async def smart_scrape_url(
             provenance = "instagram_public_embed"
             needs_deep = False
 
+    rendered_html = b""
     if needs_deep:
         escalation_reasons = []
         if force_deep:
@@ -293,13 +297,27 @@ async def smart_scrape_url(
         )
 
         try:
-            deep_page = await fetch_url(target_url, mode="deep")
+            if include_markup:
+                from app.orchestra.ai.config import get_scraper_config
+                cfg = {**get_scraper_config('deep'), 'include_markup': True}
+                try:
+                    deep_page = await fetch_url(target_url, cfg, mode="deep")
+                except ScrapeError as error:
+                    # Preserve the existing Markdown-only fallback on transient errors
+                    # and for providers that do not support rendered HTML.
+                    if error.reason not in {'provider_timeout', 'provider_unavailable', 'provider_bad_response', 'provider_blocked'}:
+                        raise
+                    scrape_logger.warning("scraper.retry_text", reason=error.reason)
+                    deep_page = await fetch_url(target_url, mode="deep")
+            else:
+                deep_page = await fetch_url(target_url, mode="deep")
             if deep_page.title and (not title or title == domain):
                 title = deep_page.title.strip()
             if deep_page.raw:
                 deep_text = deep_page.raw.decode("utf-8", errors="ignore").strip()
                 if len(deep_text) >= 30:
                     clean_text = deep_text
+                    rendered_html = getattr(deep_page, "rendered_html", b"")
                     provenance = "scraper_deep_existing"
                     mode_used = "deep"
                     raw_bytes = deep_page.raw
@@ -333,7 +351,7 @@ async def smart_scrape_url(
                     if not page_assets.get("preview_image_url") and page_assets["images"]:
                         page_assets["preview_image_url"] = page_assets["images"][0]["url"]
         except Exception as deep_err:
-            scrape_logger.warning("scraper.deep_failed", error_type=type(deep_err).__name__)
+            scrape_logger.warning("scraper.deep_failed", error_type=type(deep_err).__name__, reason=getattr(deep_err, "reason", None))
 
     # 3. Fallback to meta description if clean text is still under 30 characters
     if len(clean_text) < 30 and page_assets.get("description"):
@@ -357,4 +375,6 @@ async def smart_scrape_url(
         final_url=final_url,
         domain=domain,
         filename=filename,
+        original_html=rendered_html or (page.raw if page and page.raw and page.raw is not raw_bytes
+                                         and (page.filename or '').endswith((".html", ".htm")) else b""),
     )

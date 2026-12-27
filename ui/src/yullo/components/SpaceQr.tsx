@@ -8,13 +8,14 @@ import { useYulloAppStore } from '../store/useYulloAppStore'
 const inks = ['#111827', '#154734', '#183C85', '#762449', '#633B14']
 const button = 'rounded-lg border border-[var(--border)] px-3 py-2 text-sm hover:bg-[var(--surface-soft)] focus-visible:outline-[var(--accent)]'
 
-export function SpaceQr({ spaceId, name, live }: { spaceId: string; name: string; live: boolean }) {
+export function SpaceQr({ spaceId, name, live, profileLogo }: { spaceId: string; name: string; live: boolean; profileLogo?: string | null }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const artwork = useRef<SVGSVGElement>(null)
   const [open, setOpen] = useState(false)
   const [ink, setInk] = useState(inks[0])
   const [caption, setCaption] = useState(name.slice(0, 36))
-  const [logo, setLogo] = useState('')
+  const [qrLogo, setQrLogo] = useState<string | null>(null)
+  const logo = qrLogo ?? profileLogo ?? ''
   const [error, setError] = useState('')
   const owner = useYulloAppStore(state => state.user?.id)
   const url = new URL('/api/v1/yullo/public/qr/' + spaceId, window.location.origin).href
@@ -30,11 +31,26 @@ export function SpaceQr({ spaceId, name, live }: { spaceId: string; name: string
     setError('')
     const printable = artwork.current.cloneNode(true) as SVGSVGElement
     printable.removeAttribute('style')
-    const blob = new Blob([new XMLSerializer().serializeToString(printable)], { type: 'image/svg+xml' })
-    const source = URL.createObjectURL(blob)
     const printTab = format === 'print' ? window.open('', '_blank') : null
+    let source = ''
     let png = ''
     try {
+      const image = printable.querySelector('image')
+      if (image && logo && !logo.startsWith('data:')) {
+        const response = await fetch(logo, { credentials: 'omit' })
+        if (!response.ok) throw new Error('Could not load the profile logo for export.')
+        const file = await response.blob()
+        if (!file.type.startsWith('image/')) throw new Error('Could not read the profile logo for export.')
+        const encoded = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result))
+          reader.onerror = reject
+          reader.readAsDataURL(file)
+        })
+        image.setAttribute('href', encoded)
+      }
+      const blob = new Blob([new XMLSerializer().serializeToString(printable)], { type: 'image/svg+xml' })
+      source = URL.createObjectURL(blob)
       if (format === 'print') {
         if (!printTab) throw new Error()
         printTab.document.title = name
@@ -64,9 +80,9 @@ export function SpaceQr({ spaceId, name, live }: { spaceId: string; name: string
       link.click()
     } catch {
       printTab?.close()
-      setError(format === 'print' ? 'Allow pop-ups to print this code.' : 'Could not create the download. Try again.')
+      setError(format === 'print' && !printTab ? 'Allow pop-ups to print this code.' : 'Could not export the QR code. Try uploading a logo to the Space or removing it from the QR.')
     } finally {
-      window.setTimeout(() => URL.revokeObjectURL(source), 30000)
+      if (source) window.setTimeout(() => URL.revokeObjectURL(source), 30000)
     }
   }
 
@@ -97,7 +113,7 @@ export function SpaceQr({ spaceId, name, live }: { spaceId: string; name: string
         {inks.map((color,i) => <button key={color} aria-label={['Charcoal','Forest','Blue','Berry','Brown'][i]}
           aria-pressed={color === ink} onClick={() => setInk(color)} style={{ backgroundColor: color }}
           className="h-7 w-7 rounded-full border border-[var(--border)] aria-pressed:outline aria-pressed:outline-offset-2 aria-pressed:outline-[var(--accent)]" />)}
-        {logo ? <button className={button} onClick={() => setLogo('')}>Remove logo</button> :
+        {logo ? <button className={button} onClick={() => setQrLogo('')}>Remove logo</button> :
           <label className={button + ' relative ml-auto cursor-pointer focus-within:outline'}>Add logo
             <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={event => {
               const file = event.target.files?.[0]
@@ -108,12 +124,15 @@ export function SpaceQr({ spaceId, name, live }: { spaceId: string; name: string
                 return
               }
               const reader = new FileReader()
-              reader.onload = () => { setLogo(String(reader.result)); setError('') }
+              reader.onload = () => { setQrLogo(String(reader.result)); setError('') }
               reader.onerror = () => setError('Could not read the logo.')
               reader.readAsDataURL(file)
             }} />
           </label>}
       </div>
+      {qrLogo !== null && profileLogo && <button type="button" className={button + ' mb-3'} onClick={() => setQrLogo(null)}>
+        Use profile logo
+      </button>}
       <label className="text-sm">Caption
         <input className="mt-1 block w-full rounded-lg border border-[var(--border)] bg-transparent px-3 py-2 focus:border-[var(--accent)]"
           maxLength={36} value={caption} onChange={event => setCaption(event.target.value)}/>

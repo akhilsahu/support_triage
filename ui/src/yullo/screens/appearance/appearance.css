@@ -585,6 +585,27 @@ textarea.appearance-inline-input {
 }
 
 /* Generating state */
+.appearance-preview-stage.is-generating { position: relative; }
+.appearance-building {
+  position: absolute;
+  inset: 16px 0 auto;
+  z-index: 5;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin-inline: auto;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: 0 4px 24px color-mix(in srgb, var(--accent) 18%, transparent);
+  pointer-events: none;
+}
+.appearance-building svg { color: var(--accent-ink); flex-shrink: 0; }
+
 .appearance-preview-stage.is-generating .preview-section-wrapper.is-generated {
   opacity: 0.65;
   pointer-events: none;

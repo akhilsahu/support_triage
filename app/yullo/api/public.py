@@ -446,7 +446,7 @@ async def get_public_space(
     page = public_page_details(public_entities, space_type=yullo_space.space_type, space_name=space.display_name, is_subspace=yullo_space.parent_space_id is not None)
     page["pageDetails"]["typeLabel"] = saved_type_label(yullo_space.space_type, yullo_config.settings if yullo_config else None)
     reader = presentation.reader
-    from app.yullo.services.sources.dining import dining_media
+    from app.orchestra.ai.appearance_preview.renderengine.dining import dining_media
     public_reader_files = await reader_resources(db, space.id, reader.ids if reader else ())
     if reader and reader.ids:
         public_ids = {item["id"] for item in public_reader_files}

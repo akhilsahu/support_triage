@@ -1,15 +1,16 @@
 import asyncio
 import logging
+import re
 import uuid
-from typing import Dict, Any, List
+from typing import Any
+from urllib.parse import urlparse
 
 import structlog
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from urllib.parse import urlparse
 
-from app.models.space import Space
 from app.models.knowledge_base import KnowledgeBaseItem
+from app.models.space import Space
 from app.orchestra.ai.ingestion.scraper import smart_scrape_url
 from app.yullo.services.sources.stream import source_stream
 
@@ -18,9 +19,40 @@ events = structlog.get_logger(__name__)
 
 PROMPT_VERSION = "batched-preview-v2"
 
+_DIRECTORY = re.compile(
+    r'^(?:explore (?:restaurants?|areas?|by |cities|locations)|popular (?:chains|cities|restaurants)'
+    r'|similar restaurants|nearby restaurants|restaurants around|recommended options in)\b', re.I)
+_NAV_LINK = re.compile(r'\[[^]\n]{1,100}\]\(https?://[^)\s]+\)')
+
+
+def _listing_evidence(chunks):
+    """Keep the full index. Omit only directory lists from venue fact requests."""
+    kept = []
+    for chunk in chunks:
+        meta = chunk.get('metadata') or {}
+        text = str(meta.get('source_text') or chunk.get('document') or '').strip()
+        heading, _, body = text.partition('\n')
+        section = str(meta.get('section') or '')
+        if not (meta.get('is_table') or meta.get('is_table_row')):
+            if section == 'Links discovered on this page' and not text.replace('Discovered page link', '').strip():
+                continue
+            if re.fullmatch(r'(?:Related to .+|Restaurants around .+|Frequent searches.+|Top Stores)', section, re.I) and not re.search(r'[₹$€£%]|\d:\d|booking|hours|phone|address|reservations?', text, re.I):
+                continue
+        if not (meta.get('is_table') or meta.get('is_table_row')) and (
+                _DIRECTORY.match(heading) or _DIRECTORY.match(str(meta.get('section') or ''))):
+            content = body if _DIRECTORY.match(heading) else text
+            remainder, count = _NAV_LINK.subn('', content)
+            # Directory blocks often end in a clipped link or short navigation footer.
+            if (count >= 3 and len(remainder.strip()) <= len(content) * .12
+                    and not re.search(r'[₹$€£%]|\d:\d|booking|hours|phone|address|reservations?', content, re.I)):
+                continue
+        kept.append(chunk)
+    return kept or chunks
+
+
 async def extract_and_persist_link_preview(
     db: AsyncSession, *, user_id: uuid.UUID, space_id: uuid.UUID, item_id: uuid.UUID, url: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     from app.orchestra.ai.ingestion.cancellation import run_source_work
     from app.services.ai_usage_context import ai_usage_scope
 
@@ -46,7 +78,7 @@ async def _extract_and_persist_link_preview(
     space_id: uuid.UUID,
     item_id: uuid.UUID,
     url: str
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Scrape, index active chunks, then propose facts/entities for review.
     """
@@ -88,24 +120,35 @@ async def _extract_and_persist_link_preview(
     await source_stream.emit_progress(db, space_id=space_id, source_id=item_id, progress=25, stage="Reading website content...")
 
     # Fetch and clean page content via shared Smart Scraper engine
-    from app.yullo.services.sources.dining import listing_media, zomato_listing_url
-    from app.yullo.services.sources.swiggy import listing_id
-    scrape = smart_scrape_url(
-        zomato_listing_url(target_url) or target_url,
-        space_id=space_id,
-        item_id=item_id,
-    )
-    if listing_id(target_url):
-        scrape_res = await scrape
-        dining = await listing_media(target_url, preview_version, source_html=scrape_res.raw_bytes)
+    from app.yullo.services.sources.dining import listing_media, listing_rows
+    from app.yullo.services.sources.providers import zomato
+
+    overview = zomato.zomato_listing_url(target_url)
+    scrape = smart_scrape_url(overview or target_url, space_id=space_id, item_id=item_id, include_markup=True)
+    extra = None
+    if overview:
+        scrape_res, extra = await asyncio.gather(scrape, zomato.fetch_media(target_url, preview_version))
+        extra = extra or {}
     else:
-        scrape_res, dining = await asyncio.gather(scrape, listing_media(target_url, preview_version))
+        scrape_res = await scrape
+    markup = scrape_res.raw_bytes
+    if not (scrape_res.filename or '').lower().endswith(('.html', '.htm')):
+        markup = getattr(scrape_res, 'original_html', b'')
+    dining = await listing_media(
+        target_url, preview_version, source_html=markup, assets=scrape_res.page_assets,
+        text=scrape_res.clean_text, extra=extra,
+    )
 
     domain = scrape_res.domain or urlparse(target_url).netloc.replace("www.", "") or target_url
+    venue = ((dining or {}).get('details') or {}).get('Venue')
     title = scrape_res.title or domain
+    if venue and title in (domain, target_url, overview):
+        title = venue
     clean_text = scrape_res.clean_text
     page_assets = scrape_res.page_assets
     provenance = scrape_res.provenance
+    if dining and dining.get('incompleteMenus'):
+        page_assets['incomplete_menus'] = True
     status = "unavailable"
 
     # Search can start while structured extraction is still running.
@@ -113,13 +156,17 @@ async def _extract_and_persist_link_preview(
     indexing_status = None
     indexed_count = 0
     prepared = None
-    facts: List[Dict[str, Any]] = []
+    facts: list[dict[str, Any]] = []
     entity_candidates = []
     knowledge = None
-    if scrape_res.raw_bytes or (clean_text and len(clean_text) >= 30):
+    # A validated, same-branch media response can outlive a failed overview request.
+    if scrape_res.raw_bytes or (clean_text and len(clean_text) >= 30) or venue:
         from app.orchestra.ai.ingestion import prepare_source
         from app.orchestra.ai.ingestion.indexing import embed_and_store_chunks
-        from app.orchestra.ai.knowledge.extraction.source_extraction import extract_chunk_knowledge
+        from app.orchestra.ai.knowledge.extraction.source_extraction import (
+            extract_chunk_knowledge,
+            merge_partial_facts,
+        )
         from app.yullo.config.inference import get_source_extraction_options
 
         async def preview_progress(stage, completed, total):
@@ -132,12 +179,14 @@ async def _extract_and_persist_link_preview(
         try:
             events.info('preview.preparation_started', source_id=str(item_id),
                         source_version=preview_version)
-            raw = scrape_res.raw_bytes or clean_text.encode('utf-8')
+            raw = scrape_res.raw_bytes or (clean_text or '').encode('utf-8')
+            if not raw and venue:
+                provenance = 'listing_fields'
             if dining and dining.get('details'):
                 # Keep the original for indexing and extraction, adding the same listing's
                 # structured record as citable text before recommendations and site navigation.
-                details = '\n'.join(f'{key}: {value}' for key, value in dining['details'].items())
-                if (scrape_res.filename or '').lower().endswith(('.html', '.htm')):
+                details = '\n'.join(line for _, _, line in listing_rows(dining['details']))
+                if scrape_res.raw_bytes and (scrape_res.filename or '').lower().endswith(('.html', '.htm')):
                     from bs4 import BeautifulSoup
                     dom = BeautifulSoup(raw, 'html.parser')
                     block = dom.new_tag('pre')
@@ -171,6 +220,7 @@ async def _extract_and_persist_link_preview(
                     db, prepared, user_id=user_id, space_id=space_id, source_id=item_id,
                     source_version=preview_version, source_inventory=page_assets, dining_media=dining,
                 )
+                # Studio ranks eligible photos on demand after index activation.
                 indexed_count = await embed_and_store_chunks(
                     prepared, client_id=str(space_id), session_id=str(uuid.uuid4()),
                     doc_id=preview_doc_id, filename=title, kb_id=str(kb_item.kb_id),
@@ -211,9 +261,26 @@ async def _extract_and_persist_link_preview(
                 except Exception as exc:
                     logger.warning("preview.chunk_lookup_failed source_id=%s error_type=%s", item_id, type(exc).__name__)
             try:
+                evidence = _listing_evidence(chunks) if dining else chunks
+                events.info('preview.extraction_scope', source_id=str(item_id), chunks=len(chunks),
+                            evidence_chunks=len(evidence))
+                options = get_source_extraction_options()
+                if dining:
+                    from functools import partial
+
+                    from app.yullo.services.sources.dining import listing_candidates
+                    options['field_candidates'] = partial(listing_candidates, dining.get('details') or {})
+                    if venue:
+                        options['prompt'] += (
+                            '\nVenue listings use “venue · field: value”. For those rows copy the full '
+                            'line as evidence_excerpt and the exact venue before · as subject. '
+                            'The Space name and section labels are context, never proof. '
+                            'Do not repeat the same attribute from navigation or unnamed snippets. '
+                            'Keep the terms of offers and prices together.'
+                        )
                 knowledge = await extract_chunk_knowledge(
-                    chunks=chunks, doc_id=preview_doc_id,
-                    space_name=space_name, config=get_source_extraction_options(), progress_cb=preview_progress,
+                    chunks=evidence, doc_id=preview_doc_id,
+                    space_name=space_name, config=options, progress_cb=preview_progress,
                 )
                 facts = [{**fact, 'text': fact['value'], 'source_locator': target_url}
                          for fact in (knowledge.facts or [])]
@@ -223,8 +290,8 @@ async def _extract_and_persist_link_preview(
                                item_id, type(error).__name__)
 
     from app.yullo.services.sources.dining import listing_entities
-    listing_candidates = listing_entities(dining) if indexing_status == 'done' else []
-    entity_candidates = [*listing_candidates, *entity_candidates]
+    dashboard_candidates = listing_entities(dining) if indexing_status == 'done' else []
+    entity_candidates = [*dashboard_candidates, *entity_candidates]
 
     # Reload under a row lock after model calls. Confirmation or a newer source
     # version must win over a late preview, including its job/publication state.
@@ -254,6 +321,8 @@ async def _extract_and_persist_link_preview(
 
     # JSON columns need a new value for SQLAlchemy to persist stage outcomes.
     source_metadata = dict(kb_item.source_metadata or {})
+    diagnostics = getattr(knowledge.facts, 'diagnostics', {}) if knowledge else {}
+    empty_status = 'candidates_rejected' if diagnostics.get('rejected') else 'no_facts_found'
     source_metadata.update({
         "status": status,
         "prompt_version": PROMPT_VERSION,
@@ -270,7 +339,7 @@ async def _extract_and_persist_link_preview(
         "raw_html_path": page_assets.get("raw_html_path"),
         "raw_deep_path": page_assets.get("raw_deep_path"),
         "fact_extraction_status": (
-            knowledge.fact_error or ('done' if facts else 'no_facts_found')
+            knowledge.fact_error or ('done' if facts else empty_status)
             if knowledge else 'failed' if clean_text else None
         ),
         "entity_extraction_status": (
@@ -287,8 +356,12 @@ async def _extract_and_persist_link_preview(
         else (title or domain)
     )
     kb_item.title = persisted_title
+    saved_facts = facts
     if knowledge is not None and knowledge.facts is not None:
-        kb_item.extracted_facts = facts
+        if knowledge.fact_error == 'partial':
+            saved_facts = merge_partial_facts(kb_item.extracted_facts, facts, preview_doc_id)
+        kb_item.extracted_facts = saved_facts
+        source_metadata['fact_extraction_diagnostics'] = getattr(knowledge.facts, 'diagnostics', {})
     kb_item.source_metadata = source_metadata
     kb_item.ingestion_status = status
 
@@ -296,8 +369,9 @@ async def _extract_and_persist_link_preview(
     db.add(kb_item)
 
     if facts:
-        from app.models.kb_fact import KBFact
         from sqlalchemy import select as sa_select
+
+        from app.models.kb_fact import KBFact
 
         # Check existing facts for this source item to avoid inserting duplicates on re-preview
         existing_facts = (
@@ -346,7 +420,7 @@ async def _extract_and_persist_link_preview(
             db,
             source_item_id=kb_item.id,
             source_version=kb_item.source_version or 1,
-            candidates=entity_candidates, authoritative_listing=listing_candidates,
+            candidates=entity_candidates, authoritative_listing=dashboard_candidates,
             reconcile=bool(knowledge and not knowledge.entity_error),
         )
 
@@ -355,7 +429,7 @@ async def _extract_and_persist_link_preview(
     # Streaming only announces already-persisted candidates; it cannot approve them.
     if facts:
         await source_stream.emit_facts_streamed(
-            db, space_id=space_id, source_id=item_id, facts=facts,
+            db, space_id=space_id, source_id=item_id, facts=saved_facts,
             progress=90, stage='Page facts processed',
         )
 
@@ -365,7 +439,7 @@ async def _extract_and_persist_link_preview(
         space_id=space_id,
         source_id=item_id,
         source_version=preview_version,
-        facts=facts if knowledge is not None and knowledge.facts is not None else None,
+        facts=saved_facts if knowledge is not None and knowledge.facts is not None else None,
         assets=page_assets,
         status=status,
     )
@@ -373,7 +447,7 @@ async def _extract_and_persist_link_preview(
     return {
         "status": status,
         "title": persisted_title,
-        "facts": facts,
+        "facts": saved_facts,
         "target_badges": target_badges,
         "raw_text": raw_text_snippet,
         "is_confirmed": source_metadata.get('chunks_enabled', True),

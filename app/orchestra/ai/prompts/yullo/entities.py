@@ -47,6 +47,13 @@ generic marketing prose into offerings or portfolio items."""
 
 SOURCE_KNOWLEDGE_SYSTEM_PROMPT = ENTITY_EXTRACTION_SYSTEM_PROMPT + '''
 Return ONE JSON object containing both arrays: {"facts": [...], "entities": [...]}.
+For every prose fact whose evidence_excerpt lacks its subject, also include
+"subject_evidence_excerpt" with the exact heading or sentence naming that subject
+in the SAME numbered passage. Copy the subject literally from that quote.
+The Space name, section metadata and other passages are not evidence.
+If the product is unnamed, use the precise named fee, clause or benefit in
+the passage as the subject when it stands alone. Never infer a product.
+For a table, keep all evidence on the same row.
 Each entity must include chunk_index matching the input chunk number.
 For contact_channel and action payloads also return organization, purpose, relationship
 (space_owner|third_party|unknown). Use unknown when not explicitly supported.

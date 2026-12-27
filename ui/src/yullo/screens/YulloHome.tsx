@@ -209,7 +209,7 @@ export const YulloHome = () => {
                 <p className="text-[var(--text-secondary)] text-[16px] mb-8 leading-relaxed max-w-lg">
                   Create a Space for yourself, your work, your business, or your community.
                 </p>
-                <button type="button" onClick={() => navigate('/yullo/spaces/new')} className="flex min-h-[52px] items-center gap-2 rounded-xl border border-black px-6 py-3 font-medium text-[15px] bg-[var(--accent)] text-[var(--accent-on-solid)] transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]">
+                <button type="button" onClick={() => navigate('/yullo/spaces/new', { state: { startFresh: true } })} className="flex min-h-[52px] items-center gap-2 rounded-xl border border-black px-6 py-3 font-medium text-[15px] bg-[var(--accent)] text-[var(--accent-on-solid)] transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]">
                   Create Space <ArrowRight className="w-4 h-4" />
                 </button>
               </motion.div>
@@ -382,7 +382,7 @@ export const YulloHome = () => {
                         <button
                           type="button"
                           className="relative z-10 mt-10 inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-black bg-[var(--accent)] px-6 py-3 text-[15px] font-medium text-[var(--accent-on-solid)] transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]"
-                          onClick={() => navigate('/yullo/spaces/new')}
+                          onClick={() => navigate('/yullo/spaces/new', { state: { startFresh: true } })}
                         >
                           <Plus className="w-4 h-4" />
                           Create another Space

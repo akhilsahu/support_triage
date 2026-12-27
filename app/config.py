@@ -249,6 +249,9 @@ class Settings(BaseSettings):
     YULLO_KNOWLEDGE_BATCH_CHUNKS: int = Field(default=12, ge=1, le=100)
     YULLO_KNOWLEDGE_MAX_OUTPUT_TOKENS: int = Field(default=6000, ge=512, le=64000)
     YULLO_KNOWLEDGE_TIMEOUT_SECONDS: int = Field(default=60, ge=1, le=300)
+    YULLO_KNOWLEDGE_CONCURRENCY: int = Field(default=2, ge=1, le=3)
+    YULLO_KNOWLEDGE_MODAL_TIMEOUT_SECONDS: int = Field(default=10, ge=1, le=300)
+    YULLO_KNOWLEDGE_COOLDOWN_SECONDS: int = Field(default=120, ge=0, le=900)
     YULLO_KNOWLEDGE_PROMPT_VERSION: str = "v1"
     YULLO_INGESTION_SUMMARY_ENABLED: bool = False
 
