@@ -1,3 +1,4 @@
+import { PhotoQuestion } from '../../../screens/public/components/PhotoQuestion'
 import { useQuery } from '@tanstack/react-query'
 import { API_CONFIG } from '../../../../config/api'
 import { CardUnavailable } from '../shared/CardUnavailable'
@@ -32,6 +33,7 @@ export function ChatSourceImage({ spaceId, imageId }: { spaceId: string; imageId
     <figcaption className="flex flex-1 flex-col p-3 text-sm text-[var(--presentation-muted)]">
       {query.data.title && <h4 className="mb-1 line-clamp-2 font-semibold text-[var(--presentation-text)]">{query.data.title}</h4>}
       {pdfPage ? <p>{query.data.sourceTitle}</p> : query.data.caption !== query.data.title && <p className="line-clamp-2 leading-relaxed" title={query.data.caption}>{query.data.caption}</p>}
+      {!pdfPage && <div className="my-2"><PhotoQuestion photoKey={'image:' + imageId} src={query.data.url} title={query.data.title || query.data.caption} /></div>}
       {href
         ? <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label}: ${query.data.title || query.data.sourceTitle}`} className="mt-auto inline-flex items-center gap-1 pt-3 font-medium underline underline-offset-4 text-[var(--presentation-accent-ink)]">{label} <span aria-hidden="true">↗</span></a>
         : <p className="mt-auto line-clamp-1 pt-3">Source: {query.data.sourceTitle}</p>}

@@ -2,7 +2,7 @@ import { createContext, useContext, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import type { ReaderSelection } from '../../../services/aura/types'
 
-export const ReaderChat = createContext<{ busy: boolean; send: (question: string, selection: ReaderSelection) => void } | null>(null)
+export const ReaderChat = createContext<{ busy: boolean; preview?: boolean; send: (question: string, selection: ReaderSelection) => void } | null>(null)
 
 type Box = [number, number, number, number]
 type Drag = {id:number; x:number; y:number; left:number; top:number}

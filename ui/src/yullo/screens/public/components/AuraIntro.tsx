@@ -1,3 +1,4 @@
+import { PhotoQuestion } from './PhotoQuestion'
 import { useInView } from 'react-intersection-observer'
 import { GalleryFilm } from './GalleryFilm'
 import type { GalleryVideo, PublicSpace } from '../../../services/aura/types'
@@ -441,13 +442,18 @@ function MockPortfolioItem({
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,var(--presentation-accent-soft),transparent_70%)] opacity-50 pointer-events-none" />
       )}
 
+      {!sectionEditor && item.source === 'grounded' && item.imageUrl && (
+        <div className="absolute right-2 top-12 z-20">
+          <PhotoQuestion photoKey={film ? 'film:' + film.id : 'item:' + item.key} src={item.imageUrl} title={item.title} />
+        </div>
+      )}
       {/* Top Header: Meta badge & Upload icon button */}
       <div className="aura-portfolio-tools relative z-10 flex items-start justify-between gap-2 w-full">
         {sectionEditor?.updateSectionItem ? (
           <InlineEditableText
             as="span"
             value={item.meta}
-            placeholder={textOnly ? '' : 'TAG'}
+            placeholder={textOnly || item.key.startsWith('work:') ? '' : 'TAG'}
             onSave={(val) => sectionEditor.updateSectionItem?.(sectionType, item.key, { meta: val })}
             ariaLabel="portfolio tag"
             className={`inline-block rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider backdrop-blur-sm ${
@@ -519,7 +525,7 @@ function MockPortfolioItem({
             <InlineEditableText
               as="p"
               value={item.description}
-              placeholder="Add description…"
+              placeholder={item.key.startsWith('work:') ? '' : 'Add description…'}
               multiline
               onSave={(val) => sectionEditor.updateSectionItem?.(sectionType, item.key, { description: val })}
               ariaLabel="portfolio description"
@@ -559,7 +565,8 @@ function MockPortfolio({ title = "Portfolio", items = [], films = [], align }: {
     const remaining = new Set(films)
     return (
       <PlaceholderSection title={title} sectionType="portfolio" align={align}>
-        <div data-creator-feed={items.some(item => item.key.startsWith('post:')) || undefined}
+        <div data-creator-work={items.some(item => item.key.startsWith('work:')) || undefined}
+          data-creator-feed={items.some(item => /^(post|work):/.test(item.key)) || undefined}
           className={films.length || items.some(item => item.imageUrl) ? 'aura-portfolio-grid grid grid-cols-2 sm:grid-cols-3 gap-4' : 'aura-portfolio-list'}>
           {items.map((item, i) => {
             const film = films.find(video => remaining.has(video) && video.poster && video.poster === item.imageUrl)

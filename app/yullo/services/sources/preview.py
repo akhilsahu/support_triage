@@ -147,6 +147,10 @@ async def _extract_and_persist_link_preview(
     clean_text = scrape_res.clean_text
     page_assets = scrape_res.page_assets
     provenance = scrape_res.provenance
+    profile_page = not dining and (
+        owned_space.purpose == 'creator' or provenance == 'instagram_public_embed'
+        or re.search(r'\b(creator|portfolio|designer|artist|photographer)\b', title, re.I)
+    )
     if dining and dining.get('incompleteMenus'):
         page_assets['incomplete_menus'] = True
     status = "unavailable"
@@ -180,6 +184,12 @@ async def _extract_and_persist_link_preview(
             events.info('preview.preparation_started', source_id=str(item_id),
                         source_version=preview_version)
             raw = scrape_res.raw_bytes or (clean_text or '').encode('utf-8')
+            if profile_page and (scrape_res.filename or '').lower().endswith(('.html', '.htm')):
+                from app.yullo.services.sources.providers.socials.profile import prepare_profile_html
+                try:
+                    raw = await asyncio.to_thread(prepare_profile_html, raw, page_assets)
+                except Exception as exc:
+                    events.warning('preview.profile_html_unavailable', source_id=str(item_id), error_type=type(exc).__name__)
             if not raw and venue:
                 provenance = 'listing_fields'
             if dining and dining.get('details'):
@@ -291,6 +301,12 @@ async def _extract_and_persist_link_preview(
 
     from app.yullo.services.sources.dining import listing_entities
     dashboard_candidates = listing_entities(dining) if indexing_status == 'done' else []
+    if indexing_status == 'done' and not dining:
+        # Link ingestion may start before the owner selects Creator during onboarding.
+        from app.models.yullo_space import YulloSpace
+        from app.yullo.services.sources.providers.socials.profile import profile_bookings
+        if profile_page or await db.scalar(select(YulloSpace.purpose).where(YulloSpace.space_id == space_id)) == 'creator':
+            dashboard_candidates.extend(profile_bookings(page_assets))
     entity_candidates = [*dashboard_candidates, *entity_candidates]
 
     # Reload under a row lock after model calls. Confirmation or a newer source

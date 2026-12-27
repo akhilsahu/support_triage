@@ -5,6 +5,7 @@ import { useChatAccount } from '../../hooks/useChatAccount'
 import { auraAccountsEnabled } from '../../services/aura'
 import { resolvePresentationConfig } from '../appearance/presentation/presentationResolver'
 import { eventArtworkThemeStyle, presentationThemeStyle } from '../appearance/presentation/themeTokens'
+import { useSectionEditor } from '../appearance/preview/SectionEditorContext'
 import { useArtworkAccent } from '../appearance/hooks/useArtworkAccent'
 import { AuraExperience } from './components/AuraExperience'
 import { PublicHeader } from './components/PublicHeader'
@@ -59,7 +60,9 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
       : space.heroAsset?.url || `/api/v1/yullo/public/assets/${assetId}`
     : space.isSubspace || presentation.hero.layout !== 'centered' || presentation.backgroundTreatment === 'image' ? space.avatarUrl : undefined
   const usesBackgroundImage = !space.isSubspace && Boolean(heroAssetUrl) && (presentation.backgroundTreatment === 'image' || presentation.hero.layout === 'image_background')
-  const headerIdentity = !space.isSubspace && !assetId && !usesBackgroundImage
+  const editor = useSectionEditor()
+  const hasPrivateBookings = space.purpose === 'creator' && editor?.bookingPreview?.some(link => !link.visibleOnPage)
+  const headerIdentity = !hasPrivateBookings && !space.isSubspace && !assetId && !usesBackgroundImage
     && !space.pageDetails?.locationLabel && !space.locationLabel && !space.bookingLinks?.length && !space.subspaceFields
     && presentation.sections.some(section => section.type === 'identity' && section.visible)
   const themeStyle = presentationThemeStyle(presentation)
@@ -80,7 +83,7 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
   }
 
   return (
-    <ReaderChat.Provider value={{ busy: chat.isSending || signingOut, send: (question, selection) => {
+    <ReaderChat.Provider value={{ preview, busy: chat.isSending || signingOut, send: (question, selection) => {
       setHistoryOpen(false)
       handleMessageSent()
       void chat.sendMessage(question, selection)

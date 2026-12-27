@@ -95,7 +95,7 @@ async def portfolio_passages(works, space_id, brief, limit=8):
     return passages
 
 
-async def imported_profile_gallery(db, space_id):
+async def imported_profile_gallery(db, space_id, *, include_websites=False):
     """Bind the first creator portfolio directly to eligible posts and their indexed evidence."""
     from uuid import uuid5
     from app.yullo.schemas.appearance_preview import AppearancePreviewSection
@@ -141,3 +141,6 @@ async def imported_profile_gallery(db, space_id):
     if cards:
         return AppearancePreviewSection.model_validate(dict(type='portfolio', heading='Posts and reels', items=cards,
                                                            galleryVideoIds=video_ids))
+    if include_websites:
+        from .layouts.creator import website_gallery
+        return await website_gallery(space_id, images)

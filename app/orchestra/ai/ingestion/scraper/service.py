@@ -257,13 +257,18 @@ async def smart_scrape_url(
     username = profile_name(target_url)
     if username and not force_deep:
         try:
-            posts = await public_profile_posts(username)
+            profile = {}
+            posts = await public_profile_posts(username, profile=profile)
+            if profile.get("links"):
+                page_assets = merge_page_assets(page_assets, {"links": profile["links"]})
+            if profile.get("biography"):
+                page_assets["biography"] = profile["biography"]
         except (ScrapeError, ValueError, TypeError, KeyError, AttributeError) as exc:
             scrape_logger.info("scraper.profile_embed_unavailable", error_type=type(exc).__name__)
             posts = []
         if posts:
             page_assets = merge_page_assets(page_assets, {"images": posts})
-            lines = [f"Instagram profile @{username}", page_assets.get("description") or ""]
+            lines = [f"Instagram profile @{username}", page_assets.get("biography") or page_assets.get("description") or ""]
             for post in posts:
                 lines.extend([post["destination_url"], post["caption"] or post["title"], ""])
             clean_text = "\n".join(lines)

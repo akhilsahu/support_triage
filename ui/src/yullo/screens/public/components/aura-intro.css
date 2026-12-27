@@ -201,6 +201,7 @@
   aspect-ratio: 4 / 5;
   object-fit: cover;
 }
+[data-creator-work] .aura-portfolio-card > img { aspect-ratio: 4 / 3; }
 [data-creator-feed] .aura-portfolio-film video[controls] { object-fit: contain; }
 [data-creator-feed] .aura-portfolio-card > img + div { display: none; }
 [data-creator-feed] .aura-portfolio-tools {

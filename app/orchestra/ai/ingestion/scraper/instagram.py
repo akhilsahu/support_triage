@@ -38,13 +38,19 @@ def _media_url(url):
             return url
 
 
-async def public_profile_posts(username):
+async def public_profile_posts(username, *, profile=None):
     base = "https://www.instagram.com"
     page = await fetch_url(f"{base}/{username}/embed/")
     context = _payload(page.raw).get("context") or {}
     if (context.get("username") or "").casefold() != username.casefold():
         return []
     posts = {}
+    if profile is not None and not context.get("is_private") and not context.get("is_unpublished"):
+        profile["biography"] = context.get("biography") if isinstance(context.get("biography"), str) else ""
+        profile["links"] = [{"url": link["url"], "title": link.get("title") or ""}
+                            for link in (context.get("bio_links") or []) if isinstance(link, dict) and isinstance(link.get("url"), str)]
+        if isinstance(context.get("external_url"), str):
+            profile["links"].append({"url": context["external_url"], "title": ""})
     for entry in (context.get("graphql_media") or [])[:12]:
         node = entry.get("shortcode_media") or {}
         owner = node.get("owner") or {}

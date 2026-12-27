@@ -333,7 +333,8 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
       if (selection) {
         setIsTyping(true)
         const { sourceId, box, page, version: sourceVersion } = selection
-        const path = space.ownerPreview
+        const photo = /^(item|film|image):/.test(sourceId)
+        const path = photo ? `/public/spaces/${spaceId}/aura/photos/${encodeURIComponent(sourceId)}` : space.ownerPreview
           ? `/spaces/${spaceId}/sources/${sourceId}`
           : `/public/spaces/${spaceId}/resources/${sourceId}`
         try {
@@ -357,7 +358,7 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
           if (controller.signal.aborted || version !== versionRef.current) return
           failedMessageRef.current = text
           setMessagesWithCache(prev => [...prev, { id: requestId, role: 'aura',
-            text: 'Couldn’t read the selected area. Try again or select a clearer section.',
+            text: photo ? 'I couldn’t open that photo. Select it again or try another image.' : 'Couldn’t read the selected area. Try again or select a clearer section.',
             ui: [], citations: [], status: 'error' }])
         }
         return

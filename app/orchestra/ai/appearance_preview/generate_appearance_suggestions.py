@@ -699,14 +699,28 @@ async def rebuild_space_layout(
                 candidate_config.sections = [s for s in candidate_config.sections if s.type.value != "products"]
                 candidate_config.sections.insert(1, PresentationSection(type="products"))
 
-    if first_layout and appearance.space.purpose == "creator" and current.artwork_source in {"auto", "instagram"}:
+    portfolio = next((s for s in current.sections if s.type.value == "portfolio"), None)
+    if ((first_layout or force) and space.purpose == "creator"
+            and current.artwork_source in {"auto", "instagram"}
+            and "portfolio" not in current.keep_sections
+            and (portfolio.visible if portfolio else not current.keep_design)):
+        # A text-only recommendation must not displace the imported feed on rebuild.
         from app.orchestra.ai.appearance_preview.catalog import imported_profile_gallery
-        gallery = await imported_profile_gallery(db, space_id)
+        try:
+            async with db.begin_nested():
+                gallery = await imported_profile_gallery(db, space_id, include_websites=current.artwork_source == "auto")
+        except Exception as exc:
+            logger.warning("yullo.appearance.creator_gallery_unavailable", extra={"error_type": type(exc).__name__})
+            gallery = None
         if gallery:
             preview_content.sections = [gallery, *(s for s in preview_content.sections if s.type != "portfolio")]
             sections = [s for s in candidate_config.sections if s.type.value != "portfolio"]
-            sections.insert(1, PresentationSection(type="portfolio", variant="grid_3col"))
-            candidate_config = candidate_config.model_copy(update={"sections": sections, "landing_emphasis": LandingEmphasis.visual})
+            if (current.keep_design or current.manual_section_order) and portfolio:
+                sections.insert(current.sections.index(portfolio), portfolio)
+                candidate_config = candidate_config.model_copy(update={"sections": sections})
+            else:
+                sections.insert(1, PresentationSection(type="portfolio", variant="grid_3col"))
+                candidate_config = candidate_config.model_copy(update={"sections": sections, "landing_emphasis": LandingEmphasis.visual})
 
     # On first open, lead with the category section only when it has real content.
     # An agency without listings, for example, can still open with its services.

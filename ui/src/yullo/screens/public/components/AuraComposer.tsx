@@ -1,17 +1,29 @@
-import { useState } from 'react'
+import { photoSelection } from './PhotoQuestion'
+import { ReaderChat } from './ReaderPage'
+import { useContext, useRef, useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 
 interface AuraComposerProps {
   onSend: (text: string) => void
   disabled?: boolean
+  photos?: { key: string; src: string }[]
 }
 
-export function AuraComposer({ onSend, disabled }: AuraComposerProps) {
+export function AuraComposer({ onSend, disabled, photos = [] }: AuraComposerProps) {
   const [input, setInput] = useState('')
+
+  const picker = useRef<HTMLDialogElement>(null)
+  const chat = useContext(ReaderChat)
 
   const handleSubmit = (e: React.SyntheticEvent) => {
     e.preventDefault()
     if (input.trim() && !disabled) {
+      if (chat && !chat.preview && photos.length > 1 && input.length <= 500 &&
+          /\b(pic|photo|picture|image|shot)\b/i.test(input) &&
+          /\b(happening|doing|wearing|holding|describe|visible|background|colou?r|who|where|what.s going on)\b/i.test(input)) {
+        picker.current?.showModal()
+        return
+      }
       onSend(input)
       setInput('')
     }
@@ -19,6 +31,24 @@ export function AuraComposer({ onSend, disabled }: AuraComposerProps) {
 
   return (
     <div className="relative mx-auto w-full max-w-[820px]">
+      {photos.length > 1 && <dialog ref={picker} aria-label="Choose a photo" className="m-auto w-[min(94vw,28rem)] max-h-[90dvh] rounded-2xl bg-[var(--presentation-surface)] p-4 text-[var(--presentation-text)] backdrop:bg-black/60">
+        <h2 className="font-semibold">Which photo should Aura look at?</h2>
+        <p className="my-3 break-words text-sm text-[var(--presentation-muted)]">{input}</p>
+        <div className="grid grid-cols-3 gap-2">
+          {photos.map(({ key, src }, i) => <button key={key} aria-label={`Ask about photo ${i + 1}`} disabled={disabled}
+            onClick={() => {
+              picker.current?.close()
+              chat?.send(input.trim(), photoSelection(key))
+              setInput('')
+            }}>
+            <img src={src} alt="" loading="lazy" className="aspect-square w-full rounded-lg object-cover"/>
+          </button>)}
+        </div>
+        <div className="mt-3 flex justify-between text-sm">
+          <button className="min-h-11" onClick={() => picker.current?.close()}>Cancel</button>
+          <button className="min-h-11 underline" onClick={() => { picker.current?.close(); onSend(input); setInput('') }}>Send without photo</button>
+        </div>
+      </dialog>}
       <form onSubmit={handleSubmit} className="relative">
         <input
           type="text"

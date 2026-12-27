@@ -1,9 +1,16 @@
+import { useSectionEditor } from '../../appearance/preview/SectionEditorContext'
 import { SubspaceInfo } from '../../../forms/subspaces/SubspaceInfo'
 import { motion } from 'motion/react'
 import { PublicSpace } from '../../../services/aura/types'
 import type { SpacePresentationConfig } from '../../appearance/presentation/schema'
 
 export function IdentityBlock({ space, align = 'center', density = 'balanced', emphasis = 'balanced' }: { space: PublicSpace; align?: 'center' | 'start' | 'end'; density?: SpacePresentationConfig['visualDensity']; emphasis?: SpacePresentationConfig['landingEmphasis'] }) {
+  const editor = useSectionEditor()
+  const previewLinks = space.purpose === 'creator' ? editor?.bookingPreview : undefined
+  const links = [
+    ...(space.bookingLinks ?? []).map(link => ({ ...link, visibleOnPage: true })),
+    ...(previewLinks ?? []).filter(link => !link.visibleOnPage),
+  ].filter((link, index, all) => all.findIndex(other => other.url === link.url) === index)
   const titleSize = density === 'expressive' ? 'text-[calc(clamp(34px,5vw,56px)*var(--presentation-hero-scale))]' : density === 'minimal' ? 'text-[calc(clamp(26px,3.5vw,38px)*var(--presentation-hero-scale))]' : 'text-[calc(clamp(28px,4vw,44px)*var(--presentation-hero-scale))]'
   const location = space.pageDetails?.locationLabel || space.locationLabel
   const isEnd = align === 'end'
@@ -35,17 +42,20 @@ export function IdentityBlock({ space, align = 'center', density = 'balanced', e
         )}
       </div>
       <SubspaceInfo fields={space.subspaceFields} />
-      {!!space.bookingLinks?.length && (
+      {!!links.length && (
         <div className={`flex w-full flex-wrap gap-3 ${isStart ? 'justify-start' : isEnd ? 'justify-end' : 'justify-center'}`}>
-          {space.bookingLinks.map(link => {
+          {links.map(link => {
             try {
               const url = new URL(link.url)
               if (url.protocol !== 'https:' || url.username || url.password || !link.label.trim()) return null
             } catch { return null }
-            return <a key={link.id} href={link.url} target="_blank" rel="noopener noreferrer"
+            return <div key={link.id} className="flex max-w-full flex-col items-center gap-1">
+              <a href={link.url} target="_blank" rel="noopener noreferrer"
               className="inline-flex min-h-12 max-w-full items-center justify-center rounded-[var(--presentation-radius)] bg-[var(--presentation-accent)] px-5 py-3 text-base font-medium text-[var(--presentation-accent-contrast)] transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--presentation-accent)] break-words">
               {link.label}<span aria-hidden="true" className="ml-2">↗</span>
-            </a>
+              </a>
+              {!link.visibleOnPage && <span className="text-xs text-[var(--presentation-muted)]">Private · Show in Booking to share</span>}
+            </div>
           })}
         </div>
       )}

@@ -85,6 +85,7 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
     }))],
     ownerPreview: true,
     draftChat: space.status === 'draft',
+    purpose: space.purpose,
     bookingLinks: space.bookingLinks,
     diningMedia: space.diningMedia,
     galleryVideos: space.galleryVideos,

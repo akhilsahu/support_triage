@@ -1,3 +1,4 @@
+import { recentPhotos } from './PhotoQuestion'
 import { useLayoutEffect, useRef } from 'react'
 import { PublicSpace } from '../../../services/aura/types'
 import { AuraViewState } from '../PublicYulloLink'
@@ -26,6 +27,7 @@ export function AuraExperience({ space, presentation, headerIdentity, heroAssetU
   const hasMessages = chat.messages.length > 0 || viewState === 'conversation' || viewState === 'transitioning'
   const viewportRef = useRef<HTMLDivElement>(null)
   const followOutputRef = useRef(true)
+  const lastHeight = useRef(0)
   const lastMessageRef = useRef<string>()
 
   useLayoutEffect(() => {
@@ -37,6 +39,19 @@ export function AuraExperience({ space, presentation, headerIdentity, heroAssetU
     // Scroll only the transcript, without restarting a smooth scroll for every token.
     if (followOutputRef.current) viewport.scrollTop = viewport.scrollHeight
   }, [chat.messages, chat.isTyping])
+
+  // Image loads and responsive grid changes can move the latest reply after it renders.
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport || !hasMessages || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      lastHeight.current = viewport.scrollHeight
+      if (followOutputRef.current) viewport.scrollTop = viewport.scrollHeight
+    })
+    observer.observe(viewport)
+    for (const child of Array.from(viewport.children)) observer.observe(child)
+    return () => observer.disconnect()
+  }, [hasMessages, chat.messagesBefore, chat.messages.length])
 
   const handleSend = (text: string) => {
     if (chat.isSending) return
@@ -51,6 +66,8 @@ export function AuraExperience({ space, presentation, headerIdentity, heroAssetU
       <div ref={viewportRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain w-full"
         onScroll={event => {
           const viewport = event.currentTarget
+          // Browser scroll anchoring can fire before ResizeObserver on a width change.
+          if (followOutputRef.current && lastHeight.current !== viewport.scrollHeight && typeof ResizeObserver !== 'undefined') return
           followOutputRef.current = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop < 64
         }}>
         <AuraIntro 
@@ -84,6 +101,7 @@ export function AuraExperience({ space, presentation, headerIdentity, heroAssetU
       }`} style={{ paddingInline: 'clamp(16px, 4vw, 48px)' }}>
         <div className="w-full mx-auto pointer-events-auto" style={{ maxWidth: 'var(--presentation-content-width)' }}>
           <AuraComposer 
+            photos={recentPhotos(space, chat.messages)}
             onSend={handleSend}
             disabled={chat.isSending}
           />

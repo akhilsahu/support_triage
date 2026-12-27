@@ -49,6 +49,7 @@ export interface PublicSpace {
   locationLabel?: string
   promptStarters?: string[]
   auraEnabled: boolean
+  purpose?: string | null
   bookingLinks?: { id: string; label: string; url: string }[]
   // public action metadata
   websiteUrl?: string
