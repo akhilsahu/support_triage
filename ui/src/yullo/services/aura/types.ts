@@ -36,6 +36,7 @@ export interface PublicSpace {
     useListingBooking?: boolean
     useListingAddress?: boolean
   }>
+  postReels?: Record<string, string>
   galleryVideos?: GalleryVideo[]
   upcomingEvents?: UpcomingEvent[]
   pageDetails?: { spaceType: string; typeLabel?: string | null; startsAt?: string | null; endsAt?: string | null; locationLabel?: string | null; locationUrl?: string | null; latitude?: number | null; longitude?: number | null; isRemote?: boolean } | null

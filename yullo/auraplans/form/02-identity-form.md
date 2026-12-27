@@ -304,3 +304,13 @@ Both logo upload controls now open the same crop preview for local files. The ci
 
 - Home’s Create Space actions now start an empty draft and keep the previous draft in Home. Refreshing the wizard resumes the current draft. Reuses the existing onboarding draft endpoint and its expected-draft ID check.
 - Space QR now defaults to the saved Identity logo and keeps QR-only artwork controls. Exports embed the chosen logo so exported QR artwork can stand alone.
+
+SpaceDashboard.tsx now places the Discoverable switch beside publication controls, with help on hover and existing revision checks. Type-check passed. Local directory query zuc returned zuck. Signed-in layout unverified.
+
+SpaceDashboard.tsx visibility row now uses theme-aware contrast for the public URL, publication controls and switch. Chromium CSS probe on all 32 theme/accent combinations measured minimum 5.4:1 for row text against canvas. Full signed-in layout unverified.
+
+Dashboard QR and header update. SpaceQr and ShareSpace now reuse SocialShareLinks for live Space paths supplied by SpaceDashboard and the public page. YulloAppHeader retains the theme label for assistive technology. Chromium mounted components verified palette menu, private hiding, 375px width, seven intercepted destinations and Instagram copy. No external sharing.
+
+SocialShareLinks uses new-tab links with Studio portal handling. SpaceQr and ShareSpace clear stale feedback and copy before opening Instagram inbox. Verified eight intercepted Chromium tab requests, seven encoded Space URLs and Instagram clipboard. No external posts or provider login tests.
+
+Creator photo fallback implemented locally under sources/providers/socials/avatar.py. Instagram scraper and source preview capture public profile images and bounded thumbnails. Identity, appearance persistence and public API resolve from active sources when no owner choice exists. IdentityFormScreen omits unchanged logos. Existing Zuck photo matched all three reads, loaded in guest Chromium and generated a thumbnail in memory. 24 existing checks passed. Other providers checked with example URLs only. Legacy URLs may expire. No deployment or data backfill.

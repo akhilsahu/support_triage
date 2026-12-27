@@ -1,3 +1,4 @@
+import { GalleryViewer } from './GalleryViewer'
 import { PhotoQuestion } from './PhotoQuestion'
 import { useInView } from 'react-intersection-observer'
 import { GalleryFilm } from './GalleryFilm'
@@ -375,10 +376,12 @@ function MockPortfolioItem({
   item,
   index,
   film,
+  reel,
   sectionType,
 }: {
   item: AppearancePreviewItem
   film?: GalleryVideo
+  reel?: string
   index: number
   sectionType: PreviewSectionType
 }) {
@@ -442,6 +445,7 @@ function MockPortfolioItem({
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,var(--presentation-accent-soft),transparent_70%)] opacity-50 pointer-events-none" />
       )}
 
+      {!sectionEditor && !film && item.imageUrl && <GalleryViewer title={item.title} src={item.imageUrl} reel={reel} />}
       {!sectionEditor && item.source === 'grounded' && item.imageUrl && (
         <div className="absolute right-2 top-12 z-20">
           <PhotoQuestion photoKey={film ? 'film:' + film.id : 'item:' + item.key} src={item.imageUrl} title={item.title} />
@@ -560,7 +564,7 @@ function MockPortfolioItem({
   )
 }
 
-function MockPortfolio({ title = "Portfolio", items = [], films = [], align }: { films?: GalleryVideo[]; title?: string; items?: AppearancePreviewItem[]; align?: 'left' | 'center' | 'right' | 'stretch' }) {
+function MockPortfolio({ title = "Portfolio", items = [], films = [], postReels, align }: { postReels?: PublicSpace["postReels"]; films?: GalleryVideo[]; title?: string; items?: AppearancePreviewItem[]; align?: 'left' | 'center' | 'right' | 'stretch' }) {
   if (items.length || films.length) {
     const remaining = new Set(films)
     return (
@@ -571,7 +575,7 @@ function MockPortfolio({ title = "Portfolio", items = [], films = [], align }: {
           {items.map((item, i) => {
             const film = films.find(video => remaining.has(video) && video.poster && video.poster === item.imageUrl)
             if (film) remaining.delete(film)
-            return <MockPortfolioItem key={item.key || i} item={item} index={i} sectionType="portfolio" film={film} />
+            return <MockPortfolioItem key={item.key || i} item={item} index={i} sectionType="portfolio" film={film} reel={postReels?.[item.key]} />
           })}
           {Array.from(remaining, film => (
             <figure key={film.id} className="aura-standalone-film min-w-0 self-start overflow-hidden rounded-[var(--presentation-radius)] border border-[var(--presentation-border)]">
@@ -985,7 +989,7 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
         if (section.type === 'portfolio') {
           const ids = presentation.galleryVideoIds ?? previewSection?.galleryVideoIds
           const films = space.galleryVideos?.filter(film => !ids || ids.includes(film.id))
-          return (previewSection || films?.length) ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockPortfolio title={title} films={films} items={items} align={contentLayout} /></PreviewSection> : null
+          return (previewSection || films?.length) ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockPortfolio title={title} postReels={space.postReels} films={films} items={items} align={contentLayout} /></PreviewSection> : null
         }
         if (section.type === 'products' && diningMenu) return (
           <Fragment key={section.type}>

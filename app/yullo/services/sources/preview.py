@@ -147,6 +147,8 @@ async def _extract_and_persist_link_preview(
     clean_text = scrape_res.clean_text
     page_assets = scrape_res.page_assets
     provenance = scrape_res.provenance
+    from app.yullo.services.sources.providers.socials.avatar import capture_avatar
+    await capture_avatar(target_url, page_assets)
     profile_page = not dining and (
         owned_space.purpose == 'creator' or provenance == 'instagram_public_embed'
         or re.search(r'\b(creator|portfolio|designer|artist|photographer)\b', title, re.I)

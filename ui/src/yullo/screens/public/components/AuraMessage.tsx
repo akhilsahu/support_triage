@@ -1,3 +1,4 @@
+import { GalleryViewer } from './GalleryViewer'
 import { PhotoQuestion } from './PhotoQuestion'
 import { GalleryFilm } from './GalleryFilm'
 import { ChatSourceImage } from '../../../components/generative-ui/cards/SourceImagesCard'
@@ -65,11 +66,13 @@ export function AuraMessage({ spaceId, space, message, onRetry }: { space?: Publ
                 const film = space?.galleryVideos?.find(v => key === 'film:' + v.id && (!ids || ids.includes(v.id)))
                 if (film) return <div key={key} className="relative aspect-[4/5] w-full self-start overflow-hidden rounded-lg [&>div]:h-full [&_video]:h-full [&_video:not([controls])]:object-cover [&>div>img]:h-full">
                   <GalleryFilm film={film} />
-                  {film.poster && <span className="absolute right-2 top-2"><PhotoQuestion photoKey={key} src={film.poster} title={film.title} /></span>}</div>
+                  {film.poster && <span className="absolute right-2 top-2 z-20"><PhotoQuestion photoKey={key} src={film.poster} title={film.title} /></span>}</div>
                 const item = section?.items.find(item => item.source === 'grounded' && key === 'item:' + item.key)
-                return item?.imageUrl ? <PhotoQuestion key={key} photoKey={key} src={item.imageUrl} title={item.title}>
+                return item?.imageUrl ? <div key={key} className="relative self-start overflow-hidden rounded-lg">
                   <img src={item.imageUrl} alt={item.title} className="block aspect-[4/5] w-full rounded-lg object-cover" />
-                </PhotoQuestion> : null
+                  <GalleryViewer title={item.title} src={item.imageUrl} reel={space?.postReels?.[item.key]} />
+                  <span className="absolute bottom-2 right-2 z-20"><PhotoQuestion photoKey={key} src={item.imageUrl} title={item.title} /></span>
+                </div> : null
               })
               : node.type === 'images'
               ? node.imageIds.map(id => (

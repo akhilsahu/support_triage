@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Copy, Download, QrCode, Share, X } from 'lucide-react'
 import { QRCodeCanvas } from 'qrcode.react'
-import { faFacebookF, faInstagram, faLinkedinIn, faRedditAlien, faTelegram, faThreads, faWhatsapp, faXTwitter } from '@fortawesome/free-brands-svg-icons'
+import { SocialShareLinks } from '../../../components/SocialShareLinks'
 import type { PublicSpace } from '../../../services/aura/types'
 
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--presentation-border)] px-3 text-sm font-medium hover:bg-[var(--presentation-accent-soft)]'
@@ -13,22 +13,10 @@ export function ShareSpace({ space }: { space: PublicSpace }) {
   const [status, setStatus] = useState('')
   const [qr, setQr] = useState(false)
   const url = space.sharePath ? `${window.location.origin}/${space.sharePath}` : ''
-  const link = encodeURIComponent(url)
-  const destinations = [
-    { name: 'WhatsApp', icon: faWhatsapp, color: '#108946', href: `https://wa.me/?text=${link}` },
-    { name: 'Instagram', icon: faInstagram, color: 'linear-gradient(45deg,#f89c27,#de2369,#6739ce)' },
-    { name: 'Facebook', icon: faFacebookF, color: '#0866ff', href: `https://www.facebook.com/sharer/sharer.php?u=${link}` },
-    { name: 'X', icon: faXTwitter, color: '#101010', href: `https://twitter.com/intent/tweet?url=${link}` },
-    { name: 'LinkedIn', icon: faLinkedinIn, color: '#0a66c2', href: `https://www.linkedin.com/sharing/share-offsite/?url=${link}` },
-    { name: 'Telegram', icon: faTelegram, color: '#148cca', href: `https://t.me/share/url?url=${link}` },
-    { name: 'Threads', icon: faThreads, color: '#101010', href: `https://www.threads.net/intent/post?text=${link}` },
-    { name: 'Reddit', icon: faRedditAlien, color: '#e64100', href: `https://www.reddit.com/submit?url=${link}` },
-  ]
-
   async function copy(instagram = false) {
     try {
       await navigator.clipboard.writeText(url)
-      setStatus(instagram ? 'Link copied. Paste it into an Instagram message or Story link sticker.' : 'Link copied')
+      setStatus(instagram ? 'Link copied. Choose a chat in Instagram and paste the link.' : 'Link copied')
     } catch {
       field.current?.select()
       setStatus('Copy the selected link manually.')
@@ -65,18 +53,7 @@ export function ShareSpace({ space }: { space: PublicSpace }) {
       </div>
       {url ? <>
         <p className="text-sm text-[var(--presentation-muted)]">Only the live Space is shared. Your chat stays private.</p>
-        {!qr && <div className="my-4 grid grid-cols-4 gap-y-2">
-          {destinations.map(({ name, icon, color, href }) => (
-            <button key={name} type="button" title={href ? 'Share on ' + name : 'Copy link for Instagram'}
-              className="flex flex-col items-center gap-1.5 rounded-xl py-2 text-xs font-medium hover:bg-[var(--presentation-accent-soft)] focus-visible:outline-[var(--presentation-accent)]"
-              onClick={() => href ? window.open(href, '_blank', 'noopener,noreferrer') : copy(true)}>
-              <span className="grid h-11 w-11 place-items-center rounded-full text-white" style={{ background: color }}>
-                <svg aria-hidden="true" width="23" height="23" fill="currentColor" viewBox={`0 0 ${icon.icon[0]} ${icon.icon[1]}`}><path d={String(icon.icon[4])}/></svg>
-              </span>
-              {name}
-            </button>
-          ))}
-        </div>}
+        {!qr && <SocialShareLinks url={url} onDestination={instagram => instagram ? copy(true) : setStatus('')} />}
         <div className="mt-3 flex items-center gap-2 rounded-xl border border-[var(--presentation-border)] bg-[var(--presentation-canvas)] p-1.5">
           <input ref={field} aria-label="Public Space link" readOnly value={url} onFocus={e => e.currentTarget.select()}
             className="min-w-0 flex-1 bg-transparent px-2 py-2 text-sm"/>

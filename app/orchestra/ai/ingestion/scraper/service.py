@@ -259,6 +259,8 @@ async def smart_scrape_url(
         try:
             profile = {}
             posts = await public_profile_posts(username, profile=profile)
+            if profile.get("profile_pic_url"):
+                page_assets["profile_pic_url"] = profile["profile_pic_url"]
             if profile.get("links"):
                 page_assets = merge_page_assets(page_assets, {"links": profile["links"]})
             if profile.get("biography"):

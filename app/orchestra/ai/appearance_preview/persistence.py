@@ -187,6 +187,8 @@ async def get_appearance(
     summary = _space_summary(space, yullo_space, yullo_config,
                              [row for row in public_records if str(row.id) not in overridden],
                              [row for row in owner_entities if str(row.id) not in overridden])
+    from app.yullo.services.sources.providers.socials.avatar import space_logo
+    summary.logo_url = await space_logo(db, space, summary.purpose)
     if summary.purpose == "creator" and not summary.description:
         from .renderengine.creator import creator_bio
         summary.description = await creator_bio(db, space_id)

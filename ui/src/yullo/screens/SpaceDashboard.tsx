@@ -10,10 +10,9 @@ import { SpaceQr } from '../components/SpaceQr';
 import { CopyProfileLink } from '../components/CopyProfileLink';
 import { useYulloAppStore } from '../store/useYulloAppStore';
 import { ImageField } from '../forms/core/ImageField';
-import { IconTooltip } from '../forms/core/IconTooltip';
 import { formsApi } from '../api/forms';
 import { yulloOnboardingApi } from '../api/onboarding';
-import { CalendarDays, Clock3, MapPin, ArrowRight, Eye, Table, Database, SlidersHorizontal, Info, Pencil, Camera } from 'lucide-react';
+import { CalendarDays, Clock3, MapPin, ArrowRight, Eye, Table, Database, SlidersHorizontal, Pencil, Camera } from 'lucide-react';
 import { YulloAppHeader } from '../components/YulloAppHeader';
 import { Locations } from '../forms/Locations';
 import { BookingLinks } from '../forms/BookingLinks';
@@ -123,7 +122,7 @@ export function SpaceDashboard() {
       if (useYulloAppStore.getState().user?.id !== request.ownerId) return;
       const conflict = isAxiosError(error) && error.response?.status === 409;
       if (conflict) void queryClient.invalidateQueries({ queryKey: ['identity', request.spaceId] });
-      setDiscoveryError({ spaceId: request.spaceId, message: conflict ? 'Settings changed. Please try again.' : 'Could not save app discovery. Please try again.' });
+      setDiscoveryError({ spaceId: request.spaceId, message: conflict ? 'Settings changed. Please try again.' : 'Could not save your Explore setting. Please try again.' });
     },
   });
 
@@ -218,40 +217,51 @@ export function SpaceDashboard() {
             <Link className="inline-flex min-h-11 items-center text-[var(--accent-ink)] underline" to={`/yullo/spaces/${spaceId}/identity/edit`}>Set a public address to go live</Link>
           )}
           {identity && spaceId && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 mt-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 [--row-accent:color-mix(in_srgb,var(--accent-ink)_65%,var(--text-primary))]">
               {publicPath && <div className="inline-flex min-w-0 max-w-full items-center gap-1">
                 <a
                   href={`/${publicPath}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   title={`${getBaseDomain()}/${publicPath}`}
-                  className="inline-flex min-w-0 max-w-full items-center text-[15px] font-[Instrument_Sans] text-[var(--network-cyan,var(--accent-solid))] hover:underline"
+                  className="inline-flex min-w-0 max-w-full items-center text-[15px] font-[Instrument_Sans] text-[color:color-mix(in_srgb,var(--network-cyan)_75%,var(--text-primary))] hover:underline"
                 >
                   <span className="truncate">{getBaseDomain()}/{publicPath}</span>
-                  <ArrowRight className="shrink-0 w-4 h-4 ml-1 opacity-70 transform -rotate-45" />
+                  <ArrowRight className="shrink-0 w-4 h-4 ml-1 transform -rotate-45" />
                 </a>
                 {isLive && spaceId && branch[0]?.parent_space_id === null &&
                   branch.every(node => node.active && node.status === 'live') && (
                     <CopyProfileLink compact key={publicPath} spaceId={spaceId} url={new URL('/' + publicPath, window.location.origin).href} />
                   )}
               </div>}
-              <SpaceQr key={spaceId} spaceId={spaceId} name={identity.display_name || 'Space'} profileLogo={identity.logo_url}
+              <SpaceQr publicPath={publicPath} key={spaceId} spaceId={spaceId} name={identity.display_name || 'Space'} profileLogo={identity.logo_url}
                 live={isLive && branch.length > 0 && branch.every(node => node.active && node.status === 'live')} />
 
               <div className="flex items-center gap-2">
-                <span className={`flex items-center gap-1.5 text-[14px] font-[Instrument_Sans] font-medium ${isLive ? 'text-[#10b981]' : 'text-[var(--text-secondary)]'}`}>
+                <span className="flex items-center gap-1.5 text-sm font-medium text-[var(--text-primary)]">
                   {isLive ? (
-                    <><span className="w-2 h-2 rounded-full bg-[#10b981]"></span> Live</>
+                    <><span className="w-2 h-2 rounded-full bg-[color-mix(in_srgb,#10b981_75%,var(--text-primary))]"></span> Live</>
                   ) : (
                     <><span className="w-2 h-2 rounded-full border border-current"></span> Private</>
                   )}
                 </span>
                 <button type="button" onClick={() => toggleLiveMutation.mutate(!isLive)}
                   disabled={toggleLiveMutation.isPending || discoveryMutation.isPending}
-                  className="inline-flex min-h-8 shrink-0 items-center rounded-md px-2 text-xs font-semibold text-[var(--accent-solid)] hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:opacity-50">
+                  className="inline-flex min-h-8 shrink-0 items-center rounded-md px-2 text-xs font-semibold text-[color:var(--row-accent)] underline underline-offset-4 hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--row-accent)] disabled:opacity-50">
                   {toggleLiveMutation.isPending ? 'Updating…' : isLive ? 'Make private' : 'Make live'}
                 </button>
               </div>
+              <button type="button" role="switch" aria-checked={identity.explore_discovery === true}
+                aria-label="Discoverable in Explore" aria-busy={discoveryMutation.isPending || undefined}
+                title="List this Space in Explore when it and its parents are live. Turning this off keeps the live link working."
+                disabled={!ownerId || discoveryMutation.isPending || toggleLiveMutation.isPending}
+                onClick={() => { if (ownerId) discoveryMutation.mutate({ spaceId, ownerId, revision: identity.revision, enabled: !identity.explore_discovery }); }}
+                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md text-xs font-medium text-[var(--text-primary)] hover:text-[color:var(--row-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--row-accent)] disabled:opacity-50">
+                {discoveryMutation.isPending ? 'Saving…' : 'Discoverable'}
+                <span aria-hidden="true" className={`flex h-4 w-7 items-center rounded-full p-0.5 ${identity.explore_discovery ? 'bg-[var(--row-accent)]' : 'bg-[var(--surface-soft)] ring-1 ring-inset ring-[var(--text-secondary)]'}`}>
+                  <span className={`h-3 w-3 rounded-full motion-safe:transition-transform ${identity.explore_discovery ? 'translate-x-3 bg-[var(--canvas)]' : 'bg-[var(--text-secondary)]'}`} />
+                </span>
+              </button>
             </div>
           )}
           {publicationNotice && publicationNotice.spaceId === spaceId && (
@@ -260,24 +270,9 @@ export function SpaceDashboard() {
               {publicationNotice.message}
             </p>
           )}
-          {identity && spaceId && <div className="mt-5 max-w-sm border-t border-[var(--border)] pt-4">
-            <div className="flex items-center gap-2">
-              <span id={`app-discovery-${spaceId}`} className="text-sm font-medium">Show in Explore</span>
-              <IconTooltip label="Who can discover this app?" description="When enabled, this page can appear in Explore apps once it and its parent pages are live. Turning it off removes the Explore listing; the public link still works. Each subspace has its own setting.">
-                <button type="button" aria-label="About app discovery" className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"><Info size={15} /></button>
-              </IconTooltip>
-              <button type="button" role="switch" aria-checked={identity.explore_discovery === true} aria-labelledby={`app-discovery-${spaceId}`} aria-describedby={`app-discovery-description-${spaceId}`} aria-busy={discoveryMutation.isPending || undefined}
-                disabled={!ownerId || discoveryMutation.isPending || toggleLiveMutation.isPending}
-                onClick={() => { if (ownerId) discoveryMutation.mutate({ spaceId, ownerId, revision: identity.revision, enabled: !identity.explore_discovery }); }}
-                className="ml-auto flex min-h-11 min-w-11 items-center justify-center rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-wait disabled:opacity-50">
-                <span className={`flex h-6 w-11 items-center rounded-full border p-0.5 ${identity.explore_discovery ? 'border-[var(--accent)] bg-[var(--accent-solid)]' : 'border-[var(--border-hover)] bg-[var(--surface-soft)]'}`}>
-                  <span className={`h-4 w-4 rounded-full shadow-sm motion-safe:transition-transform motion-safe:duration-150 ${identity.explore_discovery ? 'translate-x-5 bg-[var(--accent-on-solid)]' : 'translate-x-0 bg-[var(--text-secondary)]'}`} />
-                </span>
-              </button>
-            </div>
-            <p id={`app-discovery-description-${spaceId}`} className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">{discoveryMutation.isPending ? 'Saving discovery setting…' : 'When this is off, anyone with the live link can still open the page. Choose Make private next to the Space link to hide the page.'}</p>
-            {discoveryError?.spaceId === spaceId && <p role="alert" className="mt-2 text-xs text-[var(--critical)]">{discoveryError.message}</p>}
-          </div>}
+          {discoveryError && discoveryError.spaceId === spaceId && (
+            <p role="alert" className="mt-2 text-xs text-[var(--critical)]">{discoveryError.message}</p>
+          )}
         </div>
         </div>
 

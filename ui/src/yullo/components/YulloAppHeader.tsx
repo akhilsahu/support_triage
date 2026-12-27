@@ -126,12 +126,11 @@ function ThemeMenu() {
     <div className="relative" ref={menuRef}>
       <button 
         onClick={() => setIsOpen(!isOpen)}
-        aria-label="Interface theme"
+        aria-label="Interface theme" title="Interface theme"
         aria-expanded={isOpen}
-        className="flex min-h-11 items-center gap-2 px-3 py-1.5 rounded-lg text-[13px] font-[Instrument_Sans] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-soft)] transition-colors"
+        className="grid h-11 w-11 place-items-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-soft)] focus-visible:outline-[var(--accent-ink)] transition-colors"
       >
-        <Palette className="w-4 h-4" />
-        <span className="hidden sm:inline">Interface theme</span>
+        <Palette size={18} aria-hidden="true" />
       </button>
 
       {isOpen && (

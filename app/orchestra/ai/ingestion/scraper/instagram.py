@@ -46,6 +46,7 @@ async def public_profile_posts(username, *, profile=None):
         return []
     posts = {}
     if profile is not None and not context.get("is_private") and not context.get("is_unpublished"):
+        profile["profile_pic_url"] = _media_url(context.get("profile_pic_url"))
         profile["biography"] = context.get("biography") if isinstance(context.get("biography"), str) else ""
         profile["links"] = [{"url": link["url"], "title": link.get("title") or ""}
                             for link in (context.get("bio_links") or []) if isinstance(link, dict) and isinstance(link.get("url"), str)]

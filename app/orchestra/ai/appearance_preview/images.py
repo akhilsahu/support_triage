@@ -81,6 +81,35 @@ class AppearanceImages:
                 item.image_url = asset['url'] if public else asset['preview_url']
         return content
 
+    def public_reels(self, content):
+        """Match public post destinations to the original published covers, never raw video files."""
+        from app.yullo.services.sources.service import public_source_asset
+
+        links = {}
+        for section in content.sections:
+            if section.type.value != "portfolio":
+                continue
+            for item in section.items:
+                if not item.key.startswith("post:") or not item.image_url or item.source != "grounded":
+                    continue
+                for ref in item.source_chunks:
+                    source = self.sources.get(str(ref.source_item_id))
+                    if not source or source.source_version != ref.source_version:
+                        continue
+                    meta = source.source_metadata or {}
+                    if (not public_source_asset(meta) or meta.get("provenance") != "instagram_public_embed"
+                            or meta.get("source_version") != ref.source_version):
+                        continue
+                    for image in (meta.get("assets") or {}).get("images") or []:
+                        if not public_source_asset(image) or image.get("instagram_kind") != "reel":
+                            continue
+                        post = image.get("destination_url")
+                        if (image.get("url") == item.image_url and isinstance(post, str)
+                                and re.fullmatch(r"https://www\.instagram\.com/reel/[\w-]+/", post, re.ASCII)
+                                and item.key == f"post:{uuid5(source.id, post)}"):
+                            links[item.key] = post
+        return links
+
     def suggest(self, content, previous=None):
         previous_items = defaultdict(list)
         for section in previous.sections if previous else []:

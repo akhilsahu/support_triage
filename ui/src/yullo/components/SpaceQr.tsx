@@ -1,3 +1,4 @@
+import { SocialShareLinks } from './SocialShareLinks'
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { QrCode, X } from 'lucide-react'
@@ -8,7 +9,7 @@ import { useYulloAppStore } from '../store/useYulloAppStore'
 const inks = ['#111827', '#154734', '#183C85', '#762449', '#633B14']
 const button = 'rounded-lg border border-[var(--border)] px-3 py-2 text-sm hover:bg-[var(--surface-soft)] focus-visible:outline-[var(--accent)]'
 
-export function SpaceQr({ spaceId, name, live, profileLogo }: { spaceId: string; name: string; live: boolean; profileLogo?: string | null }) {
+export function SpaceQr({ spaceId, name, live, profileLogo, publicPath }: { publicPath?: string; spaceId: string; name: string; live: boolean; profileLogo?: string | null }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const artwork = useRef<SVGSVGElement>(null)
   const [open, setOpen] = useState(false)
@@ -16,6 +17,8 @@ export function SpaceQr({ spaceId, name, live, profileLogo }: { spaceId: string;
   const [caption, setCaption] = useState(name.slice(0, 36))
   const [qrLogo, setQrLogo] = useState<string | null>(null)
   const logo = qrLogo ?? profileLogo ?? ''
+  const [instagram, setInstagram] = useState<'copied' | 'manual' | null>(null)
+  const shareUrl = window.location.origin + '/' + publicPath
   const [error, setError] = useState('')
   const owner = useYulloAppStore(state => state.user?.id)
   const url = new URL('/api/v1/yullo/public/qr/' + spaceId, window.location.origin).href
@@ -89,7 +92,7 @@ export function SpaceQr({ spaceId, name, live, profileLogo }: { spaceId: string;
   return <>
     <button type="button" aria-label="Space QR code" title="Space QR code"
       className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--text-secondary)] hover:bg-[var(--surface-soft)] hover:text-[var(--text-primary)] focus-visible:outline-[var(--accent)]"
-      onClick={() => { setOpen(true); dialog.current?.showModal() }}>
+      onClick={() => { setOpen(true); setInstagram(null); dialog.current?.showModal() }}>
       <QrCode size={17} />
     </button>
     <dialog ref={dialog} onClose={() => setOpen(false)} aria-label="Space QR code"
@@ -109,6 +112,24 @@ export function SpaceQr({ spaceId, name, live, profileLogo }: { spaceId: string;
         <text x={logo ? 203 : 180} y="377" fill={ink} fontFamily="sans-serif" fontWeight="bold" textAnchor="middle"
           fontSize={Math.min(21, (logo ? 272 : 320) / Math.max(1, caption.length))}>{caption}</text>
       </svg>}
+      {live && publicPath && <div className="mb-3">
+        <p className="text-sm font-medium">Share Space link</p>
+        <SocialShareLinks compact url={shareUrl} onDestination={async isInstagram => {
+          setInstagram(null)
+          if (!isInstagram) return
+          try {
+            await navigator.clipboard.writeText(shareUrl)
+            setInstagram('copied')
+          } catch {
+            setInstagram('manual')
+          }
+        }} />
+        {instagram && <p role="status" className="text-xs">{instagram === 'copied'
+          ? 'Link copied. Choose a chat in Instagram and paste the link.'
+          : 'Copy this link for Instagram.'}</p>}
+        {instagram === 'manual' && <input readOnly aria-label="Space link for Instagram" value={shareUrl}
+          onFocus={event => event.currentTarget.select()} className="w-full bg-transparent text-sm" />}
+      </div>}
       <div className="mb-3 flex items-center gap-2">
         {inks.map((color,i) => <button key={color} aria-label={['Charcoal','Forest','Blue','Berry','Brown'][i]}
           aria-pressed={color === ink} onClick={() => setInk(color)} style={{ backgroundColor: color }}

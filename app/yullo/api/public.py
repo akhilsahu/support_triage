@@ -36,7 +36,7 @@ from app.yullo.schemas.appearance import SpacePresentationConfig, default_presen
 from app.yullo.schemas.inference import AuraInferenceRequest, PreviewQuestion
 from app.orchestra.ai.appearance_preview.asset_persistence import config_references_asset, list_source_extracted_assets
 from app.orchestra.ai.appearance_preview.persistence import build_deterministic_landing_content, merge_applied_sections, collect_preview_facts, get_live_appearance_preview
-from app.orchestra.ai.appearance_preview.images import resolve_preview_images, applied_preview
+from app.orchestra.ai.appearance_preview.images import load_appearance_images, applied_preview
 from app.orchestra.ai.appearance_preview.evidence import eligible_preview_chunks
 from app.yullo.services.entities.payloads import (
     entity_title,
@@ -430,7 +430,12 @@ async def get_public_space(
         ]),
     )
     landing_content = filter_extracted_cards(landing_content, managed, overridden)
-    landing_content = await resolve_preview_images(db, space_id=space.id, content=landing_content, public=True)
+    post_reels = {}
+    if any(item.image_url or item.asset_id for section in landing_content.sections for item in section.items):
+        images = await load_appearance_images(db, space_id=space.id, content=landing_content)
+        landing_content = images.resolve(landing_content, public=True)
+        if any(section.visible and section.type == "portfolio" for section in presentation.sections):
+            post_reels = images.public_reels(landing_content)
     section_types = {section.type.value for section in landing_content.sections}
     # AuraIntro builds dining questions from visible cards in both Studio and chat.
     dining = any(item.key.startswith("dining:") for section in landing_content.sections for item in section.items)
@@ -445,6 +450,7 @@ async def get_public_space(
         if section_type in section_types
     ])
 
+    from app.yullo.services.sources.providers.socials.avatar import space_logo
     description = identity.get("description") or ""
     if yullo_space.purpose == "creator" and not description:
         from app.orchestra.ai.appearance_preview.renderengine.creator import creator_bio
@@ -473,10 +479,11 @@ async def get_public_space(
         "subspaceFields": identity.get("subspace_fields") if yullo_space.parent_space_id else None,
         "description": description,
         "purpose": yullo_space.purpose,
-        "avatarUrl": space.logo_url,
+        "avatarUrl": await space_logo(db, space, yullo_space.purpose),
         "locationLabel": "",
         "promptStarters": (identity.get("prompt_starters") or []) if yullo_space.parent_space_id else prompt_starters,
         "presentationConfig": presentation.model_dump(mode="json", by_alias=True),
+        "postReels": post_reels,
         "landingContent": landing_content.model_dump(mode="json", by_alias=True),
         "readerResources": public_reader_files,
         "diningMedia": await dining_media(db, space.id, content=landing_content, managed=managed) if dining else {},
@@ -853,13 +860,19 @@ async def visitor_photo_question(space_id: uuid.UUID, key: str, body: VisitorRea
             or body.box != (0, 0, 1, 1)):
         raise HTTPException(422, 'Select the image again.')
     url = None
+    photo_context = None
     if key.startswith('image:'):
         response = await get_public_chat_image(space_id, key[6:], db)
         url = json.loads(response.body).get('url')
     elif key.startswith(('item:', 'film:')):
         handle = await db.scalar(select(Space.slug).where(Space.id == space_id))
         page = await get_public_space(handle, db)
-        if str(page['id']) == str(space_id) and any(work[0] == key for work in published_portfolio(page)):
+        work = next((work for work in published_portfolio(page) if work[0] == key), None)
+        if str(page['id']) == str(space_id) and work:
+            photo_context = {
+                'profile': page['displayName'], 'profile_description': (page.get('description') or '')[:600],
+                'selected_caption': ' '.join(part for part in work[1:] if part)[:400],
+            }
             if key.startswith('film:'):
                 url = next((v.get('poster') for v in page['galleryVideos'] if v['id'] == key[5:]), None)
             else:
@@ -870,7 +883,7 @@ async def visitor_photo_question(space_id: uuid.UUID, key: str, body: VisitorRea
         raise HTTPException(404, 'Image unavailable.')
     return await _record_selection(db, space_id, key, body, request, user,
                                    f'Selected area · Photo\n{body.question}',
-                                   lambda: answer_public_photo(db, space_id, url, body))
+                                   lambda: answer_public_photo(db, space_id, url, body, photo_context=photo_context))
 
 
 async def _record_selection(db, space_id, source_id, body, request, user, message, answer):

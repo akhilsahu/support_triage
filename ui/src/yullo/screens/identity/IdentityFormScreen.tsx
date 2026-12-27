@@ -88,6 +88,8 @@ export function IdentityFormScreen() {
     mutationFn: (values: IdentityFormValues) => {
       const payload = {
         ...values,
+        // Saving unrelated fields must not pin an inherited profile picture.
+        logo_url: values.logo_url === (identity?.logo_url || '') ? undefined : values.logo_url,
         presence: identity?.parent_space_id && identity.space_type === 'event' ? undefined : values.presence === '' ? undefined : (values.presence as any),
         expected_revision: identity!.revision,
       };

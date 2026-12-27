@@ -114,6 +114,7 @@ async def get_identity(db: AsyncSession, space_id: uuid.UUID, user_id: uuid.UUID
         event_context = await read_saved_event_context(db, space_id)
         presence = await read_event_presence(db, space_id, event_context, space_name=space.display_name)
 
+    from app.yullo.services.sources.providers.socials.avatar import space_logo
     return IdentityFormResponse(
         explore_discovery=identity_settings.get("explore_discovery") is True,
         subspace_fields=identity_settings.get("subspace_fields") if yullo_space.parent_space_id else None,
@@ -124,7 +125,7 @@ async def get_identity(db: AsyncSession, space_id: uuid.UUID, user_id: uuid.UUID
         purpose=SpacePurpose(safe_purpose),
         display_name=space.display_name,
         slug=space.slug,
-        logo_url=space.logo_url,
+        logo_url=await space_logo(db, space, safe_purpose),
         description=description,
         description_source=identity_settings.get("description_source"),
         description_prompt_version=identity_settings.get("description_prompt_version"),
