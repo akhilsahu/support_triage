@@ -688,34 +688,14 @@ async def delete_source(
 @router.post("/draft/{space_id}/ask")
 async def ask_draft(space_id: uuid.UUID, body: DraftQuestion, response: Response,
                     user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    from app.core.rate_limit import enforce_rate_limit
-    from app.orchestra.ai.db_utils.source_loader import resolve_space_kb_ids
-    from app.yullo.api.public import build_aura_preparation
-    from app.yullo.config.inference import get_chat_model_config
-    from app.yullo.schemas.retrieval import YulloExecutionContext
-    from app.yullo.services.conversations.preview import preview_answer
+    from app.yullo.services.conversations.preview import owner_preview_answer
 
     response.headers["Cache-Control"] = "no-store"
     space = await _resolve_source_space(db, user_id=user.id, space_id=space_id)
     if not space.active or space.status != "draft" or space.current_step == "managed":
         raise HTTPException(404, "Draft unavailable")
-    from app.yullo.services.conversations.limits import reserve_question
-    await enforce_rate_limit("yullo_draft_preview", str(user.id), limit=5, window_sec=60)
-    await reserve_question("aura")
-    context = YulloExecutionContext(
-        space_id=space.id, is_preview=True,
-        kb_ids=await resolve_space_kb_ids(db, space.id, product="yullo"),
-    )
-    from types import SimpleNamespace
-    history = []
-    for turn in body.exchanges:
-        history.append(SimpleNamespace(role="user", message=turn.question))
-        if turn.answer:
-            history.append(SimpleNamespace(role="assistant", message=turn.answer))
-    if not history:
-        history = [SimpleNamespace(role="user", message=q) for q in body.previous_questions]
-    return await preview_answer(body.question, context=context, history_entries=history,
-                                prepare=build_aura_preparation(db, get_chat_model_config()))
+    return await owner_preview_answer(db, space, user.id, body)
+
 
 
 @router.post("/preview")

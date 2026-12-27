@@ -18,7 +18,7 @@ export interface GalleryVideo {
 export interface PublicSpace {
   readerResources?: { id: string; title: string; kind: "pdf" | "image"; pageCount?: number | null; href: string }[]
   ownerPreview?: boolean
-  draftChat?: boolean
+  sharePath?: string
   diningMedia?: Record<string, {
     version: number
     menus: Record<string, string[]>

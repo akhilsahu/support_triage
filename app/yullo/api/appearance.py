@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.core.rate_limit import enforce_rate_limit
 from app.models.user import User
 from app.orchestra.ai.ingestion.storage import materialize as materialize_blob
+from app.yullo.schemas.inference import DraftQuestion
 from app.yullo.schemas.appearance import (
     AppearanceAssetResponse,
     AppearanceAssetUpdateRequest,
@@ -40,7 +41,7 @@ from app.orchestra.ai.appearance_preview.generate_appearance_suggestions import 
     rebuild_space_layout,
 )
 from app.orchestra.ai.appearance_preview.persistence import (
-    apply_appearance_preview_section, generate_appearance_preview, get_live_appearance_preview,
+    _owned_space, apply_appearance_preview_section, generate_appearance_preview, get_live_appearance_preview,
     get_appearance, update_appearance, initialize_appearance,
 )
 
@@ -54,6 +55,20 @@ async def read_appearance(
     db: AsyncSession = Depends(get_db),
 ):
     return await get_appearance(db, user_id=user.id, space_id=space_id)
+
+
+@router.post("/{space_id}/appearance/ask")
+async def ask_appearance(
+    space_id: UUID, body: DraftQuestion, response: Response,
+    user: User = Depends(current_user), db: AsyncSession = Depends(get_db),
+):
+    from app.yullo.services.conversations.preview import owner_preview_answer
+
+    space, _, _ = await _owned_space(db, space_id=space_id, user_id=user.id)
+    if not space.active:
+        raise HTTPException(404, "Space unavailable")
+    response.headers["Cache-Control"] = "no-store"
+    return await owner_preview_answer(db, space, user.id, body, include_cards=space.status == "live")
 
 
 @router.post("/{space_id}/appearance/initialize", response_model=AppearanceEditorResponse, response_model_by_alias=True)

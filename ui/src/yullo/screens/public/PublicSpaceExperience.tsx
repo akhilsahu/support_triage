@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { PublicSpace } from '../../services/aura/types'
 import { useAuraChat } from '../../hooks/useAuraChat'
 import { useChatAccount } from '../../hooks/useChatAccount'
@@ -24,7 +24,11 @@ interface PublicSpaceExperienceProps {
   previewContent?: AppearancePreviewContent
 }
 
-export function PublicSpaceExperience({ space, presentationOverride, preview = false, previewContent, openHistory = false }: PublicSpaceExperienceProps) {
+export function PublicSpaceExperience({ space: source, presentationOverride, preview = false, previewContent, openHistory = false }: PublicSpaceExperienceProps) {
+  const space = useMemo(() => {
+    const description = source.description?.replace(/(?:^|\s+[-–—]\s+)See Instagram photos and videos from [^\n]*?\(@[\w.]+\)\.?[ \t]*(?=\n|$)/im, '').trim()
+    return description === source.description ? source : { ...source, description: description || '' }
+  }, [source])
   const [viewState, setViewState] = useState<AuraViewState>('empty')
   const [networkPulse, setNetworkPulse] = useState(0)
   const [identityVisible, setIdentityVisible] = useState(true)
@@ -115,7 +119,7 @@ export function PublicSpaceExperience({ space, presentationOverride, preview = f
         />
       </div>
       <div className={`relative z-10 flex flex-col pb-[env(safe-area-inset-bottom)] ${preview ? 'h-full' : 'h-[100dvh]'}`}>
-        <PublicHeader space={space} identityVisible={identityVisible} headerIdentity={headerIdentity} showDescription={viewState === 'empty' && !chat.messages.length}
+        <PublicHeader space={space} identityVisible={identityVisible} headerIdentity={headerIdentity}
           signInHref={signInHref} accountName={accountName} busy={chat.isSending || signingOut}
           historyOpen={historyOpen} historyId={historyId}
           onHistoryToggle={preview && !space.ownerPreview ? undefined : () => {

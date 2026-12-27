@@ -97,5 +97,5 @@ export function PublicYulloLink({ initialSpace = null, unavailable = false }: { 
     )
   }
 
-  return <PublicSpaceExperience key={space.id || space.handle} space={space} openHistory={search.get('history') === '1'} />
+  return <PublicSpaceExperience key={space.id || space.handle} space={{ ...space, sharePath: space.isSubspace ? publicHandle : space.handle }} openHistory={search.get('history') === '1'} />
 }

@@ -83,7 +83,31 @@ EXAMPLES = {
 }
 
 
-async def preview_answer(question: str, *, context: YulloExecutionContext, prepare, demo=False, history_entries=()):
+async def owner_preview_answer(db, space, user_id, body, *, include_cards=False):
+    """Use a caller-authorized Space without creating a visitor session."""
+    from app.core.rate_limit import enforce_rate_limit
+    from app.orchestra.ai.db_utils.source_loader import resolve_space_kb_ids
+    from app.yullo.api.public import build_aura_preparation
+    from app.yullo.services.conversations.limits import reserve_question
+    await enforce_rate_limit("yullo_draft_preview", str(user_id), limit=5, window_sec=60)
+    await reserve_question("aura")
+    context = YulloExecutionContext(
+        space_id=space.id, is_preview=True,
+        kb_ids=await resolve_space_kb_ids(db, space.id, product="yullo"),
+    )
+    history = []
+    for turn in body.exchanges:
+        history.append(SimpleNamespace(role="user", message=turn.question))
+        if turn.answer:
+            history.append(SimpleNamespace(role="assistant", message=turn.answer))
+    if not history:
+        history = [SimpleNamespace(role="user", message=q) for q in body.previous_questions]
+    return await preview_answer(body.question, context=context, history_entries=history,
+                                prepare=build_aura_preparation(db, get_chat_model_config()),
+                                include_cards=include_cards)
+
+
+async def preview_answer(question: str, *, context: YulloExecutionContext, prepare, demo=False, history_entries=(), include_cards=False):
     # A fresh, non-persistent executor for each question. Only the caller can
     # supply retrieval callbacks, never parameters from the HTTP request.
     cfg = get_chat_model_config()
@@ -91,7 +115,7 @@ async def preview_answer(question: str, *, context: YulloExecutionContext, prepa
     run = str(uuid4())
     history = SimpleNamespace(session_id=run, db=None, user_id=run)
     text = []
-    cards = False
+    cards = []
     citations = []
     try:
         with ai_usage_scope(independent=True, product="yullo", runtime_kind="yullo_aura",
@@ -107,10 +131,12 @@ async def preview_answer(question: str, *, context: YulloExecutionContext, prepa
                     elif event["type"] == "citation.add" and not demo:
                         citations.append(event["citation"])
                     elif event["type"] == "ui.add":
-                        cards = True
+                        cards.append(event["node"])
                     elif event["type"] == "message.done" and (text or cards):
                         logger.info("yullo.preview.completed", extra={"demo": demo})
-                        return {"answer": "".join(text).strip(), "has_cards": cards,
+                        from app.yullo.services.conversations.history import _public_blocks
+                        return {"answer": "".join(text).strip(), "has_cards": bool(cards),
+                                **({"ui": _public_blocks(cards)} if include_cards and not demo else {}),
                                 **({"citations": citations} if citations else {})}
         raise ValueError("No complete reply")
     except Exception as error:

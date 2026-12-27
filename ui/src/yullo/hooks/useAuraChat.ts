@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { yulloApiClient } from '../api/client'
 import { auraProvider } from '../services/aura'
-import { AuraMessage, AuraUINode, PublicSpace, ReaderSelection, AuraEvent } from '../services/aura/types'
+import { AuraMessage, PublicSpace, ReaderSelection, AuraEvent } from '../services/aura/types'
 import { guestProof, cachePendingQuestion, listConversationHistory, readConversationCache, writeConversationCache, type ConversationHistoryItem } from '../services/aura/conversationCache'
 
 import { accountHistory, accountTranscript, claimBrowserHistory } from '../services/aura/accountHistory'
@@ -363,7 +363,7 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
         }
         return
       }
-      if (!network && space.ownerPreview && space.draftChat) {
+      if (!network) {
         setIsTyping(true)
         const previous = messagesRef.current.slice(0, -1)
         const exchanges = previous.flatMap((message, index) => {
@@ -372,14 +372,14 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
           return [{ question: message.text.slice(0, 500), answer: reply.text.slice(0, 800) }]
         }).slice(-24)
         try {
-          const { data } = await yulloApiClient.post(`/onboarding/draft/${spaceId}/ask`, {
+          const { data } = await yulloApiClient.post(`/spaces/${spaceId}/appearance/ask`, {
             question: text,
             exchanges: exchanges.map((turn, i) => i < exchanges.length - 5 ? { question: turn.question } : turn),
           }, { signal: controller.signal, timeout: 50000 })
           if (!controller.signal.aborted && version === versionRef.current) {
             setMessagesWithCache(prev => [...prev, {
-              id: requestId, role: 'aura', text: data.answer || 'Open the source to see the details.',
-              ui: [], citations: data.citations ?? [], status: 'complete',
+              id: requestId, role: 'aura', text: data.answer || (data.ui?.length ? '' : 'I couldn’t find an answer in this Space.'),
+              ui: data.ui ?? [], citations: data.citations ?? [], status: 'complete',
             }])
           }
         } catch {
@@ -390,46 +390,6 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
             }])
           }
         }
-        return
-      }
-      if (!network) {
-        const normalized = text.toLowerCase()
-        const sectionType = normalized.includes('work') || normalized.includes('portfolio')
-          ? 'portfolio'
-          : normalized.includes('where') || normalized.includes('location')
-            ? 'location'
-            : 'services'
-        const section = space.landingContent?.sections.find((item) => item.type === sectionType)
-          || space.landingContent?.sections.find((item) => item.items.length > 0)
-        const item = section?.items[0]
-        const nodeType = section?.type === 'portfolio' ? 'portfolio' : section?.type === 'location' ? 'location' : section?.type === 'services' ? 'service' : null
-        const messageId = `aura_preview_${Date.now()}`
-        setIsTyping(true)
-        await new Promise<void>(resolve => window.setTimeout(() => {
-          if (controller.signal.aborted) { resolve(); return }
-          const ui: AuraUINode[] = item && nodeType ? [{
-            type: nodeType,
-            entity: {
-              id: item.sourceEntityId || item.key,
-              space_id: spaceId,
-              entity_type: nodeType === 'service' ? 'offering' : nodeType === 'portfolio' ? 'portfolio_item' : 'location',
-              title: item.title,
-              payload_json: { title: item.title, name: item.title, description: item.description || undefined },
-            },
-          } as AuraUINode] : []
-          setMessagesWithCache(prev => [...prev, {
-            id: messageId,
-            role: 'aura',
-            text: item
-              ? `Here is how Aura can present ${space.displayName}'s confirmed information.`
-              : `Aura responses for ${space.displayName} will appear here using confirmed Space knowledge.`,
-            ui,
-            citations: [],
-            status: 'complete',
-          }])
-          setIsTyping(false)
-          resolve()
-        }, 220))
         return
       }
       setIsTyping(true)
@@ -565,7 +525,7 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
         void refreshHistory()
       }
     }
-  }, [accountId, authReady, cacheMessages, network, refreshHistory, setConversationId, setMessagesWithCache, space.displayName, space.id, space.landingContent, space.ownerPreview, space.draftChat])
+  }, [accountId, authReady, cacheMessages, network, refreshHistory, setConversationId, setMessagesWithCache, space.id, space.ownerPreview])
 
   const sendMessage = useCallback((text: string, selection?: ReaderSelection) => runMessage(text, true, selection), [runMessage])
 

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { spaceBranch, spacePath, useSpaceHierarchy } from '../../../api/spaces'
 import { createPortal } from 'react-dom'
 import type { AppearanceAsset, AppearanceSpaceSummary } from '../../../api/appearance'
 import { PublicSpaceExperience } from '../../public/PublicSpaceExperience'
@@ -79,12 +80,16 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
   const hasDiningPrompts = previewContent?.sections.some(section =>
     config.sections.some(s => s.visible && s.type === section.type) &&
     section.items.some(item => item.key.startsWith('dining:')))
+  const hierarchy = useSpaceHierarchy()
+  const branch = spaceBranch(hierarchy.data ?? [], space.id)
+  const shareable = space.status === 'live' && (!space.isSubspace || (branch.length > 1 &&
+    branch.slice(0, -1).every(parent => parent.active && parent.status === 'live')))
   const publicSpace = {
+    sharePath: shareable ? spacePath(branch, space.slug) : undefined,
     readerResources: [...(space.readerResources || []), ...assets.filter(a => a.sourceType !== 'extracted' && config.reader?.ids.includes(a.id)).map(a => ({
       id: a.id, title: a.altText || a.filename, href: a.url, kind: 'image' as const,
     }))],
     ownerPreview: true,
-    draftChat: space.status === 'draft',
     purpose: space.purpose,
     bookingLinks: space.bookingLinks,
     diningMedia: space.diningMedia,

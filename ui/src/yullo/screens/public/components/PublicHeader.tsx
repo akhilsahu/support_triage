@@ -1,12 +1,12 @@
-import { Menu, Share, UserRound } from 'lucide-react'
+import { ShareSpace } from './ShareSpace'
+import { Menu, UserRound } from 'lucide-react'
 import { PublicSpace } from '../../../services/aura/types'
 import { AnimatePresence, motion } from 'framer-motion'
 
-export function PublicHeader({ space, identityVisible, headerIdentity, showDescription, historyOpen, historyId, onHistoryToggle, signInHref, accountName, busy }: {
+export function PublicHeader({ space, identityVisible, headerIdentity, historyOpen, historyId, onHistoryToggle, signInHref, accountName, busy }: {
   space: PublicSpace | null
   identityVisible?: boolean
   headerIdentity?: boolean
-  showDescription?: boolean
   historyOpen?: boolean
   historyId?: string
   onHistoryToggle?: () => void
@@ -36,7 +36,7 @@ export function PublicHeader({ space, identityVisible, headerIdentity, showDescr
         </button>
         {headerIdentity ? <div className="min-w-0 text-start">
           <h1 className="truncate text-base font-semibold leading-tight text-[var(--presentation-text)] sm:text-lg">{space.displayName}</h1>
-          {showDescription && space.description && <p title={space.description} className="mt-0.5 line-clamp-2 max-w-3xl text-sm leading-tight text-[var(--presentation-muted)]">{space.description}</p>}
+          {space.description && <p title={space.description} className="mt-0.5 line-clamp-2 max-w-3xl text-sm leading-tight text-[var(--presentation-muted)]">{space.description}</p>}
         </div> : <div className="relative flex h-10 min-w-0 items-center">
         <AnimatePresence mode="wait">
           {!identityVisible ? (
@@ -74,10 +74,7 @@ export function PublicHeader({ space, identityVisible, headerIdentity, showDescr
           <UserRound size={18} aria-hidden="true" />
         </button> : signInHref && <a href={signInHref} aria-disabled={busy || undefined} onClick={event => { if (busy) event.preventDefault() }}
           className={`flex min-h-11 items-center rounded-full border border-[var(--presentation-border)] bg-[var(--presentation-surface)] px-4 text-sm font-medium text-[var(--presentation-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--presentation-accent)] ${busy ? 'opacity-50' : ''}`}>Sign in</a>}
-        <button className="text-sm font-medium transition-opacity flex items-center gap-1.5 text-[var(--presentation-text)] hover:opacity-70" aria-label="Share this Space">
-          <Share className="w-4 h-4" />
-          <span className="hidden sm:inline">Share</span>
-        </button>
+        <ShareSpace key={space.sharePath} space={space} />
         <button className="transition-opacity text-[var(--presentation-muted)] hover:opacity-70" aria-label="More options">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="1" />
