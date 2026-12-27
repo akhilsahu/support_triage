@@ -137,7 +137,7 @@ export function mapYulloHomeResponse(dto: any): HomeData {
       
       if (c.kind === 'pulse' || c.kind === 'momentum') {
         actionLabel = 'View conversations';
-        actionHref = `/yullo/spaces/${c.spaceId}/conversations`;
+        actionHref = `/yullo/spaces/${c.spaceId}/conversations?view=visitors`;
       }
 
       return {

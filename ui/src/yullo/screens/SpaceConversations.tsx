@@ -15,7 +15,7 @@ export default function SpaceConversations() {
   const { spaceId } = useParams();
   const ownerId = useYulloAppStore(state => state.user?.id);
   const [params, setParams] = useSearchParams();
-  const ownChats = params.get('view') === 'mine';
+  const ownChats = params.get('view') !== 'visitors';
   const selected = ownChats ? params.get('session') : null;
   const history = useInfiniteQuery({
     queryKey: ['yullo', 'admin-own-chat-history', ownerId, spaceId],
@@ -52,7 +52,7 @@ export default function SpaceConversations() {
 
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['yullo', 'space-conversations', ownerId, spaceId],
-    enabled: Boolean(ownerId && spaceId),
+    enabled: !ownChats && Boolean(ownerId && spaceId),
     queryFn: async ({ signal }) => {
       const response = await yulloApiClient.get<ConversationActivity>(`/home/spaces/${spaceId}/conversations`, {
         signal, headers: { 'X-Yullo-Chat-Account': ownerId },
@@ -65,31 +65,24 @@ export default function SpaceConversations() {
 
   return <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)]">
     <YulloAppHeader spaceId={spaceId} />
-    <main className="mx-auto max-w-4xl px-6 py-8">
-      <Link to={`/yullo/spaces/${spaceId}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-[var(--text-secondary)] hover:underline">
-        <ArrowLeft size={16} aria-hidden="true" /> Back to Space
+    <main className="mx-auto max-w-4xl px-4 pb-4 pt-1 sm:px-6">
+      <Link to={`/yullo/spaces/${spaceId}`} aria-label="Back to Space" title="Back to Space"
+        className="-ml-2 grid h-8 w-8 place-items-center rounded-md text-[var(--text-primary)] hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-ink)]">
+        <ArrowLeft size={16} aria-hidden="true" />
       </Link>
-      <h1 className="mt-2 text-3xl font-semibold">Visitor conversations</h1>
-      <p className="mt-2 text-sm text-[var(--text-secondary)]">Conversation activity in this Space over the last 7 days.</p>
-      {data && data.uniqueVisitors != null && <dl aria-label="Visitor summary for the last 7 days" className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-        {[
-          { label: 'Total conversations', value: data.total, detail: 'Visitor sessions active in this period' },
-          { label: 'Unique visitors', value: data.uniqueVisitors, detail: data.guestSessions
-            ? `Signed-in visitors only · ${data.guestSessions} guest sessions` : 'Signed-in visitors only' },
-          { label: 'Total exchanges', value: data.totalExchanges, detail: 'Replies Aura completed for visitors' },
-        ].map(metric => <div key={metric.label} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-          <dt className="text-sm font-medium">{metric.label}</dt>
-          <dd className="mt-1 text-2xl font-semibold tabular-nums">{metric.value.toLocaleString()}</dd>
-          <dd className="mt-1 text-xs text-[var(--text-secondary)]">{metric.detail}</dd>
-        </div>)}
-      </dl>}
-      <nav aria-label="Conversation views" className="mt-5 flex flex-wrap gap-2">
-        <button type="button" aria-pressed={!ownChats} onClick={() => setParams({})}
-          className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm aria-pressed:bg-[var(--surface-soft)]">Visitor activity</button>
-        <button type="button" aria-pressed={ownChats} onClick={() => setParams({ view: 'mine' })}
-          className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm aria-pressed:bg-[var(--surface-soft)]">My chats</button>
-      </nav>
-      {ownChats ? <div className="mt-5 grid gap-4 md:h-[clamp(24rem,calc(100dvh-28rem),46rem)] md:grid-cols-[minmax(13rem,0.8fr)_minmax(0,2fr)]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold">Conversations</h1>
+        <nav aria-label="Conversation views" className="flex gap-1 rounded-xl bg-[var(--surface-soft)] p-1">
+          {(['mine', 'visitors'] as const).map(view => (
+            <button key={view} type="button" aria-pressed={ownChats === (view === 'mine')}
+              onClick={() => { if (ownChats !== (view === 'mine')) setParams({ view }) }}
+              className="min-h-10 rounded-lg px-3 text-sm font-medium text-[var(--text-secondary)] aria-pressed:bg-[var(--surface)] aria-pressed:text-[var(--text-primary)] aria-pressed:shadow-sm focus-visible:outline-[var(--accent-ink)]">
+              {view === 'mine' ? 'My chats' : 'Visitor activity'}
+            </button>
+          ))}
+        </nav>
+      </div>
+      {ownChats ? <div className="mt-4 grid gap-3 md:h-[max(20rem,calc(100dvh-11.75rem))] md:grid-cols-[minmax(13rem,0.8fr)_minmax(0,2fr)] md:grid-rows-[minmax(0,1fr)]">
         <section aria-label="My chat sessions" tabIndex={0} className="min-h-0 max-h-44 overflow-y-auto overscroll-y-contain md:max-h-none rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
           {history.isPending && <p role="status" className="p-2">Loading your chats…</p>}
           {history.isError && <p role="alert" className="p-2 text-sm">Your chats couldn’t be loaded. The Space must be live to open its chats.</p>}
@@ -131,8 +124,19 @@ export default function SpaceConversations() {
         <p role="alert">Could not load conversation activity.</p>
         <button type="button" className="min-h-11 underline" onClick={() => void refetch()}>Try again</button>
       </div>}
-      {data && <section className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
-        <h2 className="text-xl font-semibold">{data.total} visitor {data.total === 1 ? 'conversation' : 'conversations'}</h2>
+      {data && <section className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        <h2 className="text-sm font-medium">Last 7 days</h2>
+        <dl className="my-3 flex flex-wrap gap-x-6 gap-y-2 border-b border-[var(--border)] pb-3 text-sm">
+          {[
+            ['Conversations', data.total],
+            ['Unique signed-in visitors', data.uniqueVisitors],
+            ['Guest sessions', data.guestSessions],
+            ['Total exchanges', data.totalExchanges],
+          ].map(([label, value]) => value != null && <div key={label} className="flex items-baseline gap-2">
+            <dt className="text-[var(--text-secondary)]">{label}</dt>
+            <dd className="text-lg font-semibold tabular-nums">{value}</dd>
+          </div>)}
+        </dl>
         {!data.items.length ? <p className="mt-2 text-sm text-[var(--text-secondary)]">No visitor conversations in the last 7 days.</p> : <>
           <p className="mt-2 text-sm text-[var(--text-secondary)]">
             {data.total > data.items.length ? `Showing the latest ${data.items.length}. ` : ''}
