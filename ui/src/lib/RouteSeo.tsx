@@ -1,3 +1,4 @@
+import { setProductIcons } from '../yullo/config/productIcons'
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useHomepageVariant } from '../screens/home/useHomepageVariant'
@@ -157,11 +158,7 @@ export function RouteSeo() {
 
   useEffect(() => {
     const isYullo = window.location.hostname === 'yullo.co' || window.location.hostname.endsWith('.yullo.co') || /^\/yullo(?:\/|$)/.test(pathname)
-    const icon = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]')
-    if (icon) {
-      icon.href = isYullo ? '/yullo/favicon.svg' : '/favicon.jpg'
-      icon.type = isYullo ? 'image/svg+xml' : 'image/jpeg'
-    }
+    setProductIcons(isYullo)
     upsertMeta('name', 'theme-color', isYullo ? '#FFFC00' : '#6366f1')
     if (isYullo) {
       const pageKey = pathname === '/what-we-do' ? 'manifesto' : pathname.split('/').filter(Boolean).slice(-1)[0]

@@ -116,6 +116,7 @@ async def get_identity(db: AsyncSession, space_id: uuid.UUID, user_id: uuid.UUID
 
     from app.yullo.services.sources.providers.socials.avatar import space_logo
     return IdentityFormResponse(
+        aura_instructions=settings.get("aura_instructions") or "",
         explore_discovery=identity_settings.get("explore_discovery") is True,
         subspace_fields=identity_settings.get("subspace_fields") if yullo_space.parent_space_id else None,
         presentation_config=_parse_config(yullo_space),
@@ -231,6 +232,12 @@ async def update_identity(db: AsyncSession, space_id: uuid.UUID, user_id: uuid.U
         
     if data.subspace_fields is not None:
         identity_settings["subspace_fields"] = data.subspace_fields.model_dump(mode="json")
+    if data.aura_instructions is not None:
+        instructions = data.aura_instructions.strip()
+        if instructions:
+            settings["aura_instructions"] = instructions
+        else:
+            settings.pop("aura_instructions", None)
     settings["identity"] = identity_settings
     yullo_config.settings = settings
     

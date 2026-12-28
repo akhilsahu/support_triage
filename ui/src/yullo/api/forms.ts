@@ -16,6 +16,7 @@ export interface IdentityFormResponse {
   slug: string;
   logo_url?: string;
   description?: string;
+  aura_instructions?: string;
   description_source?: 'owner' | 'aura' | null;
   description_prompt_version?: string | null;
   description_input_fingerprint?: string | null;
@@ -35,6 +36,7 @@ export interface IdentityFormUpdate {
   display_name?: string;
   logo_url?: string | null;
   description?: string | null;
+  aura_instructions?: string;
   description_source?: 'owner' | 'aura' | null;
   description_prompt_version?: string | null;
   description_input_fingerprint?: string | null;

@@ -1,3 +1,4 @@
+import { setProductIcons } from '../../config/productIcons'
 import { useState, useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { auraProvider } from '../../services/aura'
@@ -38,8 +39,7 @@ export function PublicYulloLink({ initialSpace = null, unavailable = false }: { 
       }
       tag.content = content
     }
-    const icon = document.head.querySelector<HTMLLinkElement>('link[rel="icon"]')
-    if (icon) { icon.href = '/yullo/favicon.svg'; icon.type = 'image/svg+xml' }
+    setProductIcons(true)
   }, [space, viewState])
 
   useEffect(() => {

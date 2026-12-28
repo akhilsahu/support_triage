@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { chunksApi, VectorChunkItem } from '../api/chunks';
 
 interface VectorChunksManagerModalProps {
+  embedded?: boolean;
   isOpen: boolean;
   onClose: () => void;
   spaceId: string;
@@ -20,6 +21,7 @@ interface VectorChunksManagerModalProps {
 }
 
 export function VectorChunksManagerModal({
+  embedded,
   isOpen,
   onClose,
   spaceId,
@@ -97,6 +99,7 @@ export function VectorChunksManagerModal({
     if (!isOpen) return;
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      event.preventDefault();
       event.stopPropagation();
       if (lightboxImage) setLightboxImage(null);
       else if (inspectingChunk) setInspectingChunk(null);
@@ -177,22 +180,8 @@ export function VectorChunksManagerModal({
 
   if (!isOpen) return null;
 
-  return createPortal(
-    <div className="yullo-app" style={{ display: 'contents' }}>
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md">
-        <motion.div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="vector-chunks-title"
-          initial={{ opacity: 0, scale: 0.99 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.99 }}
-          transition={{ duration: 0.15 }}
-          className={`relative flex flex-col overflow-hidden rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white dark:bg-[#121214] text-zinc-900 dark:text-zinc-100 shadow-2xl font-[Instrument_Sans] ${
-            isFullScreen ? 'h-full w-full rounded-none' : 'h-full max-h-[94dvh] w-full max-w-[1600px]'
-          }`}
-        >
+  const sheet = (
+    <>
           {/* Sheets Title Bar */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#18181b] px-3 sm:px-4 py-2.5 select-none">
             <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -244,6 +233,7 @@ export function VectorChunksManagerModal({
                 <span className="hidden sm:inline">Refresh</span>
               </button>
 
+              {!embedded && <>
               <button
                 onClick={() => setIsFullScreen(!isFullScreen)}
                 className="rounded p-1 text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
@@ -262,6 +252,7 @@ export function VectorChunksManagerModal({
                 <X className="h-4 w-4" />
                 <span>Close</span>
               </button>
+              </>}
             </div>
           </div>
 
@@ -300,7 +291,7 @@ export function VectorChunksManagerModal({
                   aria-pressed={viewMode === mode}
                   onClick={() => setViewMode(mode)}
                   className={`rounded border px-2.5 py-1 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${viewMode === mode
-                    ? 'border-[var(--accent)] text-[var(--accent)]'
+                    ? 'border-[var(--accent-ink)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
                     : 'border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400'}`}
                 >
                   {mode === 'raw' ? 'Raw' : 'Table'}
@@ -334,7 +325,7 @@ export function VectorChunksManagerModal({
             </div>
 
             {/* Filter Toggle Buttons */}
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               <button
                 onClick={() => setFilterType('all')}
                 className={`rounded px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
@@ -646,7 +637,7 @@ export function VectorChunksManagerModal({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-3 text-[10px]">
+            <div className="hidden items-center gap-3 text-[10px] md:flex">
               <span>Tip: Click any chunk text or "Inspect" button to see full raw text & ChromaDB metadata</span>
               <span>·</span>
               <kbd className="rounded bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5 text-zinc-600 dark:text-zinc-300">
@@ -655,9 +646,10 @@ export function VectorChunksManagerModal({
               to close
             </div>
           </div>
-        </motion.div>
-      </div>
-
+    </>
+  );
+  const inspectors = (
+    <>
       {/* Inspect Chunk Drawer / Modal */}
       {inspectingChunk && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
@@ -827,6 +819,32 @@ export function VectorChunksManagerModal({
           </motion.div>
         </div>
       )}
+    </>
+  );
+
+  if (embedded) return <>{sheet}{inspectors}</>;
+
+  return createPortal(
+    <div className="yullo-app" style={{ display: 'contents' }}>
+    <AnimatePresence>
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md">
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="vector-chunks-title"
+          initial={{ opacity: 0, scale: 0.99 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.99 }}
+          transition={{ duration: 0.15 }}
+          className={`relative flex flex-col overflow-hidden rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white dark:bg-[#121214] text-zinc-900 dark:text-zinc-100 shadow-2xl font-[Instrument_Sans] ${
+            isFullScreen ? 'h-full w-full rounded-none' : 'h-full max-h-[94dvh] w-full max-w-[1600px]'
+          }`}
+        >
+          {sheet}
+        </motion.div>
+      </div>
+
+      {inspectors}
     </AnimatePresence>
     </div>,
     document.body,

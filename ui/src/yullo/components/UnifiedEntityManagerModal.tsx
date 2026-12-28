@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { FullSpaceKnowledgePreviewModal, type FullSpaceKnowledgePreviewModalProps } from './FullSpaceKnowledgePreviewModal';
+import { VectorChunksManagerModal } from './VectorChunksManagerModal';
 import { 
   X, Search, Filter, CheckCircle2, AlertCircle, Eye, EyeOff, 
   Check, CheckCheck, Layers, Link as LinkIcon, ShoppingBag, 
@@ -11,7 +12,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { entitiesApi, SpaceEntity, BulkEntityPatch, EntityPatch } from '../api/entities';
 
 interface UnifiedEntityManagerModalProps {
-  isOpen: boolean;
+  preview: Omit<FullSpaceKnowledgePreviewModalProps, 'isOpen' | 'onClose' | 'spaceName' | 'embedded'>;
   onClose: () => void;
   spaceId: string;
   spaceName?: string;
@@ -42,13 +43,23 @@ function getEntitySubtitle(entity: SpaceEntity): string {
   return parts.join(' · ') || '—';
 }
 
+const tabs = ['Entities', 'Indexed content', 'Preview'] as const;
+
 export function UnifiedEntityManagerModal({
-  isOpen,
+  preview,
   onClose,
   spaceId,
   spaceName = 'Space',
 }: UnifiedEntityManagerModalProps) {
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState<typeof tabs[number]>('Entities');
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const id = React.useId();
+  React.useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
 
   // Filters & State
   const [searchTerm, setSearchTerm] = useState('');
@@ -63,7 +74,7 @@ export function UnifiedEntityManagerModal({
   const { data: entities = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['space-entities-full', spaceId],
     queryFn: () => entitiesApi.listEntities(spaceId, true),
-    enabled: isOpen && !!spaceId,
+    enabled: tab === 'Entities' && !!spaceId,
   });
 
   // Single Entity Patch Mutation with optimistic cache update
@@ -174,38 +185,67 @@ export function UnifiedEntityManagerModal({
     });
   };
 
-  if (!isOpen) return null;
-
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.99 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.99 }}
-          transition={{ duration: 0.15 }}
-          className={`relative flex flex-col overflow-hidden rounded-xl border border-zinc-300 dark:border-zinc-800 bg-white dark:bg-[#121214] text-zinc-900 dark:text-zinc-100 shadow-2xl font-[Instrument_Sans] ${
-            isFullScreen ? 'h-full w-full rounded-none' : 'h-[94vh] w-[98vw] max-w-[1600px]'
-          }`}
-        >
+    <dialog ref={dialog} aria-label={spaceName + ' knowledge'} onCancel={onClose}
+      className={`m-auto max-h-none max-w-none overflow-hidden border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm ${isFullScreen ? 'h-dvh w-screen' : 'h-[94dvh] w-[min(96vw,1600px)] rounded-xl'}`}>
+      <div className="flex h-full flex-col">
+        <div className="flex shrink-0 items-center justify-between gap-1 border-b border-[var(--border)] px-1 py-1 sm:px-3">
+          <div role="tablist" aria-label="Knowledge views" className="flex min-w-0 gap-0.5">
+            {tabs.map((label, index) => (
+              <button key={label} type="button" role="tab" id={id + index}
+                aria-selected={tab === label} aria-controls={id + '-panel'}
+                tabIndex={tab === label ? 0 : -1} onClick={() => setTab(label)}
+                onKeyDown={event => {
+                  const next = { ArrowLeft: (index + tabs.length - 1) % tabs.length,
+                    ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+                  if (next === undefined) return;
+                  event.preventDefault();
+                  setTab(tabs[next]);
+                  document.getElementById(id + next)?.focus();
+                }}
+                className="min-h-11 cursor-pointer rounded-lg px-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-soft)] aria-selected:bg-[var(--accent-soft)] aria-selected:text-[var(--accent-ink)] sm:px-4 sm:text-sm">
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex shrink-0">
+            <button type="button" onClick={() => setIsFullScreen(!isFullScreen)}
+              className="grid h-11 w-9 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-soft)] sm:w-11"
+              aria-label={isFullScreen ? 'Exit full screen' : 'Full screen'}>
+              {isFullScreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+            </button>
+            <button type="button" onClick={onClose} aria-label="Close knowledge explorer"
+              className="grid h-11 w-9 cursor-pointer place-items-center rounded-lg hover:bg-[var(--surface-soft)] sm:w-11">
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+        <div role="tabpanel" id={id + '-panel'} aria-labelledby={id + tabs.indexOf(tab)}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {tab === 'Preview' ? (
+            <FullSpaceKnowledgePreviewModal {...preview} embedded isOpen onClose={onClose} spaceName={spaceName} />
+          ) : tab === 'Indexed content' ? (
+            <VectorChunksManagerModal embedded isOpen onClose={onClose} spaceId={spaceId} spaceName={spaceName} />
+          ) : (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white text-zinc-900 dark:bg-[#121214] dark:text-zinc-100">
           {/* Sheets Title Bar */}
           <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#18181b] px-4 py-2.5 select-none">
-            <div className="flex items-center gap-3">
-              <div className="flex h-7 w-7 items-center justify-center rounded bg-emerald-600 text-white shadow-xs">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-7 shrink-0 w-7 items-center justify-center rounded bg-emerald-600 text-white shadow-xs">
                 <TableIcon className="h-4 w-4" />
               </div>
-              <div className="flex items-center gap-2">
-                <span className="font-[Satoshi] text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate font-[Satoshi] text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
                   {spaceName} — Entities & Status Sheet
                 </span>
-                <span className="rounded bg-zinc-200 dark:bg-zinc-800 px-2 py-0.5 text-[11px] font-mono font-medium text-zinc-600 dark:text-zinc-400">
+                <span className="shrink-0 rounded bg-zinc-200 dark:bg-zinc-800 px-2 py-0.5 text-[11px] font-mono font-medium text-zinc-600 dark:text-zinc-400">
                   {stats.total} total rows
                 </span>
               </div>
             </div>
 
             {/* Top Sheet Stats summary */}
-            <div className="hidden md:flex items-center gap-4 text-xs font-mono">
+            <div className="hidden xl:flex items-center gap-4 text-xs font-mono">
               <div className="flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
                 <span className="text-zinc-500 dark:text-zinc-400">Active:</span>
@@ -239,28 +279,13 @@ export function UnifiedEntityManagerModal({
                 <span className="hidden sm:inline">Refresh</span>
               </button>
 
-              <button
-                onClick={() => setIsFullScreen(!isFullScreen)}
-                className="rounded p-1 text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
-                title={isFullScreen ? 'Exit full screen' : 'Full screen'}
-              >
-                {isFullScreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-              </button>
-
-              <button
-                onClick={onClose}
-                className="rounded p-1 text-zinc-500 hover:bg-zinc-200 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer ml-1"
-                title="Close sheet"
-              >
-                <X className="h-4 w-4" />
-              </button>
             </div>
           </div>
 
           {/* Sheets Formula / Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100/70 dark:bg-[#161619] px-4 py-2 text-xs">
             {/* Search Box with fx formula style */}
-            <div className="flex items-center gap-2 flex-1 min-w-[280px] max-w-md">
+            <div className="flex items-center gap-2 flex-1 min-w-[min(280px,100%)] max-w-md">
               <div className="flex items-center px-2 py-1 font-mono text-[11px] font-bold text-zinc-400 dark:text-zinc-500 select-none border-r border-zinc-300 dark:border-zinc-700">
                 fx
               </div>
@@ -285,7 +310,7 @@ export function UnifiedEntityManagerModal({
             </div>
 
             {/* Quick Filters */}
-            <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+            <div className="grid w-full grid-cols-2 items-center gap-1.5 py-0.5 sm:flex sm:w-auto sm:flex-wrap">
               <select
                 value={selectedType}
                 onChange={(e) => setSelectedType(e.target.value)}
@@ -666,7 +691,7 @@ export function UnifiedEntityManagerModal({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-3 text-[10px]">
+            <div className="hidden items-center gap-3 text-[10px] md:flex">
               <span>Tip: Click checkboxes in columns D & E to instantly toggle Active & Public status</span>
               <span>·</span>
               <kbd className="rounded bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.5 text-zinc-600 dark:text-zinc-300">
@@ -675,8 +700,10 @@ export function UnifiedEntityManagerModal({
               to close
             </div>
           </div>
-        </motion.div>
+          </div>
+          )}
+        </div>
       </div>
-    </AnimatePresence>
+    </dialog>
   );
 }

@@ -8,6 +8,7 @@ import { SourceItem, FactItem } from './SourceUnderstandingCard';
 import { getBaseDomain } from '../config';
 
 export interface FullSpaceKnowledgePreviewModalProps {
+  embedded?: boolean;
   isOpen: boolean;
   onClose: () => void;
   spaceName?: string;
@@ -75,6 +76,7 @@ export function formatFactDisplay(f: any, defaultLocator?: string): NormalizedFa
 }
 
 export const FullSpaceKnowledgePreviewModal: React.FC<FullSpaceKnowledgePreviewModalProps> = ({
+  embedded,
   isOpen,
   onClose,
   spaceName = 'Unnamed Space',
@@ -104,6 +106,7 @@ export const FullSpaceKnowledgePreviewModal: React.FC<FullSpaceKnowledgePreviewM
 
   // Handle ESC key press
   useEffect(() => {
+    if (embedded) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isOpen) {
         onClose();
@@ -111,7 +114,7 @@ export const FullSpaceKnowledgePreviewModal: React.FC<FullSpaceKnowledgePreviewM
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [embedded, isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -150,16 +153,8 @@ export const FullSpaceKnowledgePreviewModal: React.FC<FullSpaceKnowledgePreviewM
     }
   };
 
-  return (
-    <AnimatePresence>
-      <div className="yullo-app fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-md flex flex-col justify-start items-center p-3 sm:p-6 lg:p-8 font-[Instrument_Sans]">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.97, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.97, y: 12 }}
-          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full max-w-5xl bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[var(--text-primary)] my-auto max-h-[92vh]"
-        >
+  const content = (
+    <>
           {/* Modal Header */}
           <div className="flex items-center justify-between px-6 py-5 border-b border-[var(--border)] bg-[var(--surface-soft)] shrink-0">
             <div className="flex items-center gap-3.5 min-w-0">
@@ -503,7 +498,8 @@ export const FullSpaceKnowledgePreviewModal: React.FC<FullSpaceKnowledgePreviewM
                               {/* Raw Text Content View */}
                               {displayRawText ? (
                                 <div className="pt-2">
-                                  <button
+                                  {!embedded && (
+              <button
                                     type="button"
                                     onClick={() => toggleRawText(source.id)}
                                     className="text-[12px] font-semibold text-[var(--accent-ink)] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
@@ -512,6 +508,7 @@ export const FullSpaceKnowledgePreviewModal: React.FC<FullSpaceKnowledgePreviewM
                                       {isRawOpen ? 'Hide extracted preview excerpt' : `View extracted preview excerpt (${charCount.toLocaleString()} chars)`}
                                     </span>
                                   </button>
+              )}
 
                                   {isRawOpen && (
                                     <div className="mt-2.5 space-y-1.5">
@@ -554,6 +551,21 @@ export const FullSpaceKnowledgePreviewModal: React.FC<FullSpaceKnowledgePreviewM
 
           </div>
 
+    </>
+  );
+  if (embedded) return content;
+
+  return (
+    <AnimatePresence>
+      <div className="yullo-app fixed inset-0 z-[100] overflow-y-auto bg-black/60 backdrop-blur-md flex flex-col justify-start items-center p-3 sm:p-6 lg:p-8 font-[Instrument_Sans]">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.97, y: 12 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.97, y: 12 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-5xl bg-[var(--surface)] border border-[var(--border)] rounded-2xl shadow-2xl flex flex-col overflow-hidden text-[var(--text-primary)] my-auto max-h-[92vh]"
+        >
+          {content}
           {/* Modal Footer */}
           <div className="p-4 sm:px-6 border-t border-[var(--border)] bg-[var(--surface-soft)] flex items-center justify-between shrink-0">
             <span className="text-[13px] text-[var(--text-secondary)]">

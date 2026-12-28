@@ -14,7 +14,7 @@ import { YulloAppHeader } from '../components/YulloAppHeader';
 import { YulloCanvasNetwork } from '../components/YulloCanvasNetwork';
 import { SourceUnderstandingCard, type FactItem } from '../components/SourceUnderstandingCard';
 import { FullSpaceKnowledgePreviewModal } from '../components/FullSpaceKnowledgePreviewModal';
-import { ColouredIcon } from '../components/ColouredIcon';
+import { SourceLinkField, hasLinkTarget } from '../forms/core/SourceLinkField';
 import { formsApi, type IdentityFormResponse } from '../api/forms';
 import { CategoryCombobox } from '../forms/core/CategoryCombobox';
 import { useYulloAppStore } from '../store/useYulloAppStore';
@@ -910,60 +910,7 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
           <Dialog.Content aria-describedby={undefined} onCloseAutoFocus={event => { event.preventDefault(); sourceTriggerRef.current?.focus(); }} className="fixed left-1/2 top-1/2 z-[110] max-h-[85dvh] w-[calc(100%_-_32px)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text-primary)] shadow-2xl flex flex-col gap-4">
             <Dialog.Title className="text-[18px] font-[Satoshi] font-semibold text-[var(--text-primary)]">Add a link</Dialog.Title>
             <SourceUseFields value={sourceUse} onChange={setSourceUse} disabled={addingSource} />
-            <input
-              aria-label="Website or social link"
-              type="url"
-              value={inputUrl}
-              onChange={(e) => setInputUrl(e.target.value)}
-              placeholder="https://example.com"
-              className="w-full h-[52px] px-4.5 bg-[var(--surface-soft)] border border-[var(--border)] rounded-xl text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:bg-[var(--surface)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15 outline-none transition-colors font-[Instrument_Sans]"
-              autoFocus
-            />
-
-            {/* Quick Link Suggestions Row matching Onboarding */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-[12px] text-[var(--text-muted)] font-medium mr-1 select-none">Suggestions:</span>
-              <button
-                type="button"
-                onClick={() => setInputUrl('https://example.com')}
-                className="px-2.5 py-1 rounded-lg bg-[var(--accent-solid)] text-[var(--accent-on-solid)] hover:opacity-90 text-[12px] font-medium transition-colors border border-black cursor-pointer"
-              >
-                Website
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputUrl('https://youtube.com/@username')}
-                className="px-2.5 py-1 rounded-lg bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] text-[12px] font-medium transition-colors border border-[var(--border)] cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <ColouredIcon name="youtube" className="w-3.5 h-3.5" />
-                YouTube
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputUrl('https://linkedin.com/in/username')}
-                className="px-2.5 py-1 rounded-lg bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] text-[12px] font-medium transition-colors border border-[var(--border)] cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <ColouredIcon name="linkedin" className="w-3.5 h-3.5" />
-                LinkedIn
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputUrl('https://instagram.com/username')}
-                className="px-2.5 py-1 rounded-lg bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] text-[12px] font-medium transition-colors border border-[var(--border)] cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <ColouredIcon name="instagram" className="w-3.5 h-3.5" />
-                Instagram
-              </button>
-              <button
-                type="button"
-                onClick={() => setInputUrl('https://x.com/username')}
-                className="px-2.5 py-1 rounded-lg bg-[var(--surface-soft)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] text-[12px] font-medium transition-colors border border-[var(--border)] cursor-pointer inline-flex items-center gap-1.5"
-              >
-                <ColouredIcon name="x" className="w-3.5 h-3.5" />
-                X (Twitter)
-              </button>
-            </div>
-
+            <SourceLinkField value={inputUrl} onChange={setInputUrl} disabled={addingSource} />
             <label className="flex min-h-11 items-start gap-3 text-sm text-[var(--text-primary)]">
               <input type="checkbox" checked={useLinkAsOfficial} onChange={event => setUseLinkAsOfficial(event.target.checked)} className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]" />
               <span>Use as my official website or channel<span className="mt-1 block text-xs text-[var(--text-secondary)]">This link will appear publicly after you create your Space.</span></span>
@@ -971,7 +918,7 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
             {error && <p role="alert" className="text-sm text-[var(--text-primary)]">{error}</p>}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button onClick={() => setShowLinkModal(false)} className="px-4 py-2 text-[14px] text-[var(--text-secondary)]">Cancel</button>
-              <button onClick={handleAddLink} disabled={addingSource || !inputUrl} className="px-5 py-2.5 text-[14px] bg-[var(--accent-solid)] text-[var(--accent-on-solid)] rounded-xl font-medium border border-black">Add Link</button>
+              <button onClick={handleAddLink} disabled={addingSource || !hasLinkTarget(inputUrl)} className="px-5 py-2.5 text-[14px] bg-[var(--accent-solid)] text-[var(--accent-on-solid)] rounded-xl font-medium border border-black">Add Link</button>
             </div>
           </Dialog.Content>
         </Dialog.Root>

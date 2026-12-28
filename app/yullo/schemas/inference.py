@@ -4,6 +4,7 @@ from uuid import UUID
 from app.yullo.schemas.spaces import SUBSPACE_DESCRIPTION_LIMIT, SubspaceFields
 
 class SpaceChatProfile(BaseModel):
+    aura_instructions: str = Field(default="", max_length=1000, exclude=True, repr=False)
     subspace_fields: SubspaceFields | None = None
     name: str = Field(default='This Space', max_length=200)
     purpose: str = Field(default='', max_length=50)

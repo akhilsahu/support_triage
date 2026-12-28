@@ -71,6 +71,7 @@ export function IdentityFormScreen() {
         subspace_fields: identity.subspace_fields || undefined,
         purpose: identity.purpose,
         display_name: identity.display_name,
+        aura_instructions: identity.aura_instructions || '',
         description: identity.description || '',
         description_source: identity.description_source || null,
         description_prompt_version: identity.description_prompt_version || null,

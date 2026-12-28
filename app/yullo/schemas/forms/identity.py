@@ -56,6 +56,7 @@ class IdentityForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 class IdentityFormUpdate(BaseModel):
+    aura_instructions: str | None = Field(None, max_length=1000, repr=False)
     generate_missing_category: bool = True
     explore_discovery: StrictBool | None = None
     subspace_fields: SubspaceFields | None = None
@@ -79,6 +80,7 @@ class IdentityFormUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 class IdentityFormResponse(IdentityForm):
+    aura_instructions: str = Field("", max_length=1000, repr=False)
     explore_discovery: bool = False
     space_type: SpaceType = SpaceType.space
     type_label: Optional[str] = None

@@ -1,3 +1,4 @@
+import { AddSpaceLink } from '../components/AddSpaceLink';
 import { isSourceProcessing, SourceProcessingStatus } from '../components/SourceProcessingStatus';
 import type { SourceItem } from '../components/SourceUnderstandingCard';
 import { isAxiosError } from 'axios';
@@ -12,15 +13,13 @@ import { useYulloAppStore } from '../store/useYulloAppStore';
 import { ImageField } from '../forms/core/ImageField';
 import { formsApi } from '../api/forms';
 import { yulloOnboardingApi } from '../api/onboarding';
-import { CalendarDays, Clock3, MapPin, ArrowRight, Eye, Table, Database, SlidersHorizontal, Pencil, Camera } from 'lucide-react';
+import { CalendarDays, Clock3, MapPin, ArrowRight, Table, SlidersHorizontal, Pencil, Camera } from 'lucide-react';
 import { YulloAppHeader } from '../components/YulloAppHeader';
 import { Locations } from '../forms/Locations';
 import { BookingLinks } from '../forms/BookingLinks';
 import { Subspaces } from '../forms/subspaces/Subspaces';
 import { BeaconControl } from '../forms/beacon/BeaconForm';
-import { FullSpaceKnowledgePreviewModal } from '../components/FullSpaceKnowledgePreviewModal';
 import { UnifiedEntityManagerModal } from '../components/UnifiedEntityManagerModal';
-import { VectorChunksManagerModal } from '../components/VectorChunksManagerModal';
 import { getBaseDomain } from '../config';
 import { presentationAccent } from './appearance/presentation/themeTokens';
 import { SubspaceInfo } from '../forms/subspaces/SubspaceInfo';
@@ -32,10 +31,8 @@ export function SpaceDashboard() {
   const navigate = useNavigate();
   const ownerId = useYulloAppStore(state => state.user?.id);
   const [discoveryError, setDiscoveryError] = useState<{ spaceId: string; message: string } | null>(null);
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [publicationNotice, setPublicationNotice] = useState<{ spaceId?: string; error?: boolean; message: string } | null>(null);
   const [isEntityManagerOpen, setIsEntityManagerOpen] = useState(false);
-  const [isVectorChunksOpen, setIsVectorChunksOpen] = useState(false);
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
 
   const { data: identity, isLoading, error: identityError, refetch: retryIdentity } = useQuery({
@@ -324,29 +321,14 @@ export function SpaceDashboard() {
               {activeSource && <SourceProcessingStatus label={activeSource.stage || 'Reading your sources…'} />}
             </div>
             <div className="flex items-center gap-2 self-start md:self-auto">
+              {spaceId && <AddSpaceLink key={spaceId} spaceId={spaceId} />}
               <button 
                 onClick={() => setIsEntityManagerOpen(true)}
                 className="h-10 w-10 rounded-lg bg-[var(--surface-soft)] text-[var(--text-primary)] hover:bg-[var(--border)] border border-[var(--border)] transition-colors cursor-pointer flex items-center justify-center"
-                title="All Entities & Statuses (Sheets View)"
-                aria-label="All Entities & Statuses Sheet"
+                title="Explore knowledge"
+                aria-label="Explore knowledge"
               >
                 <Table className="w-4 h-4 text-emerald-500" />
-              </button>
-              <button 
-                onClick={() => setIsVectorChunksOpen(true)}
-                className="h-10 w-10 rounded-lg bg-[var(--surface-soft)] text-[var(--text-primary)] hover:bg-[var(--border)] border border-[var(--border)] transition-colors cursor-pointer flex items-center justify-center"
-                title="Vector Chunks & Embeddings (Sheets View)"
-                aria-label="Vector Chunks Sheet"
-              >
-                <Database className="w-4 h-4 text-sky-500" />
-              </button>
-              <button 
-                onClick={() => setIsPreviewOpen(true)}
-                className="h-10 w-10 rounded-lg bg-[var(--surface-soft)] text-[var(--text-primary)] hover:bg-[var(--border)] border border-[var(--border)] transition-colors cursor-pointer flex items-center justify-center"
-                title="Preview Full Space Knowledge"
-                aria-label="Preview Knowledge"
-              >
-                <Eye className="w-4 h-4 text-[var(--accent-ink,#3b82f6)]" />
               </button>
               <button 
                 onClick={() => navigate(`/yullo/spaces/${spaceId}/aura-knowledge`)}
@@ -420,35 +402,22 @@ export function SpaceDashboard() {
       </dialog>
       <Outlet />
 
-      <FullSpaceKnowledgePreviewModal
-        isOpen={isPreviewOpen}
-        onClose={() => setIsPreviewOpen(false)}
-        spaceName={identity?.display_name || 'Space Knowledge'}
-        slug={identity?.slug}
-        purpose={identity?.purpose}
-        category={identity?.category}
-        presence={identity?.presence}
-        website={identity?.website}
-        description={identity?.description}
-        logoUrl={identity?.logo_url}
-        sources={sources}
-      />
-
-      {spaceId && (
+      {spaceId && isEntityManagerOpen && (
         <UnifiedEntityManagerModal
-          isOpen={isEntityManagerOpen}
+          key={spaceId}
           onClose={() => setIsEntityManagerOpen(false)}
           spaceId={spaceId}
           spaceName={identity?.display_name || 'Space'}
-        />
-      )}
-
-      {spaceId && (
-        <VectorChunksManagerModal
-          isOpen={isVectorChunksOpen}
-          onClose={() => setIsVectorChunksOpen(false)}
-          spaceId={spaceId}
-          spaceName={identity?.display_name || 'Space'}
+          preview={{
+            slug: identity?.slug,
+            purpose: identity?.purpose,
+            category: identity?.category,
+            presence: identity?.presence,
+            website: identity?.website,
+            description: identity?.description,
+            logoUrl: identity?.logo_url,
+            sources,
+          }}
         />
       )}
     </div>

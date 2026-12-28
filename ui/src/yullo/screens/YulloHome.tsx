@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Plus, Trash2 } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, Plus } from 'lucide-react';
+import { SpaceList } from '../components/home/SpaceList';
 import { YulloCanvasNetwork } from '../components/YulloCanvasNetwork';
 import { Nearby } from '../components/home/Nearby';
 import { YulloAppHeader } from '../components/YulloAppHeader';
@@ -15,52 +15,15 @@ import { SectionComponents } from '../home/sectionRegistry';
 
 import { mapYulloHomeResponse } from '../home/apiAdapter';
 import { useYulloHome } from '../api/queries';
-import { formsApi } from '../api/forms';
-import type { HomeSpace } from '../home/types';
-
 // ─── Theme Management (Moved to YulloAppProviders) ───
 
 
 const activityDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-function SpaceRow({ space }: { space: HomeSpace }) {
-  const isDraft = space.status === 'draft';
-  const needsAttention = space.auraStatus === 'attention';
-  const count = space.conversationCount7d;
-  return (
-    <article className="border-b border-[var(--border)] py-4 last:border-0">
-      <Link to={`/yullo/spaces/${space.id}`} className="group flex items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-offset-4">
-        <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] font-semibold">
-          {space.avatarUrl ? <img src={space.avatarUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
-            : space.monogram || space.name.charAt(0)}
-        </div>
-        <div className="min-w-0 flex-1">
-          <h4 className="break-words text-base font-semibold group-hover:underline">{space.name}</h4>
-          <p className="break-words text-sm text-[var(--text-secondary)]">
-            {space.handle && space.handle !== '@undefined' && (space.handle.startsWith('@draft-') ? 'Address pending · ' : `${space.handle} · `)}
-            {isDraft ? 'Draft' : 'Live'}
-            {needsAttention && ' · Needs review'}
-          </p>
-          {space.description && <p className="line-clamp-1 text-sm text-[var(--text-secondary)]">{space.description}</p>}
-          {!isDraft && count != null && <p className="text-xs text-[var(--text-secondary)]">{count} {count === 1 ? 'chat' : 'chats'} in the last 7 days</p>}
-        </div>
-        <span className="flex shrink-0 items-center gap-1 text-sm text-[var(--text-secondary)]">
-          <span className="hidden sm:inline">{isDraft ? 'Continue setup' : 'Open Space'}</span>
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </span>
-      </Link>
-    </article>
-  );
-}
-
 export const YulloHome = () => {
   const accountName = useYulloAppStore(state => state.user?.full_name?.trim() || 'You');
   const [showAllAttention, setShowAllAttention] = useState(false);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
-  const [deleteTargetSpace, setDeleteTargetSpace] = useState<HomeSpace | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteFailure, setDeleteFailure] = useState('');
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
 
   const location = useLocation();
@@ -72,7 +35,6 @@ export const YulloHome = () => {
     document.title = `${yulloConfig.nomenclature.title} — Home`;
   }, []);
 
-  useEffect(() => { setDeleteFailure(''); }, [deleteTargetSpace?.id]);
 
   if (error) {
     return (
@@ -373,11 +335,7 @@ export const YulloHome = () => {
                         <h3 className="text-[15px] font-[Satoshi] font-semibold text-[var(--text-primary)] uppercase tracking-wider mb-8">
                           Your Spaces
                         </h3>
-                        <div className="relative z-10 flex flex-col">
-                          {data.spaces.map(space => (
-                            <SpaceRow key={space.id} space={space} />
-                          ))}
-                        </div>
+                        <SpaceList key={rawData?.account.id} spaces={data.spaces} onRemoved={() => setSelectedSpaceId(null)} />
 
                         <button
                           type="button"
@@ -450,105 +408,6 @@ export const YulloHome = () => {
           <Nearby key={rawData?.account.id} />
         </main>
       </div>
-
-      {/* Interactive Modal for Space Archiving or Complete Deletion */}
-      <AnimatePresence>
-        {deleteTargetSpace && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-            onClick={() => setDeleteTargetSpace(null)}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md bg-[var(--surface)] border border-[var(--border)] p-6 rounded-2xl shadow-2xl text-[var(--text-primary)] font-[Instrument_Sans]"
-            >
-              <div className="flex items-center gap-3 mb-4">
-                <div className="p-2.5 bg-[var(--surface-soft)] rounded-xl text-[var(--critical)]">
-                  <Trash2 className="w-5 h-5" />
-                </div>
-                <h3 className="font-[Satoshi] text-[20px] font-semibold text-[var(--text-primary)]">
-                  Remove "{deleteTargetSpace.name}"?
-                </h3>
-              </div>
-
-              <p className="text-[15px] text-[var(--text-secondary)] leading-relaxed mb-6">
-                Choose whether to archive this Space (hides it from your Home dashboard while preserving data) or delete it completely.
-              </p>
-
-              <div className="flex flex-col gap-3">
-                {deleteFailure && <p role="alert" className="text-sm text-[var(--attention)]">{deleteFailure} <Link to={`/yullo/spaces/${deleteTargetSpace.id}#subspaces`} className="underline">Manage subspaces</Link></p>}
-                <button
-                  disabled={isDeleting}
-                  onClick={async () => {
-                    setIsDeleting(true);
-                    setDeleteFailure('');
-                    try {
-                      await formsApi.archiveOrDelete(deleteTargetSpace.id, 'archive');
-                      setSelectedSpaceId(null);
-                      setDeleteTargetSpace(null);
-                      queryClient.invalidateQueries({ queryKey: ['yullo-home'] });
-                      queryClient.invalidateQueries({ queryKey: ['yullo-space-hierarchy'] });
-                    } catch (err: any) {
-                      setDeleteFailure(err.response?.status === 409 ? 'Detach subspaces before removing this Space.' : 'Could not archive this Space. Please try again.');
-                      console.error('Failed to archive space:', err);
-                    } finally {
-                      setIsDeleting(false);
-                    }
-                  }}
-                  className="w-full py-3 px-4 bg-[var(--accent-solid)] text-[var(--accent-on-solid)] hover:opacity-90 font-medium text-[15px] rounded-xl transition-colors text-left flex items-center justify-between group border border-transparent"
-                >
-                  <div>
-                    <div className="font-semibold text-[15px] text-[var(--accent-on-solid)]">Archive Space</div>
-                    <div className="text-[13px] text-[var(--accent-on-solid)] opacity-80 font-normal">Disappears from your Home dashboard</div>
-                  </div>
-                  <ArrowRight className="w-4 h-4 opacity-60 group-hover:opacity-100 transition-opacity" />
-                </button>
-
-                <button
-                  disabled={isDeleting}
-                  onClick={async () => {
-                    setIsDeleting(true);
-                    setDeleteFailure('');
-                    try {
-                      await formsApi.archiveOrDelete(deleteTargetSpace.id, 'delete');
-                      setSelectedSpaceId(null);
-                      setDeleteTargetSpace(null);
-                      queryClient.invalidateQueries({ queryKey: ['yullo-home'] });
-                      queryClient.invalidateQueries({ queryKey: ['yullo-space-hierarchy'] });
-                    } catch (err: any) {
-                      setDeleteFailure(err.response?.status === 409 ? 'Detach subspaces before removing this Space.' : 'Could not delete this Space. Please try again.');
-                      console.error('Failed to delete space:', err);
-                    } finally {
-                      setIsDeleting(false);
-                    }
-                  }}
-                  className="w-full py-3 px-4 bg-[var(--critical)]/10 hover:bg-[var(--critical)]/20 text-[var(--critical)] font-medium text-[15px] rounded-xl transition-colors text-left flex items-center justify-between border border-[var(--critical)]/20"
-                >
-                  <div>
-                    <div className="font-semibold text-[15px]">Delete Completely</div>
-                    <div className="text-[13px] opacity-80 font-normal">Permanently removes all space data</div>
-                  </div>
-                  <Trash2 className="w-4 h-4 opacity-80" />
-                </button>
-
-                <button
-                  disabled={isDeleting}
-                  onClick={() => setDeleteTargetSpace(null)}
-                  className="w-full py-2.5 px-4 text-[14px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors mt-1 text-center"
-                >
-                  Cancel
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 };

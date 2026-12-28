@@ -1,5 +1,6 @@
 import { yulloApiClient } from '../../api/client';
 import type { QuickSpaceContext } from '../../api/spaces';
+import { AuraInstructions } from './AuraInstructions';
 import { ImageField } from '../core/ImageField';
 import { DetailFields, emptySubspaceFields, subspaceFieldsSchema } from '../subspaces/DetailFields';
 import { OverviewMarkdown } from '../subspaces/OverviewMarkdown';
@@ -90,6 +91,7 @@ export const identitySchema = z.object({
     .optional()
     .nullable()
     .or(z.literal('')),
+  aura_instructions: z.string().max(1000).optional(),
   logo_url: z.string().optional().nullable().or(z.literal('')),
   expected_revision: z.number().int().optional(),
 });
@@ -797,6 +799,9 @@ interface IdentityChatMessage {
               )}
             </AnimatePresence>
           </section>
+
+          <AuraInstructions value={form.watch('aura_instructions') || ''}
+            onChange={value => form.setValue('aura_instructions', value, { shouldDirty: true })} />
 
           <section id="space-logo" tabIndex={-1} aria-label="Logo or photo" className="p-6 sm:p-7"><p className="mb-3 text-[13px] text-[var(--text-secondary)]">Displays on the public Space header and social cards.</p><ImageField cropLogo value={currentLogoUrl || ''} onChange={value => form.setValue('logo_url', value, { shouldDirty: true })} /></section>
 
