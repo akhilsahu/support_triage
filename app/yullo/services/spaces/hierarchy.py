@@ -186,6 +186,37 @@ def _event_timestamp(raw):
         return None
 
 
+def _live_child_of(parent):
+    return and_(
+        YulloSpace.parent_space_id == parent.id,
+        Space.owner_user_id == parent.owner_user_id, Space.product == "yullo",
+        Space.active.is_(True), Space.status == "live", YulloSpace.lifecycle_status == "live",
+    )
+
+
+async def recent_public_posts(db, space, extension):
+    """Read only public card fields at display time, never snapshot posts into a design."""
+    from app.yullo.schemas.appearance import RecentPost
+
+    if extension.parent_space_id is not None:
+        return []
+    path = await live_branch_path(db, space, extension)
+    if not path:
+        return []
+    description = YulloConfig.settings["identity"]["description"].as_string()
+    rows = await db.execute(
+        select(Space.id, Space.display_name, Space.slug, Space.logo_url, YulloSpace.published_at, func.left(description, 200))
+        .select_from(Space).join(YulloSpace, YulloSpace.space_id == Space.id)
+        .outerjoin(YulloConfig, YulloConfig.space_id == Space.id)
+        .where(_live_child_of(space), YulloSpace.space_type == SpaceType.posting)
+        .order_by(YulloSpace.published_at.desc().nulls_last(), Space.created_at.desc(), Space.id)
+        .limit(10)
+    )
+    return [RecentPost(id=post_id, title=name, url=f"{path}/{slug}", image_url=image,
+                       published_at=published, excerpt=excerpt or "")
+            for post_id, name, slug, image, published, excerpt in rows if slug]
+
+
 async def list_public_child_spaces(db, space_id, *, search="", starts_after=None, starts_before=None, limit=10, config, space_type: SpaceType | None = None, offset=0, undated_offset=0, timeframe: EventTimeframe = "all", window: EventWindow | None = None, sort_by="created_desc", time_zone: str = "UTC"):
     """Public direct-child listings only; child sources and private fields stay scoped."""
     from datetime import datetime, timezone, timedelta
@@ -229,9 +260,7 @@ async def list_public_child_spaces(db, space_id, *, search="", starts_after=None
         return {"status": "unavailable", "subspaces": []}
     statement = select(Space, YulloConfig, YulloSpace).join(YulloSpace, YulloSpace.space_id == Space.id).outerjoin(
         YulloConfig, YulloConfig.space_id == Space.id,
-    ).where(YulloSpace.parent_space_id == space_id,
-            Space.owner_user_id == parent[0].owner_user_id, Space.product == "yullo",
-            Space.active.is_(True), Space.status == "live", YulloSpace.lifecycle_status == "live")
+    ).where(_live_child_of(parent[0]))
     if space_type is not None:
         statement = statement.where(YulloSpace.space_type == space_type)
     if search:

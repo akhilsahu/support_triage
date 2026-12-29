@@ -73,6 +73,7 @@ jobs:
     needs: [backend-tests, frontend-checks]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: Production
 
     env:
       SECRET_KEY:          ${{ secrets.SECRET_KEY }}
@@ -101,6 +102,9 @@ jobs:
       YULLO_WHATSAPP_OTP_LANGUAGE: ${{ secrets.YULLO_WHATSAPP_OTP_LANGUAGE || 'en_US' }}
       VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
       YULLO_VISUAL_SEARCH_ENABLED: ${{ vars.YULLO_VISUAL_SEARCH_ENABLED || 'false' }}
+      YULLO_AUTOMATION_OPERATOR_KEY: ${{ secrets.YULLO_AUTOMATION_OPERATOR_KEY }}
+      YULLO_AUTOMATION_OWNER_ID: ${{ vars.YULLO_AUTOMATION_OWNER_ID }}
+      YULLO_AUTOMATION_ENABLED: ${{ vars.YULLO_AUTOMATION_ENABLED || 'false' }}
 
     steps:
       - name: Deploy via SSH
@@ -120,7 +124,9 @@ jobs:
             FAST2SMS_API_KEY,FAST2SMS_OTP_ID,
             YULLO_WHATSAPP_ACCESS_TOKEN,YULLO_WHATSAPP_PHONE_NUMBER_ID,
             YULLO_WHATSAPP_OTP_TEMPLATE,YULLO_WHATSAPP_OTP_LANGUAGE,
-            VOYAGE_API_KEY,YULLO_VISUAL_SEARCH_ENABLED
+            VOYAGE_API_KEY,YULLO_VISUAL_SEARCH_ENABLED,
+            YULLO_AUTOMATION_OPERATOR_KEY,YULLO_AUTOMATION_OWNER_ID,
+            YULLO_AUTOMATION_ENABLED
           script: |
             set -e
             cd /var/www/support247
@@ -163,7 +169,15 @@ jobs:
               "YULLO_WHATSAPP_OTP_LANGUAGE=${YULLO_WHATSAPP_OTP_LANGUAGE:-en_US}" \
               "VOYAGE_API_KEY=${VOYAGE_API_KEY}" \
               "YULLO_VISUAL_SEARCH_ENABLED=${YULLO_VISUAL_SEARCH_ENABLED:-false}" \
+              "YULLO_AUTOMATION_ENABLED=${YULLO_AUTOMATION_ENABLED:-false}" \
               > .env
+            # Append optional bot settings only when set so empty strings do not fail Pydantic UUID/min_length validation.
+            if [ -n "${YULLO_AUTOMATION_OPERATOR_KEY}" ]; then
+              printf 'YULLO_AUTOMATION_OPERATOR_KEY=%s\n' "${YULLO_AUTOMATION_OPERATOR_KEY}" >> .env
+            fi
+            if [ -n "${YULLO_AUTOMATION_OWNER_ID}" ]; then
+              printf 'YULLO_AUTOMATION_OWNER_ID=%s\n' "${YULLO_AUTOMATION_OWNER_ID}" >> .env
+            fi
             cd ui && npm ci --prefer-offline && NODE_OPTIONS="--max-old-space-size=4096" npm run build && cd ..
             docker compose -f deploy/docker-compose.prod.yml --env-file .env build api
             docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --wait postgres redis

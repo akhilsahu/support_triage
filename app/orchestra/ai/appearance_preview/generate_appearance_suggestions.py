@@ -1,30 +1,29 @@
 from __future__ import annotations
 
-import json
-import logging
-import re
 import asyncio
 import base64
 import io
+import json
+import logging
+import re
 from collections import Counter
 from uuid import UUID
 
 from fastapi import HTTPException
+from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .category import category_brief
-from app.orchestra.ai.prompts.yullo.industry import with_guidance
 from app.core.llm_provider import get_async_openai_clients
 from app.models.space import Space
 from app.models.yullo_config import YulloConfig
 from app.models.yullo_space import YulloSpace
 from app.models.yullo_space_entity import YulloSpaceEntity
+from app.orchestra.ai.appearance_preview.prompts import ASSISTANT_SYSTEM_PROMPT as SYSTEM_PROMPT
+from app.orchestra.ai.ingestion.storage import materialize
+from app.orchestra.ai.prompts.yullo.industry import with_guidance
 from app.yullo.config.appearance import get_appearance_runtime_config
 from app.yullo.models.appearance_asset import YulloAppearanceAsset
-from PIL import Image, ImageOps
-from app.orchestra.ai.ingestion.storage import materialize
-from app.yullo.schemas.forms.identity import validate_logo_url
 from app.yullo.schemas.appearance import (
     AppearanceCandidateResponse,
     AppearanceCommandRequest,
@@ -33,15 +32,16 @@ from app.yullo.schemas.appearance import (
     PresentationSource,
     SpacePresentationConfig,
 )
+from app.yullo.schemas.forms.identity import validate_logo_url
+
+from .category import category_brief
 
 logger = logging.getLogger(__name__)
-
-from app.orchestra.ai.appearance_preview.prompts import ASSISTANT_SYSTEM_PROMPT as SYSTEM_PROMPT
 
 
 async def _appearance_context(
     db: AsyncSession, *, user_id: UUID, space_id: UUID,
-    include_image: bool = False, hero_asset_id: UUID | None = None, artwork_source: str = "auto",
+    direct_creator: bool = False, include_image: bool = False, hero_asset_id: UUID | None = None, artwork_source: str = "auto",
 ) -> dict:
     row = (
         await db.execute(
@@ -81,15 +81,24 @@ async def _appearance_context(
         selected_asset = next((asset for asset in assets if asset.id == hero_asset_id), None)
         reference_image = await _reference_image(space.logo_url, selected_asset)
     style = None
+    creator_evidence = {}
     if include_image and artwork_source != "none" and get_appearance_runtime_config().assistant_image_enabled:
-        from app.orchestra.ai.appearance_preview.visual_style import creator_visual_style
         from app.orchestra.ai.appearance_preview.catalog import visual_works
+        from app.orchestra.ai.appearance_preview.visual_style import creator_visual_style
         works = [] if artwork_source == "uploads" else await visual_works(db, space_id)
         if artwork_source in {"instagram", "links"}:
             works = [work for work in works if work["instagram"] == (artwork_source == "instagram")]
         uploads = assets if artwork_source in {"uploads", "auto"} else []
-        style = await creator_visual_style(works, uploads, get_appearance_runtime_config())
+        runtime = get_appearance_runtime_config()
+        direct = (direct_creator and runtime.design_tools_enabled and not yullo_space.parent_space_id
+                  and (yullo_space.purpose or space.purpose) == "creator")
+        style = await creator_visual_style(works, uploads, runtime, contact_sheet=direct)
+        if direct:
+            creator_evidence["workTitles"] = [w["title"] for w in works[:8]]
+            if style and (sheet := style.pop("contactSheet", None)):
+                creator_evidence["contactSheet"] = sheet
     return {
+        **creator_evidence,
         "artworkVisualStyle": style,
         "referenceImage": reference_image,
         "space": {
@@ -191,12 +200,16 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
     system = with_guidance(SYSTEM_PROMPT, "appearance", category=space.get("category"),
                            description=space.get("description"), name=space.get("name"))
     reference_image = context.pop("referenceImage", None)
+    sheet = context.pop("contactSheet", None)
+    if "workTitles" in context:
+        from .layouts.creator import DIRECTION_PROMPT
+        system += "\n" + DIRECTION_PROMPT
     payload = {**payload, "context": context}
     message = json.dumps(payload, separators=(",", ":"))
-    user_content = [
-        {"type": "text", "text": message},
-        {"type": "image_url", "image_url": {"url": reference_image, "detail": "low"}},
-    ] if reference_image else message
+    pictures = [pic for pic in (reference_image, sheet) if pic]
+    user_content = [{"type": "text", "text": message}] + [
+        {"type": "image_url", "image_url": {"url": pic, "detail": "low"}} for pic in pictures
+    ] if pictures else message
     for provider_name, client, model in clients:
         try:
             response = await client.chat.completions.create(
@@ -226,7 +239,7 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
             # can omit newer display controls, so retain their current values too.
             current = SpacePresentationConfig.model_validate(payload["currentConfig"])
             retained = {name: getattr(current, name) for name in (
-                "reply_style", "keep_design", "keep_sections", "artwork_source", "manual_section_order",
+                "reply_style", "dynamic_posts", "keep_design", "keep_sections", "artwork_source", "manual_section_order",
             )}
             if payload.get("mode") == "command":
                 roots = {
@@ -316,7 +329,14 @@ async def recommend_appearance(
     runtime = get_appearance_runtime_config()
     shared = []
     chosen = None
-    context = await _appearance_context(db, user_id=user_id, space_id=space_id, include_image=True, hero_asset_id=current.hero.asset_id, artwork_source=current.artwork_source)
+    direct_creator = (mode in {"initial", "rebuild"} and not current.keep_design
+                      and not current.keep_sections and not current.manual_section_order
+                      and current.presentation_source != PresentationSource.owner
+                      and not any(getattr(current, k) and getattr(current, k) != current.sampled_colors.get(k)
+                                  for k in ("background_color", "accent_color", "halo_color")))
+    context = await _appearance_context(db, user_id=user_id, space_id=space_id, include_image=True,
+                                        direct_creator=direct_creator, hero_asset_id=current.hero.asset_id,
+                                        artwork_source=current.artwork_source)
     # Older drafts stored the selected document before a cover placement existed.
     reader = current.reader
     legacy_reader = bool(reader and len(reader.ids) == 1 and reader.featured is None)
@@ -329,8 +349,8 @@ async def recommend_appearance(
             {"id": row["id"], "kind": "image", "title": row["title"]} for row in context["eligibleAssets"]
         ]
     if mode in {"initial", "rebuild"}:
-        from .persistence import collect_preview_facts
         from .layouts.payment_card import CARD_LAYOUT, GUIDANCE, matches_product
+        from .persistence import collect_preview_facts
         facts = await collect_preview_facts(db, space_id)
         context["contentInventory"] = [{"subject": str(f["subject"])[:100], "label": str(f["label"])[:100]}
                                        for f in facts[:48]]
@@ -357,6 +377,9 @@ async def recommend_appearance(
                                          if chosen else None)
     payload = {"mode": mode, "context": context, "currentConfig": current.model_dump(mode="json", by_alias=True),
                "allowedValues": _allowed_values()}
+    if "workTitles" in context:
+        from .layouts.creator import DIRECTIONS
+        payload["allowedValues"]["sectionVariants"].extend(DIRECTIONS)
     brief = category_brief(context["space"]["category"], context["space"]["description"], context["space"]["name"])
     if brief and brief.plot_cards and mode in {"initial", "rebuild"}:
         from app.orchestra.ai.appearance_preview.persistence import collect_preview_facts
@@ -367,7 +390,7 @@ async def recommend_appearance(
     try:
         candidate = await _complete(payload)
     except HTTPException as exc:
-        if exc.status_code != 503 or not (style or chosen):
+        if exc.status_code != 503 or not (style or chosen or "workTitles" in context):
             raise
         candidate = AppearanceCandidateResponse(config=current, explanation='', changedPaths=[])
     if chosen:
@@ -386,6 +409,18 @@ async def recommend_appearance(
                 "hero": config.hero.model_copy(update={"asset_id": None}),
             })
         candidate = candidate.model_copy(update={"config": config})
+    if "workTitles" in context:
+        from .layouts.creator import apply_direction, profile_direction
+        direction = profile_direction(candidate.config, context["space"])
+        if direction:
+            design = apply_direction(candidate.config, direction, style)
+            paths = {field.alias or name for name, field in SpacePresentationConfig.model_fields.items()
+                     if getattr(design, name) != getattr(current, name)}
+            return candidate.model_copy(update={
+                "config": design, "changed_paths": sorted(paths),
+                "explanation": f"Chose a {direction} layout for this profile." +
+                               (" Colors come from your artwork." if style else ""),
+            })
     if not style:
         return candidate
     # Measured colors also work when the optional style provider is offline.
@@ -447,7 +482,8 @@ async def rebuild_space_layout(
     initialize: bool = False,
 ):
     from app.orchestra.ai.appearance_preview.persistence import (
-        get_appearance, generate_appearance_preview,
+        generate_appearance_preview,
+        get_appearance,
         get_live_appearance_preview,
     )
     from app.yullo.schemas.appearance_preview import (
@@ -564,7 +600,7 @@ async def rebuild_space_layout(
         })
         # Only the owner can change rebuild preferences.
         candidate_config = candidate_config.model_copy(update={
-            "keep_design": False, "keep_sections": current.keep_sections, "artwork_source": current.artwork_source,
+            "dynamic_posts": current.dynamic_posts, "keep_design": False, "keep_sections": current.keep_sections, "artwork_source": current.artwork_source,
             "manual_section_order": current.manual_section_order,
         })
         if current.manual_section_order:
@@ -732,6 +768,22 @@ async def rebuild_space_layout(
             "sections": sorted(candidate_config.sections, key=lambda section: order.get(section.type.value, 2)),
             "landing_emphasis": LandingEmphasis.visual if brief.section == "portfolio" else LandingEmphasis.balanced,
         })
+
+    if ((initialize or force) and not space.is_subspace and not current.keep_design and current.hero.visible
+            and not current.keep_sections and not current.manual_section_order
+            and current.presentation_source != PresentationSource.owner
+            and current.artwork_source in {"auto", "uploads"} and not current.hero.asset_id
+            and not current.reader and not current.background_color and not current.accent_color and not current.halo_color):
+        from .design_tools import direct_gallery
+
+        try:
+            async with db.begin_nested():
+                reviewed = await direct_gallery(db, space, candidate_config, preview_content)
+            if reviewed:
+                candidate_config, preview_content = reviewed
+                explanation = "Reviewed the layout and illustrations against your published content."
+        except Exception as exc:
+            logger.warning("appearance.gallery_review_unavailable", extra={"error_type": type(exc).__name__})
 
     if not explanation:
         explanation = f"Generated {candidate_config.theme_preset.capitalize()} layout with {len(preview_content.sections)} content sections from Space knowledge."

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.yullo.services.sources.resources import gallery_videos, has_pending_sources, only_unreadable_links, reader_resources
-from app.yullo.services.spaces.hierarchy import upcoming_public_child_events
+from app.yullo.services.spaces.hierarchy import recent_public_posts, upcoming_public_child_events
 from app.yullo.schemas.spaces import saved_type_label
 from app.models.space import Space
 from app.models.yullo_config import YulloConfig
@@ -199,6 +199,7 @@ async def get_appearance(
     from app.orchestra.ai.appearance_preview.renderengine.dining import dining_media
     summary.dining_media = await dining_media(db, space_id, managed=managed)
     summary.gallery_videos = await gallery_videos(db, space_id)
+    summary.recent_posts = await recent_public_posts(db, space, yullo_space)
     summary.upcoming_events = await upcoming_public_child_events(
         db, space_id, parent_slug=space.slug, is_subspace=yullo_space.parent_space_id is not None,
     )

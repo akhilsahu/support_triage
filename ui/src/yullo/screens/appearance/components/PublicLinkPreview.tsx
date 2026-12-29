@@ -94,6 +94,7 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
     bookingLinks: space.bookingLinks,
     diningMedia: space.diningMedia,
     galleryVideos: space.galleryVideos,
+    recentPosts: space.recentPosts,
     upcomingEvents: space.upcomingEvents,
     pageDetails: space.pageDetails,
     subspaceFields: space.subspaceFields,

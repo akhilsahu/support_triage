@@ -8,7 +8,7 @@ import { Link } from 'react-router-dom';
 import { useYulloSignOut } from '../hooks/useYulloSignOut';
 import { formsApi } from '../api/forms';
 
-export function YulloAppHeader({ spaceId, homeView }: { spaceId?: string; homeView?: "home" | "activity" }) {
+export function YulloAppHeader({ spaceId, homeView }: { spaceId?: string; homeView?: "home" | "activity" | "nearby" }) {
 
   const { data: identity } = useQuery({
     queryKey: ['identity', spaceId],
@@ -16,23 +16,26 @@ export function YulloAppHeader({ spaceId, homeView }: { spaceId?: string; homeVi
     enabled: !!spaceId,
   });
 
+  const headerGroup = homeView ? 'flex items-center gap-1.5 sm:gap-3 md:gap-6' : 'flex items-center gap-3 md:gap-6';
   const hierarchy = useSpaceHierarchy();
   const ancestors = spaceBranch(hierarchy.data ?? [], spaceId).slice(0, -1);
 
   return (
-    <header className="relative z-[60] flex items-center justify-between h-16 px-4 md:h-[72px] md:px-8 bg-[var(--canvas)] border-b border-[var(--border)]">
-      <div className="flex items-center gap-3 md:gap-6">
+    <header className={`relative z-[60] flex items-center justify-between h-16 ${homeView ? 'px-2 sm:px-4' : 'px-4'} md:h-[72px] md:px-8 bg-[var(--canvas)] border-b border-[var(--border)]`}>
+      <div className={headerGroup}>
         <div className="text-[20px] font-black tracking-tight text-[var(--text-primary)]">
           YULLO
         </div>
         <div className="hidden h-4 w-px bg-[var(--border)] sm:block" />
-        <nav aria-label="Workspace" className={`${homeView ? 'flex' : 'hidden sm:flex'} items-center gap-3 text-sm font-[Instrument_Sans] font-medium`}>
+        <nav aria-label="Workspace" className={`${homeView ? 'flex' : 'hidden sm:flex'} items-center gap-2 text-xs sm:gap-3 sm:text-sm font-[Instrument_Sans] font-medium`}>
           <Link to="/yullo/home" aria-current={homeView === 'home' ? 'page' : undefined}
             className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-[current=page]:text-[var(--text-primary)]">
             Home
           </Link>
           {homeView && <Link to="/yullo/home?view=activity" aria-current={homeView === 'activity' ? 'page' : undefined}
             className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-[current=page]:text-[var(--text-primary)]">Activity</Link>}
+          {homeView && <Link to="/yullo/home?nearby=open" aria-current={homeView === 'nearby' ? 'page' : undefined}
+            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-[current=page]:text-[var(--text-primary)]">Nearby</Link>}
           {ancestors.map(parent => <React.Fragment key={parent.id}>
             <span className="text-[var(--text-muted)]">/</span>
             <a href={`/yullo/spaces/${parent.id}`} className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]">{parent.name}</a>
@@ -48,7 +51,7 @@ export function YulloAppHeader({ spaceId, homeView }: { spaceId?: string; homeVi
         </nav>
       </div>
 
-      <div className="flex items-center gap-3 md:gap-6">
+      <div className={headerGroup}>
         <ThemeMenu />
         <div className="hidden h-4 w-px bg-[var(--border)] sm:block" />
         

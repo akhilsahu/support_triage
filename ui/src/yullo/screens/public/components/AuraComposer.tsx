@@ -6,10 +6,12 @@ import { ArrowUp } from 'lucide-react'
 interface AuraComposerProps {
   onSend: (text: string) => void
   disabled?: boolean
+  placeholder?: string
+  maxLength?: number
   photos?: { key: string; src: string }[]
 }
 
-export function AuraComposer({ onSend, disabled, photos = [] }: AuraComposerProps) {
+export function AuraComposer({ onSend, disabled, photos = [], placeholder = 'Ask anything...', maxLength }: AuraComposerProps) {
   const [input, setInput] = useState('')
 
   const picker = useRef<HTMLDialogElement>(null)
@@ -59,7 +61,8 @@ export function AuraComposer({ onSend, disabled, photos = [] }: AuraComposerProp
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) handleSubmit(event)
           }}
           aria-label="Your message"
-          placeholder="Ask anything..."
+          placeholder={placeholder}
+          maxLength={maxLength}
           className="w-full bg-[var(--presentation-surface)] border border-[var(--presentation-border)] text-[var(--presentation-text)] placeholder:text-[var(--presentation-muted)] rounded-2xl py-4 pl-6 pr-14 focus:outline-none focus:ring-2 focus:ring-[var(--presentation-accent-soft)] focus:border-[var(--presentation-accent)] shadow-[0_2px_12px_rgba(0,0,0,0.04)] text-base disabled:opacity-50 transition-colors"
         />
         <button

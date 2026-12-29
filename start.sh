@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # start.sh — Starts all dev dependencies for support247_bobathon.
 #
+# ./start.sh all also starts both frontends and the bot worker.
 # What it does:
 #   1. Ensures Docker Desktop is running (macOS).
 #   2. Brings up postgres, redis, and adminer via docker-compose (idempotent).
@@ -106,6 +107,9 @@ start_api() {
   log "Press Ctrl+C to stop."
 
   cd "$PROJECT_ROOT"
+  if [[ "${1:-}" == "all" ]]; then
+    exec python -m automation_management.dev
+  fi
   exec uvicorn app.main:app \
     --host 0.0.0.0 \
     --port 8001 \
@@ -123,7 +127,7 @@ main() {
   start_docker_services
   wait_for_service "multiagent-postgres"
   wait_for_service "multiagent-redis"
-  start_api
+  start_api "$@"
 }
 
 main "$@"

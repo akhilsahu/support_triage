@@ -38,6 +38,7 @@ export interface PublicSpace {
   }>
   postReels?: Record<string, string>
   galleryVideos?: GalleryVideo[]
+  recentPosts?: { id: string; title: string; url: string; excerpt: string; imageUrl: string | null; publishedAt: string | null }[]
   upcomingEvents?: UpcomingEvent[]
   pageDetails?: { spaceType: string; typeLabel?: string | null; startsAt?: string | null; endsAt?: string | null; locationLabel?: string | null; locationUrl?: string | null; latitude?: number | null; longitude?: number | null; isRemote?: boolean } | null
   subspaceFields?: import('../../api/spaces').SubspaceFields | null

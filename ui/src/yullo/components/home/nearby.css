@@ -3,47 +3,65 @@
   color: var(--text-primary);
 }
 .yullo-nearby .nearby-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-}
-.yullo-nearby .nearby-compass {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 56px;
-  height: 56px;
+  position: relative;
+  overflow: hidden;
+  padding: clamp(20px, 4vw, 40px);
   border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
+  border-radius: 24px;
+  background: linear-gradient(110deg, var(--surface), color-mix(in srgb, #14b8a6 14%, var(--surface)));
 }
-.yullo-nearby .nearby-compass svg { transition: transform 450ms ease; }
-.yullo-nearby .nearby-heading:hover .nearby-compass svg { transform: rotate(25deg); }
-.yullo-nearby .nearby-toggle {
-  flex-shrink: 0;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  transition: border-color 180ms, background 180ms;
+.yullo-nearby .nearby-map {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 100%;
+  mask-image: linear-gradient(to right, transparent, black 40%);
+  pointer-events: none;
 }
-.yullo-nearby .nearby-toggle:hover { border-color: var(--accent); background: var(--accent-soft); }
-.yullo-nearby .nearby-chevron { transition: transform 250ms ease; }
 .yullo-nearby .nearby-browser { animation: nearby-reveal 350ms ease both; }
 .yullo-nearby .nearby-location-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 20px;
-  padding: 14px 18px;
-  margin-bottom: 24px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface-soft);
+  gap: 10px;
+  margin-top: 22px;
 }
-.yullo-nearby .nearby-location-bar > [role="status"] { flex-basis: 100%; margin: 0; }
-.yullo-nearby .nearby-locate { gap: 8px; }
+.yullo-app .yullo-nearby button.yullo-button:hover:not(:disabled) {
+  border-color: var(--yellow-button-border, var(--accent-solid));
+}
+.yullo-nearby .nearby-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 325px), 1fr));
+  gap: 14px;
+}
+.yullo-nearby .nearby-result {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 16px;
+  height: 100%;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  transition: border-color 180ms, transform 180ms;
+}
+.yullo-nearby .nearby-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 60px;
+  aspect-ratio: 1;
+  border-radius: 18px;
+  font: 700 26px Satoshi, sans-serif;
+  background: color-mix(in srgb, #14b8a6 22%, var(--surface));
+}
+.yullo-nearby li:nth-child(3n+2) .nearby-avatar { background: color-mix(in srgb, #a78bfa 25%, var(--surface)); }
+.yullo-nearby li:nth-child(3n) .nearby-avatar { background: color-mix(in srgb, #fb923c 25%, var(--surface)); }
+.yullo-nearby .nearby-avatar img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.yullo-nearby .nearby-beacon-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
 .yullo-nearby .nearby-scopes {
   display: flex;
   flex-wrap: wrap;
@@ -51,7 +69,7 @@
   width: fit-content;
   max-width: 100%;
   padding: 5px;
-  margin-bottom: 16px;
+
   border: 1px solid var(--border);
   border-radius: 15px;
   background: var(--surface-soft);
@@ -73,6 +91,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  border: 1px solid var(--yellow-button-border, var(--border-hover));
   background: var(--accent-solid);
 }
 .yullo-nearby .nearby-scope:focus-visible {
@@ -126,18 +145,24 @@
 }
 .yullo-nearby .nearby-organic-empty > svg { flex-shrink: 0; color: var(--text-secondary); }
 .yullo-nearby .nearby-beacon-card { transition: transform 220ms, border-color 220ms, box-shadow 220ms; }
-.yullo-nearby .nearby-result { transition: padding 200ms, background 200ms; border-radius: 12px; }
+
 @media (hover: hover) {
   .yullo-nearby .nearby-beacon-card:hover { transform: translateY(-4px); box-shadow: 0 12px 28px color-mix(in srgb, var(--text-primary) 8%, transparent); }
-  .yullo-nearby .nearby-result:hover { padding-inline: 12px; background: var(--surface-soft); }
+  .yullo-nearby .nearby-result:hover { border-color: var(--accent-ink); transform: translateY(-2px); }
 }
 @keyframes nearby-reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes nearby-signal { 0% { opacity: .3; transform: scale(.85); } 55% { opacity: 1; } 100% { opacity: .4; transform: scale(1); } }
+@media (max-width: 980px) {
+  .yullo-nearby .nearby-map { right: -90px; mask-image: linear-gradient(to right, transparent 35%, black 65%); }
+}
+@media (max-width: 760px) {
+  .yullo-nearby .nearby-map { opacity: .18; }
+}
 @media (max-width: 640px) {
-  .yullo-nearby .nearby-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
-  .yullo-nearby .nearby-compass { width: 44px; height: 44px; border-radius: 14px; }
-  .yullo-nearby .nearby-scope { padding-inline: 12px; }
-  .yullo-nearby .nearby-location-bar { padding: 12px; gap: 10px; }
+  .yullo-nearby .nearby-result { padding: 14px; gap: 12px; }
+  .yullo-nearby .nearby-avatar { width: 48px; }
+  .yullo-nearby .nearby-scope { padding-inline: 7px; font-size: 12px; }
+  .yullo-nearby .nearby-location-bar > button { flex: 1 0 auto; justify-content: center; }
   .yullo-nearby .nearby-beacon-empty { grid-template-columns: auto minmax(0, 1fr); padding: 18px 16px; gap: 12px; }
   .yullo-nearby .nearby-radar { width: 48px; height: 48px; }
   .yullo-nearby .nearby-empty-action { grid-column: 2; max-width: 100%; }
@@ -150,6 +175,6 @@
     animation: none !important;
     transition: none !important;
   }
-  .yullo-nearby .nearby-heading:hover .nearby-compass svg,
+  .yullo-nearby .nearby-result:hover,
   .yullo-nearby .nearby-beacon-card:hover { transform: none; }
 }

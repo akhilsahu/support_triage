@@ -19,6 +19,7 @@ class NearbyCandidate:
     area: NearbyArea
     is_remote: bool = False
     starts_at: datetime | None = None
+    logo_url: str | None = None
 
 
 def distance_km(origin: NearbyArea, target: NearbyArea) -> float | None:
@@ -36,9 +37,11 @@ def distance_km(origin: NearbyArea, target: NearbyArea) -> float | None:
 def rank_nearby(
     candidates: list[NearbyCandidate], origin: NearbyArea, request: NearbyRequest,
     *, radius_km: float, limit: int,
+    best: dict[str, tuple[tuple, NearbyItem]] | None = None,
 ) -> list[NearbyItem]:
     # Multiple locations compete for one Space slot; events keep their own identity.
-    best: dict[str, tuple[tuple, NearbyItem]] = {}
+    if best is None:
+        best = {}
     for candidate in candidates:
         distance = None if candidate.is_remote else distance_km(origin, candidate.area)
         same_country = bool(origin.country_code and origin.country_code == candidate.area.country_code)
@@ -82,8 +85,11 @@ def rank_nearby(
             space_name=candidate.space_name, slug=candidate.slug, title=candidate.title,
             tier=tier, area_label=label,
             distance_km=round(distance, 2) if distance is not None else None,
-            starts_at=candidate.starts_at,
+            starts_at=candidate.starts_at, logo_url=candidate.logo_url,
         )
         if candidate.id not in best or key < best[candidate.id][0]:
             best[candidate.id] = key, item
-    return [item for _, item in nsmallest(limit, best.values(), key=lambda pair: pair[0])]
+    winners = nsmallest(limit, best.values(), key=lambda pair: pair[0])
+    best.clear()
+    best.update((item.id, (key, item)) for key, item in winners)
+    return [item for _, item in winners]

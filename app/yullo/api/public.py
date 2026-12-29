@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.yullo.schemas.knowledge import VisitorReaderQuestion
 from app.core.database import get_db
-from app.yullo.services.spaces.hierarchy import live_branch_path, require_live_branch, upcoming_public_child_events
+from app.yullo.services.spaces.hierarchy import live_branch_path, recent_public_posts, require_live_branch, upcoming_public_child_events
 from app.yullo.schemas.spaces import saved_type_label
 from app.yullo.schemas.directory import PublicSpaceDirectory
 from app.models.space import Space
@@ -471,6 +471,9 @@ async def get_public_space(
         "id": str(space.id),
         "handle": space.slug,
         "galleryVideos": [film.model_dump(by_alias=True) for film in await gallery_videos(db, space.id)],
+        "recentPosts": [post.model_dump(mode="json", by_alias=True) for post in await recent_public_posts(
+            db, space, yullo_space,
+        )] if presentation.dynamic_posts else [],
         "upcomingEvents": [event.model_dump(mode="json") for event in await upcoming_public_child_events(
             db, space.id, parent_slug=space.slug, is_subspace=yullo_space.parent_space_id is not None,
         )],

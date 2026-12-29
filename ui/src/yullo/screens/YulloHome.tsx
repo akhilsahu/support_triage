@@ -27,7 +27,8 @@ export const YulloHome = () => {
   const navigate = useNavigate();
 
   const location = useLocation();
-  const activityView = new URLSearchParams(location.search).get('view') === 'activity';
+  const params = new URLSearchParams(location.search);
+  const activityView = params.get('view') === 'activity';
   const { data: rawData, error } = useYulloHome();
   const data = rawData ? mapYulloHomeResponse(rawData) : null;
 
@@ -36,11 +37,20 @@ export const YulloHome = () => {
   }, []);
 
 
+  if (params.get('nearby') === 'open') {
+    return (
+      <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)]">
+        <YulloAppHeader homeView="nearby" />
+        <main><Nearby /></main>
+      </div>
+    );
+  }
+
   if (error) {
     return (
       <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)] transition-colors duration-200">
+        <YulloAppHeader homeView={activityView ? 'activity' : 'home'} />
         <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)]">
-           <YulloAppHeader homeView={activityView ? 'activity' : 'home'} />
            <div className="mt-16 max-w-2xl">
              <h1 className="font-[Satoshi] text-[24px] font-medium text-[var(--critical)] mb-4">
                Unable to load your Home
@@ -63,8 +73,8 @@ export const YulloHome = () => {
   if (!data) {
     return (
       <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)] transition-colors duration-200">
+        <YulloAppHeader homeView={activityView ? 'activity' : 'home'} />
         <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)]">
-           <YulloAppHeader homeView={activityView ? 'activity' : 'home'} />
            <div className="mt-12 space-y-6 max-w-2xl opacity-40">
              <div className="h-8 w-48 bg-[var(--border)] rounded animate-pulse" />
              <div className="h-6 w-96 bg-[var(--border)] rounded animate-pulse mt-16" />
@@ -79,8 +89,8 @@ export const YulloHome = () => {
       item.title !== 'Activity occurred' && Number.isFinite(Date.parse(item.timestamp)));
     return (
       <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)]">
+        <YulloAppHeader homeView="activity" />
         <div className="mx-auto max-w-[1080px] px-[clamp(16px,5vw,72px)]">
-          <YulloAppHeader homeView="activity" />
           <main className="py-10">
             <h1 className="mb-5 font-[Satoshi] text-3xl font-semibold">Activity</h1>
             {activity.length ? <ul className="divide-y divide-[var(--border)]">
@@ -141,9 +151,7 @@ export const YulloHome = () => {
       </div>
 
       <div className="relative z-10 w-full">
-        <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)]">
-          <YulloAppHeader homeView={activityView ? 'activity' : 'home'} />
-        </div>
+        <YulloAppHeader homeView="home" />
 
         <main>
           {published && <section className="mx-auto max-w-[1080px] px-6 py-5 sm:px-12">
@@ -405,7 +413,6 @@ export const YulloHome = () => {
 
             </div>
           )}
-          <Nearby key={rawData?.account.id} />
         </main>
       </div>
     </div>

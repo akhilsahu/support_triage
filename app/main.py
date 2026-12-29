@@ -398,6 +398,11 @@ async def root():
     }
 
 
+# Mount the independent operator application outside the public API.
+from automation_management.be.main import app as management_app
+
+app.mount("/management", management_app)
+
 # Include API routers
 from app.yullo.api import home as yullo_home
 from app.yullo.api import beacon as yullo_beacon

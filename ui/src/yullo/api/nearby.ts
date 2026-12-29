@@ -31,6 +31,7 @@ export interface NearbyItem {
   slug: string;
   title: string;
   area_label: string;
+  logo_url?: string | null;
   tier: 'nearby' | 'city' | 'region' | 'country' | 'remote';
   distance_km: number | null;
   starts_at: string | null;

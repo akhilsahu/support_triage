@@ -3,6 +3,7 @@ import { PhotoQuestion } from './PhotoQuestion'
 import { useInView } from 'react-intersection-observer'
 import { GalleryFilm } from './GalleryFilm'
 import type { GalleryVideo, PublicSpace } from '../../../services/aura/types'
+import { RecentPosts } from './RecentPosts'
 import { UpcomingEvents } from './UpcomingEvents'
 import { CollectionReader, ReaderBook } from './CollectionReader'
 import { IdentityBlock } from './IdentityBlock'
@@ -373,7 +374,7 @@ function MockServices({
 }
 
 function MockPortfolioItem({
-  item,
+  item: original,
   index,
   film,
   reel,
@@ -387,6 +388,8 @@ function MockPortfolioItem({
 }) {
   const sectionEditor = useSectionEditor()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [failedImage, setFailedImage] = useState<string>()
+  const item = original.imageUrl && failedImage === original.imageUrl ? { ...original, imageUrl: null } : original
   const textOnly = !film && !item.imageUrl
   const isFeatured = !textOnly && index === 0
   const [isUploading, setIsUploading] = useState(false)
@@ -435,6 +438,7 @@ function MockPortfolioItem({
         <>
           <img
             src={item.imageUrl}
+            onError={() => { if (item.automaticImage && item.imageUrl) setFailedImage(item.imageUrl) }}
             alt={item.title}
             className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
@@ -862,6 +866,32 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
     onIdentityVisibilityChange(identityVisible)
   }, [identityVisible, onIdentityVisibilityChange])
 
+  const intro = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = intro.current
+    const hero = root?.querySelector<HTMLElement>('[data-profile-hero]')
+    const viewport = root?.parentElement
+    if (!root || !hero || !viewport || !['syllabus', 'exhibition', 'panorama'].includes(root.dataset.identityLayout || '')) return
+    // Measure inside Studio's frame, not the scaled editor. Compact once per viewport.
+    let size = ''
+    const review = () => {
+      const next = viewport.clientWidth + 'x' + viewport.clientHeight
+      if (size !== next) {
+        delete root.dataset.compactOpening
+        size = next
+      }
+      if (root.dataset.compactOpening || !viewport.clientHeight) return
+      if (hero.offsetHeight > viewport.clientHeight * .62 || hero.scrollWidth > root.clientWidth) {
+        root.dataset.compactOpening = 'true'
+      }
+    }
+    const observer = new ResizeObserver(review)
+    observer.observe(viewport)
+    observer.observe(hero)
+    review()
+    return () => { observer.disconnect(); delete root.dataset.compactOpening }
+  }, [presentation.sections, headerIdentity, heroAssetUrl])
+
   const openingPadding = {
     minimal: 'pt-4 md:pt-[min(20vh,60px)]',
     visual: 'pt-4 md:pt-[min(8vh,32px)]',
@@ -876,6 +906,8 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
     local: ['identity', 'location', 'featured'],
   }
   const priority = presentation.manualSectionOrder ? [] : priorityByEmphasis[presentation.landingEmphasis] || []
+  const recentPosts = presentation.dynamicPosts && !space.isSubspace && space.recentPosts?.length
+    ? <RecentPosts posts={space.recentPosts} /> : null
   const upcomingIndex = presentation.sections.filter(section => section.visible).findIndex(section => section.type === 'upcoming_events')
   const upcomingSection = presentation.sections.find(section => section.type === 'upcoming_events' && section.visible)
   const visibleSections = presentation.sections
@@ -934,8 +966,9 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
     : 'self-center mx-auto'
 
   return (
-    <div data-header-identity={headerIdentity || undefined} data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : headerIdentity ? 'pt-4' : openingPadding}`}>
+    <div ref={intro} data-identity-layout={space.isSubspace ? undefined : visibleSections.find(section => section.type === 'identity')?.variant} data-header-identity={headerIdentity || undefined} data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : headerIdentity ? 'pt-4' : openingPadding}`}>
       <CollectionReader space={space} leading />
+      {!visibleSections.some(section => section.type === 'identity') && recentPosts}
       {visibleSections.map((section, index) => {
         const renderSection = () => {
         const previewSection = previewContent?.sections.find(s => s.type === section.type)
@@ -955,6 +988,7 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
             <div
               key={section.type}
               ref={identityRef}
+              data-profile-hero=""
               className={`w-full ${sectionAlignSelf} ${
                 hasSideImage
                   ? 'aura-intro-side-hero grid min-w-0 grid-cols-1 items-center gap-4'
@@ -1024,6 +1058,12 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
               {section.visible ? renderSection() : <PlaceholderSection title={label} align={contentLayout}><div className="appearance-hidden-section">Hidden · Unhide to restore this section</div></PlaceholderSection>}
             </div>
           </SectionHeadingControls.Provider>
+        }
+        if (section.type === 'identity' && recentPosts) {
+          return <Fragment key={section.type}>
+            {renderSection()}
+            {recentPosts}
+          </Fragment>
         }
         return renderSection()
       })}

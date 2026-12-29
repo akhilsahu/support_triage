@@ -1,0 +1,368 @@
+import asyncio
+import secrets
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from pydantic import Field
+from sqlalchemy import Float, func, select
+
+from app.core.database import get_db
+from app.core.rate_limit import client_ip, enforce_rate_limit
+from app.models.space import Space
+from app.models.yullo_space import YulloSpace
+from app.yullo.services.spaces.hierarchy import lock_hierarchy
+
+from .config import PROFILES, Config, Draft, Kind, Settings, Strict
+from .models import Bot, Run
+from .profiles import setup_profile
+from .providers import SOURCES, discover, source_url
+from .publisher import dispatch, provision, publish
+from .worker import owned, queue
+
+router = APIRouter(tags=["Bot panel"])
+
+
+async def operator(request: Request, response: Response):
+    response.headers["Cache-Control"] = "private, no-store"
+    settings = Settings()
+    if not (settings.enabled and settings.owner_id and settings.operator_key):
+        raise HTTPException(404, "Bot panel unavailable")
+    expected = "Bearer " + settings.operator_key.get_secret_value()
+    if not secrets.compare_digest(
+        request.headers.get("authorization", "").encode(), expected.encode()
+    ):
+        await enforce_rate_limit("bot_login", client_ip(request), 10, 300)
+        raise HTTPException(401, "Invalid operator key")
+    return settings.owner_id
+
+
+@router.get("/")
+@router.get("/access")
+async def access(owner=Depends(operator)):
+    return {"enabled": True}
+
+
+class Create(Strict):
+    kind: Kind
+    handle: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{2,39}$")
+
+
+class Revision(Strict):
+    revision: int = Field(ge=1)
+
+
+class Update(Revision):
+    config: Config
+
+
+class Approval(Revision):
+    parent_revision: int = Field(ge=1)
+
+
+class Edit(Revision):
+    draft: Draft
+
+
+def check(obj, version):
+    if obj.revision != version:
+        raise HTTPException(409, "This changed. Refresh and try again.")
+
+
+async def target(bot_id: UUID, owner=Depends(operator), db=Depends(get_db)):
+    bot = await db.scalar(owned(owner).where(Bot.id == bot_id))
+    if not bot:
+        raise HTTPException(404, "Bot unavailable")
+    return bot
+
+
+async def lock(db, bot, data):
+    await db.refresh(bot, with_for_update=True)
+    check(bot, data.revision)
+
+
+def catalogue(bot):
+    return {
+        **SOURCES[bot.kind],
+        **{key: source_url(bot.kind, key) for key in bot.config["sources"]},
+    }
+
+
+def validate_sources(kind, sources):
+    try:
+        if len({source_url(kind, key) for key in sources}) == len(sources):
+            return
+    except ValueError:
+        pass
+    raise HTTPException(422, "Choose distinct, approved source pages.")
+
+
+def describe(bot, space, parent):
+    return dict(
+        id=bot.id,
+        kind=bot.kind,
+        name=space.display_name,
+        handle=space.slug,
+        active=bot.active,
+        revision=bot.revision,
+        next_run=bot.next_run,
+        config=bot.config,
+        parent_revision=parent.context_version,
+        live=space.status == "live",
+        designed=bool(parent.appearance_config),
+        sources=catalogue(bot),
+    )
+
+
+@router.get("/bots")
+async def bots(owner=Depends(operator), db=Depends(get_db)):
+    rows = await db.execute(
+        owned(owner)
+        .join(YulloSpace, YulloSpace.space_id == Bot.id)
+        .add_columns(Space, YulloSpace)
+        .order_by(Bot.kind)
+    )
+    return {
+        "profiles": {k: v[0] for k, v in PROFILES.items()},
+        "bots": [describe(*row) for row in rows],
+    }
+
+
+@router.post("/bots", status_code=201)
+async def create(
+    data: Create, background: BackgroundTasks, owner=Depends(operator), db=Depends(get_db)
+):
+    await lock_hierarchy(db, owner)
+    if await db.scalar(select(Bot.id).where(Bot.owner_id == owner, Bot.kind == data.kind)):
+        raise HTTPException(409, "This profile already exists.")
+    bot, jobs = await provision(db, owner, data.kind, data.handle)
+    await db.commit()
+    background.add_task(dispatch, jobs)
+    return {"id": bot.id}
+
+
+@router.post("/bots/{bot_id}/profile")
+async def complete_profile(
+    data: Approval, background: BackgroundTasks, bot=Depends(target), db=Depends(get_db)
+):
+    await lock(db, bot, data)
+    if bot.kind == "travel":
+        raise HTTPException(409, "The travel guide is already set up. Open Appearance to preview it.")
+    jobs = await setup_profile(db, bot, data.parent_revision)
+    bot.revision += 1
+    await db.commit()
+    background.add_task(dispatch, jobs)
+    return {"id": bot.id}
+
+
+class Booking(Approval):
+    url: str = Field(min_length=10, max_length=500)
+
+
+@router.post("/bots/{bot_id}/booking")
+async def add_booking(data: Booking, bot=Depends(target), db=Depends(get_db)):
+    from app.yullo.services.entities.contracts import EntityCommand
+    from app.yullo.services.entities.service import create_owner_entity
+
+    await lock(db, bot, data)
+    parent = await db.get(YulloSpace, bot.id, with_for_update=True)
+    if parent.context_version != data.parent_revision:
+        raise HTTPException(409, "Profile changed. Refresh before adding a booking link.")
+    link = await create_owner_entity(
+        db,
+        user_id=bot.owner_id,
+        space_id=bot.id,
+        command=EntityCommand(
+            entity_type="action",
+            identity_key="profile:booking",
+            is_public=True,
+            payload_json={
+                "label": "Book a session",
+                "kind": "booking",
+                "destination_url": data.url,
+                "relationship": "space_owner",
+            },
+        ),
+    )
+    bot.revision += 1
+    return {"id": link.id}
+
+
+@router.get("/bots/{bot_id}")
+async def details(bot=Depends(target), db=Depends(get_db)):
+    return describe(bot, await db.get(Space, bot.id), await db.get(YulloSpace, bot.id))
+
+
+@router.patch("/bots/{bot_id}")
+async def update(data: Update, bot=Depends(target), db=Depends(get_db)):
+    await lock(db, bot, data)
+    sources = data.config.sources
+    validate_sources(bot.kind, sources)
+    if data.config.interval_hours != bot.config["interval_hours"]:
+        bot.next_run = datetime.now(UTC) + timedelta(hours=data.config.interval_hours)
+    bot.config = data.config.model_dump()
+    bot.revision += 1
+    return {"revision": bot.revision}
+
+
+@router.get("/bots/{bot_id}/sources")
+async def sources(bot=Depends(target)):
+    return {"available": catalogue(bot), "selected": bot.config["sources"]}
+
+
+class AddSource(Revision):
+    url: str = Field(max_length=256)
+
+
+@router.post("/bots/{bot_id}/sources")
+async def add_source(data: AddSource, bot=Depends(target), db=Depends(get_db)):
+    await lock(db, bot, data)
+    sources = [data.url, *bot.config["sources"]]
+    if len(sources) > 15:
+        raise HTTPException(422, "Choose up to 15 sources.")
+    validate_sources(bot.kind, sources)
+    bot.config = {**bot.config, "sources": sources}
+    bot.revision += 1
+    return {"revision": bot.revision}
+
+
+@router.post("/bots/{bot_id}/sources/test")
+async def probe(bot=Depends(target)):
+    await enforce_rate_limit("managed_probe", str(bot.owner_id), 20, 3600)
+    try:
+        async with asyncio.timeout(30):
+            found = await discover(bot.kind, bot.config["sources"], set())
+    except Exception:
+        raise HTTPException(502, "Source unavailable.") from None
+    if not found:
+        raise HTTPException(404, "No usable material found.")
+    return found[0]
+
+
+@router.post("/bots/{bot_id}/run", status_code=202)
+async def run_once(data: Revision, bot=Depends(target), db=Depends(get_db)):
+    await enforce_rate_limit("managed_run", str(bot.id), 12, 3600)
+    await lock(db, bot, data)
+    await queue(db, bot, datetime.now(UTC), manual=True)
+    return {"state": "queued"}
+
+
+@router.post("/bots/{bot_id}/pause")
+async def pause(data: Revision, bot=Depends(target), db=Depends(get_db)):
+    await lock(db, bot, data)
+    bot.active = False
+    bot.revision += 1
+    for run in await db.scalars(
+        select(Run)
+        .where(Run.bot_id == bot.id, Run.state.in_(("running", "queued")))
+        .with_for_update()
+    ):
+        run.state, run.message, run.finished = "skipped", "Paused", datetime.now(UTC)
+    return {"revision": bot.revision}
+
+
+@router.post("/bots/{bot_id}/resume")
+async def resume(data: Revision, bot=Depends(target), db=Depends(get_db)):
+    await lock(db, bot, data)
+    bot.active = True
+    bot.revision += 1
+    return {"revision": bot.revision}
+
+
+@router.get("/bots/{bot_id}/runs")
+@router.get("/bots/{bot_id}/content")
+async def history(bot=Depends(target), db=Depends(get_db)):
+    rows = await db.execute(
+        select(Run, Space.slug)
+        .outerjoin(
+            Space,
+            (Space.id == Run.post_id)
+            & (Space.owner_user_id == bot.owner_id)
+            & (Space.product == "yullo")
+            & (Space.status == "live")
+            & Space.active.is_(True),
+        )
+        .where(Run.bot_id == bot.id)
+        .order_by((Run.state == "review").desc(), Run.created.desc())
+        .limit(100)
+    )
+    return [
+        dict(
+            id=r.id,
+            state=r.state,
+            created=r.created,
+            finished=r.finished,
+            message=r.message,
+            evidence=r.evidence,
+            draft=r.draft,
+            tokens=r.tokens,
+            model=r.model,
+            revision=r.revision,
+            post_id=r.post_id,
+            post_handle=slug,
+        )
+        for r, slug in rows
+    ]
+
+
+@router.get("/usage")
+async def usage(owner=Depends(operator), db=Depends(get_db)):
+    rows = await db.execute(
+        select(
+            Run.bot_id,
+            func.sum(Run.tokens),
+            func.count(Run.tokens),
+            func.sum(Run.evidence["estimated_usd"].astext.cast(Float)),
+        )
+        .where(Run.bot_id.in_(owned(owner).with_only_columns(Bot.id)))
+        .group_by(Run.bot_id)
+    )
+    return {
+        str(bot): {"tokens": tokens, "measured": count, "known_estimated_usd": cost}
+        for bot, tokens, count, cost in rows
+    }
+
+
+async def review(db, owner, run_id, data):
+    bot = await db.scalar(
+        owned(owner).join(Run, Run.bot_id == Bot.id).where(Run.id == run_id).with_for_update(of=Bot)
+    )
+    if not bot:
+        raise HTTPException(404, "Draft unavailable")
+    run = await db.get(Run, run_id, with_for_update=True)
+    check(run, data.revision)
+    if run.state != "review":
+        raise HTTPException(409, "Already reviewed.")
+    run.revision += 1
+    return bot, run
+
+
+@router.patch("/content/{run_id}")
+async def edit(run_id: UUID, data: Edit, owner=Depends(operator), db=Depends(get_db)):
+    _, run = await review(db, owner, run_id, data)
+    run.draft = data.draft.model_dump()
+    return {"revision": run.revision}
+
+
+@router.post("/content/{run_id}/reject")
+async def reject(run_id: UUID, data: Revision, owner=Depends(operator), db=Depends(get_db)):
+    _, run = await review(db, owner, run_id, data)
+    run.state = "rejected"
+    return {"state": run.state}
+
+
+@router.post("/content/{run_id}/approve")
+async def approve(
+    run_id: UUID,
+    data: Approval,
+    background: BackgroundTasks,
+    owner=Depends(operator),
+    db=Depends(get_db),
+):
+    await enforce_rate_limit("managed_publish", str(owner), 20, 3600)
+    bot, run = await review(db, owner, run_id, data)
+    if not bot.active:
+        raise HTTPException(409, "Resume before publishing.")
+    jobs = await publish(db, bot, run, data.parent_revision)
+    background.add_task(dispatch, jobs)
+    return {"post_id": run.post_id}

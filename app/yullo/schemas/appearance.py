@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal
 from uuid import UUID
@@ -116,6 +117,7 @@ class SpacePresentationConfig(StrictModel):
     background_color: str | None = Field(default=None, alias="backgroundColor", pattern=r"^#[0-9a-fA-F]{6}$")
     halo_color: str | None = Field(default=None, alias="haloColor", pattern=r"^#[0-9a-fA-F]{6}$")
     artwork_source: Literal["auto", "instagram", "uploads", "links", "none"] = Field(default="auto", alias="artworkSource")
+    dynamic_posts: bool = Field(default=False, alias="dynamicPosts")
     keep_design: bool = Field(default=False, alias="keepDesign")
     keep_sections: list[SectionType] = Field(default_factory=list, alias="keepSections", max_length=8)
     manual_section_order: bool = Field(default=False, alias="manualSectionOrder")
@@ -193,6 +195,15 @@ class SpacePageDetails(StrictModel):
     location_url: str | None = Field(default=None, alias="locationUrl")
 
 
+class RecentPost(StrictModel):
+    id: UUID
+    title: str
+    url: str
+    excerpt: str
+    image_url: str | None = Field(alias="imageUrl")
+    published_at: datetime | None = Field(alias="publishedAt")
+
+
 class UpcomingEvent(StrictModel):
     title: str
     url: str
@@ -226,6 +237,7 @@ class AppearanceSpaceSummary(StrictModel):
     reader_resources: list[ReaderResource] = Field(default_factory=list, alias="readerResources")
     gallery_videos: list[GalleryVideo] = Field(default_factory=list, alias="galleryVideos")
     preview_page_details: SpacePageDetails | None = Field(default=None, alias="previewPageDetails")
+    recent_posts: list[RecentPost] = Field(default_factory=list, alias="recentPosts")
     upcoming_events: list[UpcomingEvent] = Field(default_factory=list, alias="upcomingEvents")
     preview_booking_links: list[PreviewPageAction] = Field(default_factory=list, alias="previewBookingLinks")
     prompt_starters: list[str] = Field(default_factory=list, alias="promptStarters")

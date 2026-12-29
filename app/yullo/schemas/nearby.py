@@ -52,6 +52,7 @@ class NearbyItem(BaseModel):
     slug: str
     title: str
     area_label: str
+    logo_url: str | None = None
     tier: Literal["nearby", "city", "region", "country", "remote"]
     distance_km: float | None = None
     starts_at: datetime | None = None

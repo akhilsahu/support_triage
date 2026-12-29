@@ -42,8 +42,13 @@ async def browse_nearby(
         if origin:
             area = NearbyArea(**origin.model_dump(include=set(NearbyArea.model_fields)))
     try:
-        candidates = await load_candidates(db, now)
-        items = rank_nearby(candidates, area, request, radius_km=rules.radius_km, limit=rules.limit)
+        best, batch = {}, []
+        async for candidate in load_candidates(db, now, area, request, rules.radius_km):
+            batch.append(candidate)
+            if len(batch) == 256:
+                rank_nearby(batch, area, request, radius_km=rules.radius_km, limit=rules.limit, best=best)
+                batch.clear()
+        items = rank_nearby(batch, area, request, radius_km=rules.radius_km, limit=rules.limit, best=best)
     except Exception:
         logger.error("yullo_nearby_failed", extra={"user_id": str(user_id)})
         raise

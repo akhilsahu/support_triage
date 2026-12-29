@@ -18,6 +18,7 @@ export const presentationConfigSchema = z.object({
   backgroundColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
   haloColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
   artworkSource: z.enum(['auto', 'instagram', 'uploads', 'links', 'none']).optional(),
+  dynamicPosts: z.boolean().optional(),
   keepDesign: z.boolean().optional(),
   keepSections: z.array(sectionTypeSchema).max(8).optional(),
   manualSectionOrder: z.boolean().optional(),

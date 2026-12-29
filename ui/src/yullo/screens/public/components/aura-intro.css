@@ -314,3 +314,197 @@
   .dining-details[data-kind="products"] .dining-detail:has(dialog) { display: grid; grid-template-columns: 1.3fr 1fr; column-gap: 10px; }
   .dining-details[data-kind="products"] .dining-detail:has(dialog) > div:first-child { grid-row: span 2; }
 }
+
+/* Compact identity variants use the header avatar once. */
+.aura-intro:is([data-identity-layout="syllabus"],[data-identity-layout="panorama"],[data-identity-layout="exhibition"]) {
+  --presentation-section-gap: 2rem;
+}
+.aura-intro:is([data-identity-layout="syllabus"],[data-identity-layout="panorama"],[data-identity-layout="exhibition"]) .aura-identity-avatar {
+  display: none;
+}
+[data-identity-layout="exhibition"] [data-profile-hero] {
+  padding-block: clamp(1.5rem, 6cqi, 5rem);
+}
+[data-identity-layout="exhibition"] [data-profile-hero] h1 { margin-inline: auto; }
+[data-identity-layout="panorama"] [data-profile-hero] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1.25rem;
+}
+[data-identity-layout="panorama"] [data-profile-hero] > img {
+  width: 100%;
+  height: clamp(9rem, 24cqi, 17rem);
+  object-fit: cover;
+}
+[data-identity-layout="panorama"] h1 {
+  text-transform: uppercase;
+  font-style: italic;
+  line-height: 1;
+}
+[data-identity-layout="syllabus"] [data-profile-hero] {
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--presentation-border);
+}
+[data-identity-layout="syllabus"] [data-profile-hero] > img {
+  width: 100%;
+  height: clamp(8rem, 20cqi, 13rem);
+  object-fit: cover;
+}
+[data-identity-layout="syllabus"] .aura-portfolio-grid {
+  counter-reset: lesson;
+  grid-template-columns: 1fr;
+}
+[data-identity-layout="syllabus"] .aura-portfolio-grid .aura-portfolio-card:has(> img) {
+  counter-increment: lesson;
+  display: grid;
+  grid-template-columns: minmax(6rem, 28%) 1fr;
+  align-items: center;
+  text-align: left;
+  min-height: 10rem;
+  aspect-ratio: auto;
+  padding: 0;
+  grid-column: auto;
+  grid-row: auto;
+}
+[data-identity-layout="syllabus"] .aura-portfolio-card > img {
+  position: absolute;
+  width: 28%;
+  min-width: 6rem;
+  height: 100%;
+}
+[data-identity-layout="syllabus"] .aura-portfolio-card > img + div { display: none; }
+[data-identity-layout="syllabus"] .aura-portfolio-card:has(> img) .aura-portfolio-tools {
+  position: absolute;
+  inset: .5rem auto auto .5rem;
+  width: auto;
+}
+[data-identity-layout="syllabus"] .aura-portfolio-card:has(> img) > .absolute.right-2 {
+  top: auto;
+  right: auto;
+  bottom: .5rem;
+  left: .5rem;
+}
+[data-identity-layout="syllabus"] .aura-portfolio-card:has(> img) .aura-portfolio-caption {
+  grid-column: 2;
+  padding: clamp(.8rem, 2cqi, 1.5rem);
+  overflow-wrap: anywhere;
+}
+[data-identity-layout="syllabus"] .aura-portfolio-caption::before {
+  content: counter(lesson, decimal-leading-zero);
+  font: 600 .8rem monospace;
+  color: var(--presentation-accent-ink);
+}
+[data-identity-layout="syllabus"] .aura-portfolio-caption :is(h4,button) { color: var(--presentation-text); }
+[data-identity-layout="syllabus"] .aura-portfolio-caption p {
+  color: var(--presentation-muted);
+  display: block;
+  font-size: .95rem;
+  line-height: 1.5;
+}
+@container aura-intro (min-width: 38rem) {
+  [data-identity-layout="syllabus"] [data-profile-hero] {
+    grid-template-columns: 3fr 2fr;
+  }
+}
+@container aura-intro (min-width: 40.01rem) {
+  [data-identity-layout="panorama"] .aura-portfolio-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  [data-identity-layout="panorama"] .aura-portfolio-grid .aura-portfolio-card:has(> img) {
+    grid-column: auto;
+    grid-row: auto;
+    min-height: 0;
+    aspect-ratio: auto;
+    padding: 0;
+    justify-content: flex-start;
+  }
+  [data-identity-layout="panorama"] .aura-portfolio-card > img {
+    position: static;
+    aspect-ratio: 4/3;
+    height: auto;
+  }
+  [data-identity-layout="panorama"] .aura-portfolio-card > img + div { display: none; }
+  [data-identity-layout="panorama"] .aura-portfolio-card:has(> img) .aura-portfolio-tools {
+    position: absolute;
+    inset: .5rem .5rem auto;
+    width: auto;
+  }
+  [data-identity-layout="panorama"] .aura-portfolio-caption { padding: 1rem; }
+  [data-identity-layout="panorama"] .aura-portfolio-caption :is(h4,button) { color: var(--presentation-text); }
+  [data-identity-layout="panorama"] .aura-portfolio-caption p {
+    display: block;
+    color: var(--presentation-muted);
+    line-height: 1.5;
+  }
+}
+
+.aura-intro[data-compact-opening] [data-profile-hero] {
+  gap: .75rem;
+  padding-block: .75rem;
+  overflow-wrap: anywhere;
+}
+.aura-intro[data-compact-opening] [data-profile-hero] > img {
+  max-height: 22dvh;
+  object-fit: cover;
+}
+.aura-intro[data-compact-opening] [data-profile-hero] h1 {
+  font-size: clamp(1.5rem, 5cqi, 2.5rem);
+}
+[data-identity-layout="syllabus"] .aura-portfolio-grid .aura-portfolio-entry {
+  counter-increment: lesson;
+  grid-column: 1 / -1;
+}
+
+/* Creator direction changes framing only. Keep the original post order and controls. */
+[data-identity-layout="lookbook"] { --creator-frame: 4 / 5; --creator-gap: clamp(1rem, 2.5cqi, 2rem); }
+[data-identity-layout="streetwear"] { --creator-frame: 1; --creator-gap: .45rem; }
+[data-identity-layout="journey"] { --creator-frame: 3 / 2; --creator-gap: clamp(.9rem, 2cqi, 1.5rem); }
+[data-identity-layout="expedition"] { --creator-frame: 16 / 10; --creator-gap: .75rem; }
+:is([data-identity-layout="lookbook"], [data-identity-layout="streetwear"],
+    [data-identity-layout="journey"], [data-identity-layout="expedition"]) .aura-portfolio-grid {
+  gap: var(--creator-gap);
+  & .aura-portfolio-card:has(> img) {
+    grid-area: auto;
+    min-height: 0;
+    aspect-ratio: auto;
+    padding: 0;
+    justify-content: flex-start;
+    text-align: start;
+  }
+  & .aura-portfolio-card > img {
+    position: static;
+    width: 100%;
+    height: auto;
+    aspect-ratio: var(--creator-frame);
+  }
+  & .aura-portfolio-card > img + div { display: none; }
+  & .aura-portfolio-card:has(> img) .aura-portfolio-tools {
+    position: absolute;
+    inset: .5rem .5rem auto;
+    width: auto;
+  }
+  & .aura-portfolio-caption {
+    padding: clamp(.75rem, 1.6cqi, 1.25rem);
+    overflow-wrap: anywhere;
+  }
+  & .aura-portfolio-caption :is(h4, button) { color: var(--presentation-text); }
+  & .aura-portfolio-caption p { color: var(--presentation-muted); line-height: 1.5; }
+}
+[data-identity-layout="lookbook"] .aura-portfolio-caption { text-align: center; }
+[data-identity-layout="streetwear"] .aura-portfolio-caption h4 {
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+@container aura-intro (min-width: 40.01rem) {
+  [data-identity-layout="expedition"][data-gallery-layout="pairs"] .aura-portfolio-grid:has(> :last-child:nth-child(odd)) > .aura-portfolio-card:first-child:has(> img) {
+    grid-column: 1 / -1;
+    --creator-frame: 21 / 9;
+  }
+}
+@container aura-intro (max-width: 40rem) {
+  .aura-intro:is([data-identity-layout="journey"], [data-identity-layout="expedition"]) .aura-portfolio-grid[data-creator-feed] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

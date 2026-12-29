@@ -16,6 +16,7 @@ export interface AppearanceSpaceSummary {
   previewPageDetails?: PublicSpace['pageDetails']
   diningMedia?: PublicSpace['diningMedia']
   galleryVideos?: PublicSpace['galleryVideos']
+  recentPosts?: PublicSpace['recentPosts']
   upcomingEvents?: PublicSpace['upcomingEvents']
   previewBookingLinks?: { id: string; label: string; url: string; visibleOnPage: boolean }[]
   promptStarters?: string[]

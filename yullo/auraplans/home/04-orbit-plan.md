@@ -146,3 +146,13 @@ Create `orbit/registry.py:build_orbit_providers(config) -> tuple[OrbitProvider,.
 No Nearby input writer exists, so NullNearbyProvider returns []. No network graph/membership writer exists, so NullConnectionProvider returns []. No LLM fills these gaps. Enablement is `orbit.providers.pulse=true,momentum=true,nearby=false,connection=false`; enabled unavailable providers still return no fabricated data.
 
 Example: 8 distinct production sessions for S qualifies one pulse; all other owned Spaces below5 => one dominant pulse and no supporting items. A refresh with no new event produces the same ID. Hide Orbit via preference => no Orbit section; other sections can receive otherwise eligible candidates.
+
+Nearby navigation update. YulloHome and YulloAppHeader now use full-width Home, Activity and Nearby navigation. Nearby.tsx and nearby.css open discovery directly at /yullo/home?nearby=open, replacing the bottom toggle. Existing endpoints unchanged. Chromium checked 1444, 390 and 320px widths, navigation, delayed fetching and area picker using sample data. Real location results unverified.
+
+Nearby discovery revision (local). The Nearby schema, repository, ranking and service behind POST /home/nearby now shortlist locations and linked events with PostgreSQL, stream by Space and retain the best ten across 256-candidate batches. No Discoverable gate or migration. Nearby.tsx, NearbyMap.tsx, Beacons.tsx, nearby.css and the Nearby API type add a responsive illustrated header, optional Google Maps city lookup on request, Space logo cards and compact Beacons. Reach filters remain Beacon-only.
+
+Checked the full Home route with simulated results at 320, 390 and 1150px. Temporary PostgreSQL comparison with 1,200 synthetic Spaces and linked events matched the former top ten for GPS, city, country and no area. GPS passed 510 instead of 2,182 candidates to ranking. Broad country and remote searches can still scan many records. Real Google lookup, production load and deployment remain unverified.
+
+Nearby.tsx now shows the initial only for missing or failed logos. Chromium checked transparent, missing and broken sample logos.
+
+Nearby button consistency (local). Nearby.tsx uses YulloButton for location requests. nearby.css applies the shared theme border to active Beacon filters and preserves the yellow theme outline on hover. Type check passed. Browser visual check pending.
