@@ -105,6 +105,12 @@ jobs:
       YULLO_WHATSAPP_OTP_LANGUAGE: ${{ secrets.YULLO_WHATSAPP_OTP_LANGUAGE || 'en_US' }}
       VOYAGE_API_KEY: ${{ secrets.VOYAGE_API_KEY }}
       YULLO_VISUAL_SEARCH_ENABLED: ${{ vars.YULLO_VISUAL_SEARCH_ENABLED || 'false' }}
+      FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+      YULLO_SMTP_HOST: ${{ vars.YULLO_SMTP_HOST }}
+      YULLO_SMTP_PORT: ${{ vars.YULLO_SMTP_PORT }}
+      YULLO_SMTP_USER: ${{ vars.YULLO_SMTP_USER }}
+      YULLO_SMTP_PASSWORD: ${{ secrets.YULLO_SMTP_PASSWORD }}
+      YULLO_EMAIL_FROM: ${{ vars.YULLO_EMAIL_FROM }}
       YULLO_AUTOMATION_OPERATOR_KEY: ${{ secrets.YULLO_AUTOMATION_OPERATOR_KEY }}
       YULLO_AUTOMATION_OWNER_ID: ${{ vars.YULLO_AUTOMATION_OWNER_ID }}
       YULLO_AUTOMATION_ENABLED: ${{ vars.YULLO_AUTOMATION_ENABLED || 'false' }}
@@ -143,6 +149,9 @@ jobs:
             YULLO_WHATSAPP_ACCESS_TOKEN,YULLO_WHATSAPP_PHONE_NUMBER_ID,
             YULLO_WHATSAPP_OTP_TEMPLATE,YULLO_WHATSAPP_OTP_LANGUAGE,
             VOYAGE_API_KEY,YULLO_VISUAL_SEARCH_ENABLED,
+            FIRECRAWL_API_KEY,
+            YULLO_SMTP_HOST,YULLO_SMTP_PORT,YULLO_SMTP_USER,
+            YULLO_SMTP_PASSWORD,YULLO_EMAIL_FROM,
             YULLO_AUTOMATION_OPERATOR_KEY,YULLO_AUTOMATION_OWNER_ID,
             YULLO_AUTOMATION_ENABLED
           script: |
@@ -189,6 +198,13 @@ jobs:
               "YULLO_VISUAL_SEARCH_ENABLED=${YULLO_VISUAL_SEARCH_ENABLED:-false}" \
               "YULLO_AUTOMATION_ENABLED=${YULLO_AUTOMATION_ENABLED:-false}" \
               > .env
+            # Append optional provider/SMTP settings only when set so empty strings do not override defaults or fail validation.
+            [ -n "${FIRECRAWL_API_KEY}" ] && printf 'FIRECRAWL_API_KEY=%s\n' "${FIRECRAWL_API_KEY}" >> .env
+            [ -n "${YULLO_SMTP_HOST}" ] && printf 'YULLO_SMTP_HOST=%s\n' "${YULLO_SMTP_HOST}" >> .env
+            [ -n "${YULLO_SMTP_PORT}" ] && printf 'YULLO_SMTP_PORT=%s\n' "${YULLO_SMTP_PORT}" >> .env
+            [ -n "${YULLO_SMTP_USER}" ] && printf 'YULLO_SMTP_USER=%s\n' "${YULLO_SMTP_USER}" >> .env
+            [ -n "${YULLO_SMTP_PASSWORD}" ] && printf 'YULLO_SMTP_PASSWORD=%s\n' "${YULLO_SMTP_PASSWORD}" >> .env
+            [ -n "${YULLO_EMAIL_FROM}" ] && printf 'YULLO_EMAIL_FROM=%s\n' "${YULLO_EMAIL_FROM}" >> .env
             # Append optional bot settings only when set so empty strings do not fail Pydantic UUID/min_length validation.
             if [ "${YULLO_AUTOMATION_ENABLED}" = true ]; then
               printf 'YULLO_AUTOMATION_OPERATOR_KEY=%s\n' "${YULLO_AUTOMATION_OPERATOR_KEY}" >> .env
