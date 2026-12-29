@@ -42,7 +42,9 @@ type Run = {
 };
 type List = { profiles: Record<string, string>; bots: Bot[] };
 type Action = (path: string, data: object, message: string, patch?: boolean) => Promise<void>;
-const publicOrigin = new URL(import.meta.env.VITE_PUBLIC_ORIGIN || 'http://localhost:3000').origin;
+const publicOrigin = new URL(
+  import.meta.env.VITE_PUBLIC_ORIGIN || (import.meta.env.DEV ? 'http://localhost:3000' : window.location.origin),
+).origin;
 const panel = 'rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6';
 const field =
   'mt-2 block w-full rounded-xl border border-[var(--border-hover)] bg-[var(--surface-soft)] p-3 focus:outline-[var(--accent)]';

@@ -67,6 +67,9 @@ jobs:
         continue-on-error: true
         run: npm run lint
       - run: npm run test
+      - name: Build isolated bot panel
+        working-directory: automation_management/fe
+        run: npm ci && npm run build -- --base=/admin/bot/
 
   deploy:
     name: Build on VPS and restart
@@ -107,6 +110,21 @@ jobs:
       YULLO_AUTOMATION_ENABLED: ${{ vars.YULLO_AUTOMATION_ENABLED || 'false' }}
 
     steps:
+      - name: Validate production automation settings
+        run: |
+          python3 - <<'PY'
+          import os, uuid
+          enabled = os.environ['YULLO_AUTOMATION_ENABLED']
+          if enabled not in ('true', 'false'):
+              raise SystemExit('YULLO_AUTOMATION_ENABLED must be true or false')
+          if enabled == 'true':
+              try:
+                  uuid.UUID(os.environ['YULLO_AUTOMATION_OWNER_ID'])
+              except ValueError:
+                  raise SystemExit('Set a valid production automation owner UUID')
+              if len(os.environ['YULLO_AUTOMATION_OPERATOR_KEY']) < 32 or not os.environ['OPENAI_API_KEY']:
+                  raise SystemExit('Check the automation operator key and OpenAI credentials')
+          PY
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -172,10 +190,8 @@ jobs:
               "YULLO_AUTOMATION_ENABLED=${YULLO_AUTOMATION_ENABLED:-false}" \
               > .env
             # Append optional bot settings only when set so empty strings do not fail Pydantic UUID/min_length validation.
-            if [ -n "${YULLO_AUTOMATION_OPERATOR_KEY}" ]; then
+            if [ "${YULLO_AUTOMATION_ENABLED}" = true ]; then
               printf 'YULLO_AUTOMATION_OPERATOR_KEY=%s\n' "${YULLO_AUTOMATION_OPERATOR_KEY}" >> .env
-            fi
-            if [ -n "${YULLO_AUTOMATION_OWNER_ID}" ]; then
               printf 'YULLO_AUTOMATION_OWNER_ID=%s\n' "${YULLO_AUTOMATION_OWNER_ID}" >> .env
             fi
             cd ui && npm ci --prefer-offline && NODE_OPTIONS="--max-old-space-size=4096" npm run build && cd ..
@@ -184,7 +200,12 @@ jobs:
             docker compose -f deploy/docker-compose.prod.yml --env-file .env run --rm --no-deps api alembic upgrade head
             docker compose -f deploy/docker-compose.prod.yml --env-file .env run --rm --no-deps api python -m app.yullo.services.home.schema_check
             sh deploy/preserve-api-storage.sh
-            docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --remove-orphans
+            if [ "${YULLO_AUTOMATION_ENABLED}" = true ]; then
+              docker compose -f deploy/docker-compose.prod.yml --env-file .env --profile automation up -d --remove-orphans
+            else
+              docker compose -f deploy/docker-compose.prod.yml --env-file .env --profile automation stop automation-worker
+              docker compose -f deploy/docker-compose.prod.yml --env-file .env up -d --remove-orphans
+            fi
             docker compose -f deploy/docker-compose.prod.yml --env-file .env exec -T api python - <<'PY'
             import json
             import time

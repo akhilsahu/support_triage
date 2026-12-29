@@ -49,6 +49,8 @@ services:
       - support247
 
   api:
+    image: support247-api:local
+    pull_policy: never
     build:
       context: ..
       dockerfile: docker/Dockerfile
@@ -80,7 +82,26 @@ services:
         condition: service_healthy
     networks:
       - support247
-
+  automation-worker:
+    profiles: [automation]
+    image: support247-api:local
+    pull_policy: never
+    command: ["python", "-m", "automation_management.be.worker"]
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      YULLO_AUTOMATION_ENABLED: ${YULLO_AUTOMATION_ENABLED:-false}
+      YULLO_AUTOMATION_OWNER_ID: ${YULLO_AUTOMATION_OWNER_ID:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # The shared image's HTTP health check only applies to the API.
+    healthcheck:
+      disable: true
+    networks:
+      - support247
 
 volumes:
   postgres_data:

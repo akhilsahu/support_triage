@@ -1,5 +1,8 @@
 {
+  "buildCommand": "npm run build && cd ../automation_management/fe && npm ci && npm run build -- --base=/admin/bot/ --outDir=../../ui/dist/admin/bot",
   "routes": [
+    { "src": "^/management/(.*)$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "https://api.support247.chat/management/$1" },
+    { "src": "^/admin/bot/?$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/admin/bot/index.html" },
     { "src": "^/(robots\\.txt|sitemap\\.xml)$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/yullo/$1" },
     { "src": "^/(?:index\\.html)?$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/src/yullo/index.html" },
     { "handle": "filesystem" },
