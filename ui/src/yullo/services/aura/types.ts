@@ -39,6 +39,7 @@ export interface PublicSpace {
   postReels?: Record<string, string>
   galleryVideos?: GalleryVideo[]
   recentPosts?: { id: string; title: string; url: string; excerpt: string; imageUrl: string | null; publishedAt: string | null }[]
+  socialLinks?: string[]
   upcomingEvents?: UpcomingEvent[]
   pageDetails?: { spaceType: string; typeLabel?: string | null; startsAt?: string | null; endsAt?: string | null; locationLabel?: string | null; locationUrl?: string | null; latitude?: number | null; longitude?: number | null; isRemote?: boolean } | null
   subspaceFields?: import('../../api/spaces').SubspaceFields | null
@@ -111,6 +112,7 @@ export interface ReaderSelection {
 }
 
 export interface AuraMessage {
+  activeSubspaceId?: string
   selection?: ReaderSelection
   id: string
   role: 'user' | 'aura'

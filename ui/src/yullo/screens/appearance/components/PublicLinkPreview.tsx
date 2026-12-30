@@ -15,11 +15,12 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
   const [readerOpen, setReaderOpen] = useState(false)
   const [frameDocument, setFrameDocument] = useState<Document | null>(null)
   const [desktopViewport, setDesktopViewport] = useState(() => ({ width: Math.max(1280, window.innerWidth), height: window.innerHeight }))
-  const viewport = device === 'mobile' ? { width: 390, height: 844 } : desktopViewport
+  const [phoneHeight, setPhoneHeight] = useState(844)
   // Measure the scroll viewport, never the zoomed frame: otherwise zoom feeds
   // its own resized width back into the next scale calculation.
   const fittedWidth = Math.max(0, (device === 'mobile' ? Math.min(frameWidth, 390) : frameWidth) - 2)
-  // Keep the phone readable at rest, but fit both reader toolbars in the canvas.
+  // Fit the phone above Studio's fixed Save bar without shrinking its touch targets.
+  const viewport = device === 'mobile' ? { width: 390, height: phoneHeight } : desktopViewport
   const availableHeight = Math.max(320, desktopViewport.height - 260) - 10
   const scaledWidth = (device === 'mobile' && readerOpen
     ? Math.min(fittedWidth, availableHeight * viewport.width / viewport.height) : fittedWidth) * zoom
@@ -27,12 +28,20 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
 
   useLayoutEffect(() => {
     const measure = () => {
-      setFrameWidth(frameRef.current?.clientWidth || 0)
+      const frame = frameRef.current
+      const width = frame?.clientWidth || 0
+      setFrameWidth(width)
+      const bar = document.querySelector('.appearance-mobile-savebar')
+      const usable = frame && bar?.clientHeight ? bar.getBoundingClientRect().top - frame.getBoundingClientRect().top - 12 : 844
+      const fit = (Math.min(width, 390) - 2) / 390
+      setPhoneHeight(fit > 0 ? Math.max(320, Math.min(844, Math.floor(usable / fit))) : 844)
       setDesktopViewport({ width: Math.max(1280, window.innerWidth), height: window.innerHeight })
     }
     measure()
     const observer = new ResizeObserver(measure)
     if (frameRef.current) observer.observe(frameRef.current)
+    const bar = document.querySelector('.appearance-mobile-savebar')
+    if (bar) observer.observe(bar)
     window.addEventListener('resize', measure)
     return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
   }, [])
@@ -95,6 +104,7 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
     diningMedia: space.diningMedia,
     galleryVideos: space.galleryVideos,
     recentPosts: space.recentPosts,
+    socialLinks: space.socialLinks,
     upcomingEvents: space.upcomingEvents,
     pageDetails: space.pageDetails,
     subspaceFields: space.subspaceFields,

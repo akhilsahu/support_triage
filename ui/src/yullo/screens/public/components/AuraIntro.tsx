@@ -7,7 +7,7 @@ import { RecentPosts } from './RecentPosts'
 import { UpcomingEvents } from './UpcomingEvents'
 import { CollectionReader, ReaderBook } from './CollectionReader'
 import { IdentityBlock } from './IdentityBlock'
-import { SubspaceLanding, subspacePrompts } from './SubspaceLanding'
+import { SubspaceLanding, subspacePrompts, distinctHighlights } from './SubspaceLanding'
 import { PromptStarters } from './PromptStarters'
 import { Fragment, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SectionConfirmDialog, type SectionConfirmation } from '../../appearance/preview/SectionConfirmDialog'
@@ -18,8 +18,10 @@ import type { AppearancePreviewContent, AppearancePreviewItem, PreviewSectionTyp
 import { InlineEditableText } from '../../appearance/components/InlineEditableText'
 import { PreviewSection } from '../../appearance/preview/PreviewSection'
 import { SectionItemImage } from './SectionItemImage'
+import { ProfileLinks } from './ProfileLinks'
 import './aura-intro.css'
 
+export const PortfolioReviewSlot = createContext<((node: HTMLSpanElement | null) => void) | null>(null)
 const SectionHeadingControls = createContext<ReactNode>(null)
 
 function PlaceholderSection({
@@ -34,6 +36,7 @@ function PlaceholderSection({
   align?: 'left' | 'center' | 'right' | 'stretch'
 }) {
   const controls = useContext(SectionHeadingControls)
+  const reviewSlot = useContext(PortfolioReviewSlot)
   const sectionEditor = useSectionEditor()
   const isRight = align === 'right'
   const isLeft = align === 'left'
@@ -63,6 +66,9 @@ function PlaceholderSection({
           <h3 className={`font-[var(--presentation-heading-font)] font-[var(--presentation-heading-weight)] text-xl tracking-[var(--presentation-heading-tracking)] text-[var(--presentation-text)] opacity-90 ${isRight ? 'text-right' : ''}`}>{title}</h3>
         )}
         {!isRight && controls}
+        {sectionType === 'portfolio' && reviewSlot && (
+          <span ref={reviewSlot} className="ms-auto inline-flex gap-1.5 shrink-0 empty:hidden" />
+        )}
       </div>
       {children}
     </div>
@@ -906,6 +912,7 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
     local: ['identity', 'location', 'featured'],
   }
   const priority = presentation.manualSectionOrder ? [] : priorityByEmphasis[presentation.landingEmphasis] || []
+  const profileLinks = space.socialLinks?.length ? <ProfileLinks links={space.socialLinks} /> : null
   const recentPosts = presentation.dynamicPosts && !space.isSubspace && space.recentPosts?.length
     ? <RecentPosts posts={space.recentPosts} /> : null
   const upcomingIndex = presentation.sections.filter(section => section.visible).findIndex(section => section.type === 'upcoming_events')
@@ -924,6 +931,13 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
 
   // Preserve emphasis ordering for existing sections while honoring the event position.
   if (upcomingSection) visibleSections.splice(Math.max(0, upcomingIndex), 0, upcomingSection)
+
+  if (space.isSubspace && !headerIdentity && previewContent && visibleSections.some(s => s.visible && s.type === 'identity')) {
+    const active = new Set(visibleSections.filter(s => s.visible).map(s => s.type))
+    previewContent = distinctHighlights(space, {
+      ...previewContent, sections: previewContent.sections.filter(s => active.has(s.type)),
+    })
+  }
 
   const plots = previewContent?.sections.find(s => s.type === 'products')?.items.filter(item => item.key.startsWith('plot:')) || []
   const diningKeys = new Set(previewContent?.sections
@@ -968,7 +982,7 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
   return (
     <div ref={intro} data-identity-layout={space.isSubspace ? undefined : visibleSections.find(section => section.type === 'identity')?.variant} data-header-identity={headerIdentity || undefined} data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : headerIdentity ? 'pt-4' : openingPadding}`}>
       <CollectionReader space={space} leading />
-      {!visibleSections.some(section => section.type === 'identity') && recentPosts}
+      {!visibleSections.some(section => section.type === 'identity') && <>{profileLinks}{recentPosts}</>}
       {visibleSections.map((section, index) => {
         const renderSection = () => {
         const previewSection = previewContent?.sections.find(s => s.type === section.type)
@@ -1008,7 +1022,7 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
             </div>
           )
         }
-        if (section.type === 'upcoming_events') return !space.isSubspace ? <UpcomingEvents key={section.type} events={space.upcomingEvents || []} /> : null
+        if (section.type === 'upcoming_events') return !space.isSubspace ? <UpcomingEvents key={section.type} onAsk={onSelectPrompt} events={space.upcomingEvents || []} /> : null
         if (previewSection && items?.length && items.every(item => item.key.startsWith('dining:'))) {
           const type = previewSection.type
           return <Fragment key={type}>
@@ -1059,9 +1073,10 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
             </div>
           </SectionHeadingControls.Provider>
         }
-        if (section.type === 'identity' && recentPosts) {
+        if (section.type === 'identity' && (profileLinks || recentPosts)) {
           return <Fragment key={section.type}>
             {renderSection()}
+            {profileLinks}
             {recentPosts}
           </Fragment>
         }

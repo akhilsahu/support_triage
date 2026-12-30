@@ -1,3 +1,6 @@
+import { SpaceQA } from '../../components/qa/SpaceQA'
+import { PortfolioReviewSlot } from './components/AuraIntro'
+import { SpaceReviews } from '../../components/SpaceReviews'
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { PublicSpace } from '../../services/aura/types'
 import { useAuraChat } from '../../hooks/useAuraChat'
@@ -34,6 +37,7 @@ export function PublicSpaceExperience({ space: source, presentationOverride, pre
   const [identityVisible, setIdentityVisible] = useState(true)
   const [historyOpen, setHistoryOpen] = useState(openHistory)
   const [conversationViewKey, setConversationViewKey] = useState(0)
+  const [reviewSlot, setReviewSlot] = useState<HTMLSpanElement | null>(null)
   const historyId = useId()
   const accountEnabled = !preview && auraAccountsEnabled
   const account = useChatAccount(accountEnabled)
@@ -70,12 +74,18 @@ export function PublicSpaceExperience({ space: source, presentationOverride, pre
     && !space.pageDetails?.locationLabel && !space.locationLabel && !space.bookingLinks?.length && !space.subspaceFields
     && presentation.sections.some(section => section.type === 'identity' && section.visible)
   const themeStyle = presentationThemeStyle(presentation)
-  const immersiveEvent = space.isSubspace && space.pageDetails?.spaceType === 'event' &&
+  const isEvent = space.pageDetails?.spaceType === 'event'
+  const eventHalo = isEvent && !usesBackgroundImage && presentation.networkIntensity !== 'none'
+  const immersiveEvent = space.isSubspace && isEvent &&
     presentation.hero.layout === 'image_background' && Boolean(heroAssetUrl)
   if (immersiveEvent && !presentation.backgroundColor) {
     Object.assign(themeStyle, eventArtworkThemeStyle(presentation, artworkColor))
   } else if (space.isSubspace && presentation.backgroundTreatment === 'image') {
     themeStyle['--presentation-canvas'] = `color-mix(in srgb, var(--presentation-artwork-accent) 8%, ${themeStyle['--presentation-canvas']})`
+  }
+
+  if (eventHalo && !presentation.haloColor && !presentation.accentColor && artworkColor) {
+    themeStyle['--presentation-halo'] = artworkColor
   }
 
   const handleMessageSent = () => {
@@ -106,7 +116,10 @@ export function PublicSpaceExperience({ space: source, presentationOverride, pre
         </div>
       )}
       <div className={`${preview ? 'absolute' : 'fixed'} inset-0 z-0 pointer-events-none`}>
-        {presentation.haloColor && presentation.networkIntensity !== 'none' && (
+        {eventHalo ? (
+          <div aria-hidden="true" className="aura-event-halo" data-intensity={presentation.networkIntensity}
+            data-active={viewState === 'empty'} />
+        ) : presentation.haloColor && presentation.networkIntensity !== 'none' && (
           <div aria-hidden="true" className="absolute inset-0" style={{
             opacity: presentation.networkIntensity === 'very_low' ? .12 : .24,
             background: 'radial-gradient(ellipse at 80% 14%, var(--presentation-halo), transparent 55%), radial-gradient(ellipse at 8% 85%, var(--presentation-halo), transparent 45%)',
@@ -129,19 +142,25 @@ export function PublicSpaceExperience({ space: source, presentationOverride, pre
         {account.error && <p role="status" className="px-6 py-2 text-sm text-[var(--presentation-muted)]">{account.error} <button type="button" onClick={account.retry} className="underline">Try again</button></p>}
         {!account.error && (!account.ready || chat.isRestoring) && <p role="status" className="px-6 py-2 text-sm text-[var(--presentation-muted)]">Opening your chat…</p>}
         {chat.historyError && <p role="status" className="px-6 py-2 text-sm text-[var(--presentation-muted)]">{chat.historyError} <button type="button" onClick={() => { void chat.refreshHistory(); setHistoryOpen(true) }} className="underline">View chats</button></p>}
-        <AuraExperience
-          key={conversationViewKey}
-          space={space}
-          headerIdentity={headerIdentity}
-          presentation={presentation}
-          heroAssetUrl={usesBackgroundImage ? undefined : heroAssetUrl}
-          heroAssetAltText={space.heroAsset?.altText || ''}
-          viewState={viewState}
-          chat={chat}
-          onMessageSent={handleMessageSent}
-          onIdentityVisibilityChange={setIdentityVisible}
-          previewContent={previewContent || space.landingContent}
-        />
+        <PortfolioReviewSlot.Provider value={(preview || accountEnabled) ? setReviewSlot : null}>
+          <AuraExperience
+            key={conversationViewKey}
+            questions={space.id && (preview || (accountEnabled && account.ready)) ?
+              <SpaceQA spaceId={space.id} view={preview ? 'preview' : 'public'} signInHref={signInHref} slot={reviewSlot} /> : null}
+            reviews={presentation.reviewsEnabled && space.id && (preview || (accountEnabled && account.ready)) ?
+              <SpaceReviews key={space.id + account.user?.id} spaceId={space.id} view={preview ? 'preview' : 'public'} signInHref={signInHref} reviewSlot={reviewSlot} /> : null}
+            space={space}
+            headerIdentity={headerIdentity}
+            presentation={presentation}
+            heroAssetUrl={usesBackgroundImage ? undefined : heroAssetUrl}
+            heroAssetAltText={space.heroAsset?.altText || ''}
+            viewState={viewState}
+            chat={chat}
+            onMessageSent={handleMessageSent}
+            onIdentityVisibilityChange={setIdentityVisible}
+            previewContent={previewContent || space.landingContent}
+          />
+        </PortfolioReviewSlot.Provider>
       </div>
       {(!preview || space.ownerPreview) && <ConversationSidebar
         id={historyId}

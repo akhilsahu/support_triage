@@ -61,7 +61,10 @@ class AppearancePreviewSection(StrictModel):
     @model_validator(mode="after")
     def validate_item_limit(self):
         if self.type != PreviewSectionType.portfolio and len(self.items) > 4:
-            raise ValueError("At most four items per section outside the portfolio")
+            if self.type != PreviewSectionType.services or sum(
+                1 for item in self.items if item.source != PreviewContentSource.grounded or not item.source_fact_ids
+            ) > 4:
+                raise ValueError("Only portfolios and fact-backed service lists can exceed four items")
         return self
 
 

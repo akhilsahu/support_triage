@@ -55,6 +55,7 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false, trigg
   const [cover, setCover] = useState('');
   const [detailFields, setDetailFields] = useState(emptySubspaceFields);
   const [place, setPlace] = useState('');
+  const [publishSchedule, setPublishSchedule] = useState(false);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -99,6 +100,7 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false, trigg
     meeting_url: type === 'event' && locationMode === 'online' ? meetingLink.trim() || undefined : undefined,
     ...(type === 'event' && locationMode === 'physical' && pin ? { latitude: pin.lat, longitude: pin.lng, map_url: googleMapLink(pin) } : {}),
     destination_url: url.trim() || undefined,
+    publish_schedule: type === 'event' && date && time ? publishSchedule : undefined,
     starts_at: type === 'event' && date && time ? new Date(`${date}T${time}`).toISOString() : undefined,
     ends_at: type === 'event' && endDate && endTime ? new Date(`${endDate}T${endTime}`).toISOString() : undefined,
     copied_company_revision: copiedRevision });
@@ -107,6 +109,36 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false, trigg
     { headers: { 'X-Yullo-Chat-Account': ownerId } })).data,
     onSuccess: result => { if (sameAccount()) { setSuggestion({ text: result.description }); setFailure(''); } },
     onError: () => { if (sameAccount()) setFailure('Could not generate a description. You can write one or try again.'); } });
+  const importEvent = useMutation({
+    mutationFn: async () => (await yulloApiClient.post<{
+      name: string; description: string; logo_url?: string; context: QuickSpaceContext
+    }>(`/spaces/${spaceId}/event-draft`, { url: url.trim() },
+      { headers: { 'X-Yullo-Chat-Account': ownerId } })).data,
+    onSuccess: draft => {
+      if (!sameAccount()) return;
+      const fields = draft.context;
+      if (!name.trim()) setName(draft.name);
+      if (!description.trim()) setDescription(draft.description);
+      if (!cover && draft.logo_url) setCover(draft.logo_url);
+      if (!detailFields.details.length && fields.subspace_fields)
+        setDetailFields({ ...detailFields, details: fields.subspace_fields.details });
+      if (!place && !locationMode && fields.place) {
+        setLocationMode('physical');
+        setPlace(fields.place);
+      }
+      if (fields.starts_at && !scheduleTouched.current && !endTouched.current) {
+        const start = new Date(fields.starts_at);
+        const end = fields.ends_at ? new Date(fields.ends_at) : null;
+        setDate(format(start, 'yyyy-MM-dd'));
+        setTime(format(start, 'HH:mm'));
+        setEndDate(end ? format(end, 'yyyy-MM-dd') : '');
+        setEndTime(end ? format(end, 'HH:mm') : '');
+        scheduleTouched.current = endTouched.current = true;
+      }
+      setFailure('');
+    },
+    onError: () => setFailure('Could not verify one event at this link. Check the link or enter the details yourself.'),
+  });
   const save = useMutation({ mutationFn: () => {
     const base = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36) || 'space';
     return formsApi.createSpace({ display_name: name.trim(), slug: `${base}-${creationId.slice(0, 8)}`,
@@ -119,17 +151,19 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false, trigg
     if (sameAccount() && result.space_id) navigate(`/yullo/spaces/${result.space_id}`);
   }, onError: error => { if (sameAccount()) { setFailure(errorMessage(error)); if (isAxiosError(error) && error.response?.status === 409) void parent.refetch(); } } });
   const open = (value: SpaceType) => {
+    importEvent.reset();
     setDetailFields(emptySubspaceFields());
     scheduleTouched.current = false;
     endTouched.current = false;
     setEndDate(''); setEndTime('');
     setMenuOpen(false);
+    setPublishSchedule(false);
     setType(value); setTypeLabel(value === 'other' ? '' : spaceTypeLabel(value)); setAiHintOpen(false); aiHintShown.current = false; setCover(''); setName(''); setDescription(''); setPlace(''); setDate(''); setTime(''); setUrl('');
     if (value === 'event') defaultSchedule();
     setLocationMode(null); setMeetingLink(''); setPin(undefined); setLocationCountry(undefined); setResolvingPlace(false);
     setCopiedRevision(undefined); setSuggestion(null); setPrevious(null); setFailure(''); setCreationId(crypto.randomUUID());
   };
-  const busy = save.isPending || generate.isPending || resolvingPlace;
+  const busy = importEvent.isPending || save.isPending || generate.isPending || resolvingPlace;
   const scheduleIncomplete = type === 'event' && (Boolean(date) !== Boolean(time) || Boolean(endDate) !== Boolean(endTime) || (Boolean(endDate || endTime) && !(date && time)));
   const scheduleInvalid = type === 'event' && !!(date && time && endDate && endTime) && new Date(`${endDate}T${endTime}`) <= new Date(`${date}T${time}`);
   // Only resolve explicit draft placeholders; never rewrite owner-authored sentences.
@@ -196,7 +230,16 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false, trigg
           </div>
           <form className="flex min-h-0 flex-1 flex-col" onSubmit={event => { event.preventDefault(); if (!busy && !scheduleIncomplete && !scheduleInvalid && typeLabel.trim() && name.trim() && parent.data) save.mutate(); }}>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <fieldset disabled={save.isPending || generate.isPending} className="mx-auto w-full max-w-[680px] space-y-4 px-5 py-4 sm:px-6 sm:py-5">
+            <fieldset disabled={importEvent.isPending || save.isPending || generate.isPending} className="mx-auto w-full max-w-[680px] space-y-4 px-5 py-4 sm:px-6 sm:py-5">
+              {type === 'event' && <div className="space-y-2">
+                <label className={labelStyle}>Booking or registration link (optional)
+                  <input type="url" pattern="https://.*" placeholder="https://" className={`${dialogField} mt-2`}
+                    value={url} onChange={event => { setUrl(event.target.value); importEvent.reset(); }} />
+                </label>
+                <button type="button" className={quiet} disabled={busy || !url.trim().startsWith('https://') || importEvent.isSuccess}
+                  onClick={() => importEvent.mutate()}>{importEvent.isPending ? 'Reading event…' : 'Fill from link'}</button>
+                {importEvent.isSuccess && <p role="status" className="text-sm">Review the imported details and times in your local time zone before saving.</p>}
+              </div>}
               <div className="grid gap-4 min-[480px]:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)]">
               <div className="min-w-0"><label htmlFor={`subspace-type-${spaceId}`} className={`${labelStyle} mb-2`}>Type</label><CategoryCombobox id={`subspace-type-${spaceId}`} value={typeLabel} onChange={value => { const label = value === 'Other' ? '' : value; const nextType = spaceTypeFromLabel(label); setTypeLabel(label); setType(nextType); if (nextType === 'event' && !date && !time && !scheduleTouched.current) defaultSchedule(); }} suggestions={typeSuggestions} autoFocus={type === 'other' && !typeLabel} itemLabel="type" placeholder="Event, Post, Announcement—or your own type" maxLength={60} disabled={busy} /></div>
               <label className={`${labelStyle} min-w-0`}>{titleLabel}<input required autoFocus={type !== 'other'} maxLength={200} className={`${dialogField} mt-2`} placeholder={type === 'event' ? 'e.g. Annual partner summit' : undefined} value={name} onChange={event => setName(event.target.value)} /></label>
@@ -223,6 +266,10 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false, trigg
               {type === 'event' && <div className="space-y-5">
                 <div className="space-y-4">
                   <h3 className="text-[15px] font-medium">Schedule</h3>
+                  <label className="flex items-center gap-2 text-sm text-[var(--text-primary)]">
+                    <input type="checkbox" className="accent-[var(--accent)]" checked={publishSchedule} disabled={busy} onChange={e => setPublishSchedule(e.target.checked)} />
+                    Show the schedule on the live event and parent Space
+                  </label>
                   <DateTimeField date={date} time={time} dateLabel="Start date" timeLabel="Start time" helperText="AM/PM · Your local time zone." onDateChange={value => updateSchedule(value, time)} onTimeChange={value => updateSchedule(date, value)} disabled={busy} />
                   <DateTimeField date={endDate} time={endTime} dateLabel="End date" timeLabel="End time" helperText="Defaults to one hour after the start. Choose a later date for a multi-day event." onDateChange={value => { endTouched.current = true; setEndDate(value); }} onTimeChange={value => { endTouched.current = true; setEndTime(value); }} disabled={busy} />
                   {scheduleInvalid && <p role="alert" className="text-xs text-[var(--critical)]">End date and time must be after the start.</p>}
@@ -243,7 +290,7 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false, trigg
                 </div>
               </div>}
               {type === 'job' && <label className={labelStyle}>Work location<input maxLength={300} placeholder="City, hybrid or remote" className={`${dialogField} mt-2`} value={place} onChange={event => setPlace(event.target.value)} /></label>}
-              {(type === 'event' || type === 'service' || type === 'job') && <label className={labelStyle}>{type === 'job' ? 'Application URL' : type === 'event' ? 'Booking or registration link' : 'Booking URL'}<input type="url" placeholder="https://" pattern={type === 'event' ? 'https://.*' : undefined} className={`${dialogField} mt-2`} value={url} onChange={event => setUrl(event.target.value)} /><span className="mt-1 block text-xs font-normal leading-5 text-[var(--text-muted)]">Optional</span></label>}
+              {(type === 'service' || type === 'job') && <label className={labelStyle}>{type === 'job' ? 'Application URL' : 'Booking URL'}<input type="url" placeholder="https://" className={`${dialogField} mt-2`} value={url} onChange={event => setUrl(event.target.value)} /><span className="mt-1 block text-xs font-normal leading-5 text-[var(--text-muted)]">Optional</span></label>}
               <DetailFields countryCode={locationMode === 'physical' ? locationCountry : undefined} value={detailFields} onChange={setDetailFields} disabled={busy} />
             </fieldset>
             <div className="mx-auto w-full max-w-[680px] px-1">

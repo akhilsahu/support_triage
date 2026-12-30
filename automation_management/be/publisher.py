@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.models.space import Space
+from app.models.user import User
 from app.models.yullo_space import YulloSpace
 from app.yullo.schemas.beacon import BeaconSettings, BeaconUpdate
 from app.yullo.schemas.forms.identity import IdentityFormUpdate
@@ -74,7 +75,10 @@ async def provision(db, owner, kind, handle):
     db.add(bot)
     await db.flush()
     parent = await db.get(YulloSpace, bot.id)
-    return bot, await setup_profile(db, bot, parent.context_version)
+    jobs = await setup_profile(db, bot, parent.context_version)
+    account = await db.get(User, owner, with_for_update=True)
+    account.onboarding_completed = True
+    return bot, jobs
 
 
 async def publish(db, bot, run, expected_parent_revision):

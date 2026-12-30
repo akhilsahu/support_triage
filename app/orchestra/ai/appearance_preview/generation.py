@@ -85,6 +85,8 @@ async def generate_preview(
     fingerprint = hashlib.sha256((fingerprint + json.dumps({
         'facts': facts, 'passages': passages, 'existingSections': existing_sections,
         'requestedSection': request.section_type, 'visibleSections': visible_sections,
+        'supplemental': bool(policy.get('supplemental')),
+        'displayedValues': policy.get('displayed_values'),
     }, sort_keys=True)).encode()).hexdigest()
     if request.section_type:
         supported = policy["build_content"](context.entities)
@@ -207,8 +209,8 @@ async def generate_preview(
     # On a document overview, have the model select short references. The server
     # supplies the exact source IDs and revision, avoiding transcription errors.
     short_refs = {}
-    compact = bool(allowed_chunks or allowed_fact_ids) and policy.get('require_grounded') and not (
-        request.section_type or any(p.get('workType') for p in passages))
+    compact = bool(allowed_chunks or allowed_fact_ids or policy.get('supplemental')) and policy.get('require_grounded') and not (
+        request.section_type or (not policy.get('supplemental') and any(p.get('workType') for p in passages)))
     output_schema = json.dumps(policy["content_model"].model_json_schema(by_alias=True))
     if compact:
         evidence_prompt = dict(prompt_payload)
@@ -222,11 +224,26 @@ async def generate_preview(
             'Create a useful overview from the evidence for this Space. For every item, return refs containing '
             'only its supporting E, F or P labels. Cover distinct documents, offerings, prices with units, '
             'and practical visitor details when the evidence supports them. Keep qualifications intact. '
-            'Use only visible section types. ' + (brief.composition if brief else ''))
+            'Use only visible section types. '
+            'Keep each title under 80 characters and each description under 140 characters. '
+            'Never repeat a detail. Use only the compact schema and refs below. ' + (brief.composition if brief else ''))
+        if policy.get('supplemental'):
+            evidence_prompt['alreadyDisplayed'] = policy.get('displayed_values') or []
+            evidence_prompt['instruction'] = (
+                'Never restate alreadyDisplayed values or the description. Prefer specific additional '
+                'activities from the source highlights list when available. '
+                'This page already renders its overview, schedule, location, booking links and '
+                'structured details. Return only ONE supplemental visible section with up to two '
+                'short, distinct, supported highlights outside those fields. Use title, description '
+                'and refs only for items, no raw IDs. If nothing additional is supported return '
+                '{"sections":[]}. Never repeat the overview.'
+            )
         output_schema = ('{"sections":[{"type":"products | services | featured | portfolio | location",'
                          '"heading":"Section heading","items":[{"title":"Item title","description":"Supported detail",'
                          '"refs":["F1","P2"]}]}]}. Use refs in place of raw IDs and sourceChunks in this compact format.')
         prompt_json = json.dumps(evidence_prompt, separators=(',', ':'))
+        logger.info('appearance.compact_request supplemental=%s refs=%d chars=%d',
+                    bool(policy.get('supplemental')), len(short_refs), len(prompt_json))
 
     clients = get_async_openai_clients(
         override_model=config.preview_model,
@@ -251,6 +268,7 @@ async def generate_preview(
     start_time = time.monotonic()
 
     for provider_name, client, model in clients:
+        attempt_start = time.monotonic()
         try:
             response = await client.chat.completions.create(
                 model=model,
@@ -260,9 +278,11 @@ async def generate_preview(
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.1,
-                max_tokens=1500,
+                max_tokens=450 if compact and policy.get('supplemental') else 1500,
             )
 
+            if getattr(response.choices[0], 'finish_reason', None) == 'length':
+                raise ValueError('Incomplete preview response')
             content_str = response.choices[0].message.content or "{}"
             # Validate JSON matching schema
             if compact:
@@ -329,6 +349,13 @@ async def generate_preview(
 
             content.sections = validated_sections
 
+            if policy.get('supplemental'):
+                import structlog
+                structlog.get_logger(__name__).info(
+                    "appearance.supplemental_completed", provider=provider_name,
+                    elapsed_ms=int((time.monotonic() - start_time) * 1000),
+                    sections=len(validated_sections), duplicates=duplicates_skipped,
+                )
             if not validated_sections:
                 return policy["response_model"](
                     status=policy["status"].insufficient_context,
@@ -373,7 +400,8 @@ async def generate_preview(
             )
         except Exception as exc:
             logger.warning(
-                "appearance.preview_provider_failed",
+                "appearance.preview_provider_failed provider=%s error_type=%s elapsed_ms=%d",
+                provider_name, type(exc).__name__, int((time.monotonic() - attempt_start) * 1000),
                 extra={"space_id": str(space_id), "provider": provider_name, "error_type": type(exc).__name__}
             )
 

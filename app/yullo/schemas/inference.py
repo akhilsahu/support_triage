@@ -10,6 +10,7 @@ class SpaceChatProfile(BaseModel):
     purpose: str = Field(default='', max_length=50)
     category: str = Field(default='', max_length=100)
     description: str = Field(default='', max_length=SUBSPACE_DESCRIPTION_LIMIT)
+    social_links: list[str] = Field(default_factory=list)
     tone: str = 'clear_and_helpful'
 
 class AuraInferenceRequest(BaseModel):
@@ -41,6 +42,7 @@ class DraftExchange(BaseModel):
 
 
 class DraftQuestion(BaseModel):
+    active_subspace_id: UUID | None = None
     model_config = {"extra": "forbid", "str_strip_whitespace": True}
     question: str = Field(min_length=1, max_length=500)
     exchanges: list[DraftExchange] = Field(default_factory=list, max_length=24)

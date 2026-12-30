@@ -1,5 +1,5 @@
 import uuid
-from pydantic import BaseModel, Field, ConfigDict, StrictBool
+from pydantic import BaseModel, Field, ConfigDict, HttpUrl, StrictBool, field_validator
 from typing import Optional
 from enum import Enum
 from app.yullo.schemas.spaces import SpaceType, QuickSpaceContext, SUBSPACE_DESCRIPTION_LIMIT
@@ -56,6 +56,25 @@ class IdentityForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 class IdentityFormUpdate(BaseModel):
+    event_schedule_public: StrictBool | None = None
+    social_links: list[str] | None = Field(None, max_length=10)
+
+    @field_validator("social_links")
+    @classmethod
+    def validate_social_links(cls, links):
+        if links is None:
+            return None
+        result = {}
+        for raw in links:
+            value = raw.strip()
+            url = HttpUrl(value)
+            if (len(str(url)) > 500 or len(value) > 500 or not value.lower().startswith("https://") or not url.host
+                    or "." not in url.host or url.username or url.password or "\\" in value
+                    or any(ch.isspace() or not ch.isprintable() for ch in value)):
+                raise ValueError("Enter a public HTTPS profile link without credentials")
+            result.setdefault((url.host, url.port, (url.path or "").rstrip("/"), url.query, url.fragment), str(url))
+        return list(result.values())
+
     aura_instructions: str | None = Field(None, max_length=1000, repr=False)
     generate_missing_category: bool = True
     explore_discovery: StrictBool | None = None
@@ -80,6 +99,8 @@ class IdentityFormUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 class IdentityFormResponse(IdentityForm):
+    social_links: list[str] = Field(default_factory=list)
+    event_schedule_public: bool | None = None
     aura_instructions: str = Field("", max_length=1000, repr=False)
     explore_discovery: bool = False
     space_type: SpaceType = SpaceType.space

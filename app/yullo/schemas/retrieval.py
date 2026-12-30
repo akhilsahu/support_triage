@@ -7,6 +7,7 @@ class YulloExecutionContext(BaseModel):
     kb_ids: List[UUID]
     published_version: Optional[int] = None
     is_preview: bool = False
+    active_subspace_id: UUID | None = Field(None, exclude=True)
 
 class RetrievedContext(BaseModel):
     """Search results and existing approved records for one chat request; not persisted."""

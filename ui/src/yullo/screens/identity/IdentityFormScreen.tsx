@@ -59,6 +59,7 @@ export function IdentityFormScreen() {
       description: '',
       category: '',
       presence: undefined,
+      social_links: [],
       website: '',
       logo_url: '',
     }
@@ -78,6 +79,8 @@ export function IdentityFormScreen() {
         description_input_fingerprint: identity.description_input_fingerprint || null,
         category: identity.category || '',
         presence: identity.presence || undefined,
+        social_links: identity.social_links ?? [],
+        event_schedule_public: identity.event_schedule_public ?? undefined,
         website: identity.website || '',
         logo_url: identity.logo_url || '',
         expected_revision: identity.revision,
@@ -89,6 +92,8 @@ export function IdentityFormScreen() {
     mutationFn: (values: IdentityFormValues) => {
       const payload = {
         ...values,
+        website: values.website === (identity?.website || '') ? undefined : values.website,
+        event_schedule_public: values.event_schedule_public === identity?.event_schedule_public ? undefined : values.event_schedule_public,
         // Saving unrelated fields must not pin an inherited profile picture.
         logo_url: values.logo_url === (identity?.logo_url || '') ? undefined : values.logo_url,
         presence: identity?.parent_space_id && identity.space_type === 'event' ? undefined : values.presence === '' ? undefined : (values.presence as any),
@@ -99,6 +104,7 @@ export function IdentityFormScreen() {
     onSuccess: (data) => {
       queryClient.setQueryData(['identity', spaceId], data);
       refreshSpaceLinks();
+      if (data.parent_space_id) void queryClient.invalidateQueries({ queryKey: ['yullo', 'appearance', data.parent_space_id] });
       setSaveStatus('saved');
       setTimeout(() => {
         navigate(`/yullo/spaces/${spaceId}`);

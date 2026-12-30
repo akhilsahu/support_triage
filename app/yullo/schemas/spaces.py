@@ -67,6 +67,7 @@ class SubspaceFields(PriceFields):
 class QuickSpaceContext(BaseModel):
     model_config = ConfigDict(extra="forbid")
     subspace_fields: SubspaceFields = Field(default_factory=SubspaceFields)
+    publish_schedule: bool = Field(False, strict=True)
     starts_at: AwareDatetime | None = None
     ends_at: AwareDatetime | None = None
     place: str = Field("", max_length=300)

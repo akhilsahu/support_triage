@@ -3,8 +3,16 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
-from pydantic import Field
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+)
+from pydantic import Field, ValidationError
 from sqlalchemy import Float, func, select
 
 from app.core.database import get_db
@@ -13,11 +21,12 @@ from app.models.space import Space
 from app.models.yullo_space import YulloSpace
 from app.yullo.services.spaces.hierarchy import lock_hierarchy
 
-from .config import PROFILES, Config, Draft, Kind, Settings, Strict
+from .config import BIOS, PROFILES, Config, Draft, Kind, Settings, Strict
 from .models import Bot, Run
-from .profiles import setup_profile
+from .profiles import logo, setup_profile
 from .providers import SOURCES, discover, source_url
 from .publisher import dispatch, provision, publish
+from .space_form import SpaceForm, read_form, save_form
 from .worker import owned, queue
 
 router = APIRouter(tags=["Bot panel"])
@@ -120,10 +129,27 @@ async def bots(owner=Depends(operator), db=Depends(get_db)):
         owned(owner)
         .join(YulloSpace, YulloSpace.space_id == Bot.id)
         .add_columns(Space, YulloSpace)
-        .order_by(Bot.kind)
+        .order_by(Bot.kind, Space.slug)
     )
     return {
         "profiles": {k: v[0] for k, v in PROFILES.items()},
+        "templates": {
+            kind: dict(
+                kind=kind,
+                display_name=name,
+                handle=name.lower().replace(" ", "-"),
+                description=BIOS[kind],
+                category=kind.title(),
+                presence="online",
+                purpose="creator",
+                logo_url=logo(kind),
+                website="",
+                explore_discovery=False,
+                aura_instructions="Explain published posts using available Space evidence. "
+                + instructions,
+            )
+            for kind, (name, instructions, _) in PROFILES.items()
+        },
         "bots": [describe(*row) for row in rows],
     }
 
@@ -133,12 +159,68 @@ async def create(
     data: Create, background: BackgroundTasks, owner=Depends(operator), db=Depends(get_db)
 ):
     await lock_hierarchy(db, owner)
-    if await db.scalar(select(Bot.id).where(Bot.owner_id == owner, Bot.kind == data.kind)):
-        raise HTTPException(409, "This profile already exists.")
     bot, jobs = await provision(db, owner, data.kind, data.handle)
     await db.commit()
     background.add_task(dispatch, jobs)
     return {"id": bot.id}
+
+
+async def parse_form(payload: UploadFile) -> SpaceForm:
+    # A 5 MB inline logo can exceed the multipart text field limit.
+    raw = await payload.read(8_000_001)
+    if len(raw) > 8_000_000:
+        raise HTTPException(413, "Choose a smaller logo or shorten the notes.")
+    try:
+        return SpaceForm.model_validate_json(raw)
+    except ValidationError as error:
+        field = error.errors()[0]["loc"]
+        label = str(field[0]).replace("_", " ") if field else "Space details"
+        raise HTTPException(422, f"Check the {label} and try again.") from None
+
+
+async def finish_form(db, bot, data, file, background, jobs):
+    try:
+        jobs.extend(await save_form(db, bot, data, file))
+    except ValidationError:
+        raise HTTPException(422, "Check the links and Space details.") from None
+    await db.commit()
+    background.add_task(dispatch, jobs)
+    return {"id": bot.id}
+
+
+@router.post("/bots/space", status_code=201)
+async def create_space(
+    background: BackgroundTasks,
+    data: SpaceForm = Depends(parse_form),
+    file: UploadFile | None = None,
+    owner=Depends(operator),
+    db=Depends(get_db),
+):
+    if data.revision is not None or data.parent_revision is not None:
+        raise HTTPException(422, "Use Edit Space for an existing bot.")
+    bot, jobs = await provision(db, owner, data.kind, data.handle)
+    return await finish_form(db, bot, data, file, background, jobs)
+
+
+@router.get("/bots/{bot_id}/space")
+async def space_details(bot=Depends(target), db=Depends(get_db)):
+    return await read_form(db, bot)
+
+
+@router.patch("/bots/{bot_id}/space")
+async def edit_space(
+    background: BackgroundTasks,
+    data: SpaceForm = Depends(parse_form),
+    file: UploadFile | None = None,
+    bot=Depends(target),
+    db=Depends(get_db),
+):
+    await lock(db, bot, data)
+    if data.kind != bot.kind or data.parent_revision is None:
+        raise HTTPException(409, "Reopen the Space before editing.")
+    await lock_hierarchy(db, bot.owner_id)
+    bot.revision += 1
+    return await finish_form(db, bot, data, file, background, [])
 
 
 @router.post("/bots/{bot_id}/profile")
@@ -147,7 +229,9 @@ async def complete_profile(
 ):
     await lock(db, bot, data)
     if bot.kind == "travel":
-        raise HTTPException(409, "The travel guide is already set up. Open Appearance to preview it.")
+        raise HTTPException(
+            409, "The travel guide is already set up. Open Appearance to preview it."
+        )
     jobs = await setup_profile(db, bot, data.parent_revision)
     bot.revision += 1
     await db.commit()

@@ -57,6 +57,7 @@ def get_source_extraction_options(*, features=None) -> dict:
     from app.orchestra.ai.prompts.yullo.industry import extraction_prompt
     from app.orchestra.ai.prompts.yullo.entities import SOURCE_KNOWLEDGE_SYSTEM_PROMPT
     from app.yullo.services.entities.extraction import validate_entity_candidate
+    from app.yullo.services.spaces.quick_context import form_candidates
 
     features = features if features is not None else get_knowledge_features()
     return dict(
@@ -71,6 +72,9 @@ def get_source_extraction_options(*, features=None) -> dict:
         fast_timeouts={"modal": settings.YULLO_KNOWLEDGE_MODAL_TIMEOUT_SECONDS},
         cooldown=settings.YULLO_KNOWLEDGE_COOLDOWN_SECONDS,
         consolidate=True,
+        bind_quotes=True,
+        form_candidates=form_candidates,
+        line_prompt=SOURCE_KNOWLEDGE_SYSTEM_PROMPT,
         prompt_for_batch=extraction_prompt,
         prompt=_SYSTEM + '\n' + SOURCE_KNOWLEDGE_SYSTEM_PROMPT,
         validate_entity=validate_entity_candidate,

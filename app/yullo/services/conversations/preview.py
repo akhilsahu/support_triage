@@ -93,6 +93,7 @@ async def owner_preview_answer(db, space, user_id, body, *, include_cards=False)
     await reserve_question("aura")
     context = YulloExecutionContext(
         space_id=space.id, is_preview=True,
+        active_subspace_id=getattr(body, "active_subspace_id", None),
         kb_ids=await resolve_space_kb_ids(db, space.id, product="yullo"),
     )
     history = []
@@ -136,6 +137,7 @@ async def preview_answer(question: str, *, context: YulloExecutionContext, prepa
                         logger.info("yullo.preview.completed", extra={"demo": demo})
                         from app.yullo.services.conversations.history import _public_blocks
                         return {"answer": "".join(text).strip(), "has_cards": bool(cards),
+                                **({"active_subspace_id": str(context.active_subspace_id)} if context.active_subspace_id and include_cards and not demo else {}),
                                 **({"ui": _public_blocks(cards)} if include_cards and not demo else {}),
                                 **({"citations": citations} if citations else {})}
         raise ValueError("No complete reply")

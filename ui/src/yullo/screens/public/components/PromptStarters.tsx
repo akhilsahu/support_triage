@@ -42,12 +42,12 @@ export function PromptStarters({ prompts, onSelect, align = 'center' }: PromptSt
         What can I help you find?
       </div>
       
-      <div className={`flex flex-wrap ${buttonJustify} gap-3 ${isStretch ? 'w-full' : 'max-w-[820px]'}`}>
+      <div className={`flex flex-wrap ${buttonJustify} gap-3 ${isStretch ? 'w-full' : 'max-w-[min(100%,820px)]'}`}>
         {prompts.map((prompt, i) => (
           <button
             key={i}
             onClick={() => onSelect(prompt)}
-            className="min-h-12 whitespace-nowrap rounded-xl border border-[var(--presentation-border)] bg-[var(--presentation-surface)] px-5 py-2.5 font-medium text-[var(--presentation-text)] transition-colors hover:border-[var(--presentation-accent)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--presentation-accent-soft)]"
+            className="min-h-12 max-w-full whitespace-normal [overflow-wrap:anywhere] rounded-xl border border-[var(--presentation-border)] bg-[var(--presentation-surface)] px-5 py-2.5 font-medium text-[var(--presentation-text)] transition-colors hover:border-[var(--presentation-accent)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--presentation-accent-soft)]"
           >
             {prompt}
           </button>

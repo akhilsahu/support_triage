@@ -62,6 +62,7 @@ export interface QuickSpaceContext {
   latitude?: number;
   longitude?: number;
   map_url?: string;
+  publish_schedule?: boolean;
   starts_at?: string;
   ends_at?: string;
   place?: string;

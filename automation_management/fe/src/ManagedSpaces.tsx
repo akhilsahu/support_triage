@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Camera, Compass, HeartPulse, Pause, Play, Plus, ArrowUpRight } from 'lucide-react';
 import { isAxiosError } from 'axios';
 import { useBotApi } from './api';
+import { SpaceEditor, type Profile } from './SpaceEditor';
 import { Button } from './Button';
 
 type Config = {
@@ -40,7 +41,7 @@ type Run = {
   post_id?: string;
   post_handle?: string;
 };
-type List = { profiles: Record<string, string>; bots: Bot[] };
+type List = { templates: Record<string, Profile>; bots: Bot[] };
 type Action = (path: string, data: object, message: string, patch?: boolean) => Promise<void>;
 const publicOrigin = new URL(
   import.meta.env.VITE_PUBLIC_ORIGIN || (import.meta.env.DEV ? 'http://localhost:3000' : window.location.origin),
@@ -52,8 +53,9 @@ const muted = 'text-sm text-[var(--text-secondary)]';
 const date = (value: string) =>
   new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export default function ManagedSpaces() {
+export default function ManagedSpaces({ active = true }: { active?: boolean }) {
   const cache = useQueryClient();
+  const [editor, edit] = useState<string>();
   const [id, select] = useState('');
   const [notice, notify] = useState('');
   const [busy, setBusy] = useState(false);
@@ -62,6 +64,7 @@ export default function ManagedSpaces() {
   const list = useQuery({
     queryKey: [...key, 'list'],
     retry: false,
+    enabled: active,
     refetchInterval: 15000,
     queryFn: async () => (await api.get<List>('/bots')).data,
   });
@@ -69,7 +72,7 @@ export default function ManagedSpaces() {
   const bot = bots.find((b) => b.id === id) ?? bots[0];
   const runs = useQuery({
     queryKey: [...key, bot?.id],
-    enabled: !!bot,
+    enabled: active && !!bot,
     refetchInterval: 8000,
     queryFn: async () => (await api.get<Run[]>('/bots/' + bot.id + '/runs')).data,
   });
@@ -91,8 +94,20 @@ export default function ManagedSpaces() {
   return (
     <div className="text-[var(--text-primary)]">
       <main className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-8">
-        <h1 className="text-3xl font-bold tracking-tight">Bot panel</h1>
-        {list.isError ? (
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-3xl font-bold tracking-tight">Bot panel</h1>
+          {list.data?.templates && !editor && <Button disabled={busy} onClick={() => edit('new')}><Plus size={17}/>Add bot</Button>}
+        </div>
+        {editor && list.data?.templates ? (
+          <SpaceEditor key={editor} id={editor} templates={list.data.templates}
+            handles={bots.map(b => b.handle)} cancel={() => edit(undefined)}
+            done={(saved) => {
+              select(saved);
+              notify(editor === 'new' ? 'Private Space created. Drafting is paused.' : 'Space saved.');
+              edit(undefined);
+              void cache.invalidateQueries({ queryKey: key });
+            }} />
+        ) : list.isError ? (
           <p role="alert">Managed Spaces unavailable for this account.</p>
         ) : !list.data ? (
           <p>Loading…</p>
@@ -102,12 +117,12 @@ export default function ManagedSpaces() {
               AI drafts from approved sources. You review each post before it goes worldwide.
             </p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {Object.entries(list.data.profiles).map(([kind, name]) => {
-                const item = bots.find((b) => b.kind === kind);
+              {bots.map(item => {
+                const kind = item.kind;
                 const Icon = kind === 'travel' ? Compass : kind === 'fitness' ? HeartPulse : kind === 'education' ? BookOpen : Camera;
-                return item ? (
+                return (
                   <button
-                    key={kind}
+                    key={item.id}
                     aria-pressed={bot.id === item.id}
                     onClick={() => {
                       select(item.id);
@@ -119,47 +134,21 @@ export default function ManagedSpaces() {
                     }
                   >
                     <Icon size={22} />
-                    <span>
+                    <span className="min-w-0 break-words">
                       <strong>{item.name}</strong>
+                      <span className={"block " + muted}>@{item.handle}</span>
                       <span className={'block ' + muted}>
                         {item.active ? 'Active' : 'Paused'} · {item.live ? 'Live' : 'Private'}
                       </span>
                     </span>
                   </button>
-                ) : (
-                  <form
-                    className={panel}
-                    key={kind}
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void action(
-                        '/bots',
-                        { kind, handle: new FormData(event.currentTarget).get('handle') },
-                        'Private Space created. Resume to start drafting.',
-                      );
-                    }}
-                  >
-                    <strong>{name}</strong>
-                    <input
-                      aria-label={name + ' handle'}
-                      className={field + ' mb-3'}
-                      required
-                      pattern="[a-z0-9][a-z0-9\-]{2,39}"
-                      name="handle"
-                      defaultValue={name.toLowerCase().replace(/ /g, '-')}
-                    />
-                    <Button type="submit" size="sm">
-                      <Plus size={16} />
-                      Create bot
-                    </Button>
-                  </form>
                 );
               })}
             </div>
             <div role="status" className="text-sm font-medium empty:hidden">
               {busy ? 'Working…' : notice}
             </div>
-            {bot && <Workspace key={bot.id} bot={bot} runs={runs.data ?? []} action={action} />}
+            {bot && <Workspace edit={() => edit(bot.id)} key={bot.id} bot={bot} runs={runs.data ?? []} action={action} />}
             {runs.isError && <p role="alert">Could not load activity.</p>}
           </fieldset>
         )}
@@ -168,7 +157,7 @@ export default function ManagedSpaces() {
   );
 }
 
-function Workspace({ bot, runs, action }: { bot: Bot; runs: Run[]; action: Action }) {
+function Workspace({ bot, runs, action, edit }: { edit: () => void; bot: Bot; runs: Run[]; action: Action }) {
   const [tab, setTab] = useState('Review');
   const path = '/bots/' + bot.id;
   const pending = runs.filter((r) => r.state === 'review');
@@ -190,6 +179,12 @@ function Workspace({ bot, runs, action }: { bot: Bot; runs: Run[]; action: Actio
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={edit}>Edit Space</Button>
+          <a href={publicOrigin + '/yullo/spaces/' + bot.id + '/appearance'}
+             target="_blank" rel="noopener noreferrer"
+             className="inline-flex min-h-11 items-center gap-1 px-2 text-sm underline">
+            Appearance <ArrowUpRight size={14} />
+          </a>
           {bot.live && (
             <a
               target="_blank"

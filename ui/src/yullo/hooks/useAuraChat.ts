@@ -374,11 +374,13 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
         try {
           const { data } = await yulloApiClient.post(`/spaces/${spaceId}/appearance/ask`, {
             question: text,
+            active_subspace_id: previous[previous.length - 1]?.activeSubspaceId,
             exchanges: exchanges.map((turn, i) => i < exchanges.length - 5 ? { question: turn.question } : turn),
           }, { signal: controller.signal, timeout: 50000 })
           if (!controller.signal.aborted && version === versionRef.current) {
             setMessagesWithCache(prev => [...prev, {
               id: requestId, role: 'aura', text: data.answer || (data.ui?.length ? '' : 'I couldn’t find an answer in this Space.'),
+              activeSubspaceId: data.active_subspace_id,
               ui: data.ui ?? [], citations: data.citations ?? [], status: 'complete',
             }])
           }

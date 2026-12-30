@@ -1,6 +1,8 @@
 import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Response, HTTPException
+from pydantic import BaseModel, HttpUrl
+from app.core.rate_limit import enforce_rate_limit
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -34,6 +36,34 @@ from app.yullo.services.spaces.quick_context import suggest_description
 from app.yullo.services.spaces.hierarchy import read_hierarchy, update_hierarchy
 
 router = APIRouter(prefix="/yullo/spaces", tags=["yullo-forms"])
+
+
+class EventLink(BaseModel):
+    url: HttpUrl
+
+
+@router.post("/{space_id}/event-draft")
+async def suggest_event(space_id: uuid.UUID, data: EventLink, response: Response,
+                        user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    import asyncio
+    from app.config import settings
+    from app.orchestra.ai.ingestion.scraper import smart_scrape_url
+    from app.orchestra.ai.ingestion.scraper.base import ScrapeError
+    from app.yullo.services.sources.events import event_draft
+
+    await require_parent(db, user.id, space_id)
+    await enforce_rate_limit("yullo-event-draft", str(user.id), 10, 60)
+    response.headers["Cache-Control"] = "no-store"
+    if data.url.scheme != 'https' or data.url.username or data.url.password:
+        raise HTTPException(422, "Use a public HTTPS link.")
+    try:
+        page = await smart_scrape_url(str(data.url), include_markup=True, quick_budget=settings.YULLO_QUICK_FETCH_SECONDS)
+        draft = await asyncio.to_thread(event_draft, page, str(data.url))
+    except (ScrapeError, TimeoutError, ValueError):
+        draft = None
+    if not draft:
+        raise HTTPException(422, "Could not verify a single event. Enter its details below.")
+    return draft
 
 
 @router.post("/{space_id}/subspace-description", response_model=QuickDescriptionResponse)

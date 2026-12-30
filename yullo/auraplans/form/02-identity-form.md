@@ -320,3 +320,8 @@ Aura instructions implemented locally under the description in IdentityForm, Aur
 FullSpaceKnowledgePreviewModal now uses the same overlay level as other Knowledge dialogs. Chromium component check with dashboard header styles at 390px and 1004px verified stacking and Escape dismissal. Signed-in dashboard check pending. No API changes.
 
 AuraInstructions.tsx adds an optional editable example for empty instructions only. Chromium component checks passed at 390px and 1004px for insertion, focus, clear, editing and collapse. No API change or live save.
+
+Profile step density — updated ui/src/yullo/screens/NewSpaceScreen.tsx locally. Step 2 uses smaller spacing, a 24–28px heading, 44px controls and compact optional fields. Existing data flow and steps 1 and 3 unchanged. TypeScript and whitespace checks passed. Browser comparison and deployment pending.
+
+### Public social links and schedule controls
+Implemented locally in IdentityForm, IdentityFormScreen, forms API types, identity schema and persistence. GET and PUT /spaces/{id}/forms/identity now support up to ten HTTPS social_links and event_schedule_public for an existing owner schedule. Existing private schedules keep their setting. Subspaces supplies publish_schedule for new events, checked by default in the UI. No migration. Verified mobile edit, removal, addition, save, URL and count rejection, schedule visibility and six existing form tests. Deployment pending.

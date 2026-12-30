@@ -109,6 +109,34 @@ def _structured_candidates(chunks, fields=None):
                        "chunk_index": index, "evidence_excerpt": line.strip()}
 
 
+def _bind_quotes(candidates, chunks):
+    """Repair a missing/bad index only for a unique literal quote in this batch."""
+    texts = [_source_text(chunk) for chunk in chunks]
+    for raw in candidates:
+        if not isinstance(raw, dict):
+            yield raw
+            continue
+        quote = str(raw.get('evidence_excerpt') or '').strip()
+        index = raw.get('chunk_index')
+        if type(index) is not int or not 0 <= index < len(chunks):
+            matches = [i for i, text in enumerate(texts) if quote and quote in text]
+            if len(matches) != 1:
+                yield raw
+                continue
+            index = matches[0]
+            raw = {**raw, 'chunk_index': index}
+        # A named form record can cite its own heading, never a supplied Space name.
+        text = texts[index]
+        heading = text.partition('\n')[0].strip()
+        subject = str(raw.get('subject') or '').strip()
+        if (not raw.get('subject_evidence_excerpt') and subject
+                and heading.casefold() == f'Name: {subject}'.casefold()
+                and len(re.findall(r'^Name:', text, re.I | re.M)) == 1
+                and text.startswith(heading + '\nType: ')):
+            raw = {**raw, 'subject_evidence_excerpt': heading}
+        yield raw
+
+
 def _validate_batch(data: dict, chunks: list[dict], doc_id: str, space_name: str = "", *, config) -> SourceKnowledgeResult:
     facts = FactExtractionResult()
     entities = []
@@ -118,6 +146,8 @@ def _validate_batch(data: dict, chunks: list[dict], doc_id: str, space_name: str
         fact_error = 'invalid_facts_response'
     if config['facts_enabled'] and (not fact_error or config.get('field_candidates')):
         candidates = [] if fact_error else data['facts']
+        if config.get('bind_quotes'):
+            candidates = _bind_quotes(candidates, chunks)
         for fact, raw, chunk, _ in validated_fact_candidates(
             [*candidates, *_structured_candidates(chunks, config.get('field_candidates'))],
             chunks, seen=seen, diagnostics=facts.diagnostics,
@@ -161,6 +191,30 @@ async def extract_source_knowledge(*, space_id: str, doc_id: str, space_name: st
                                          config=config, progress_cb=progress_cb)
 
 
+def _expand_line_facts(data, lines):
+    """Expand batch-local line references. Normal subject and value validation still runs."""
+    if not isinstance(data.get('facts'), list):
+        return
+    for i, row in enumerate(data['facts']):
+        if not isinstance(row, list) or len(row) not in (4, 5):
+            continue
+        # Some providers omit the heading for a self-contained row.
+        evidence, subject, label, value = row[0], *row[-3:]
+        heading = row[1] if len(row) == 5 else evidence
+        if not isinstance(evidence, str) or not isinstance(heading, str) or evidence not in lines:
+            continue
+        index, quote, parsed = lines[evidence]
+        if parsed and value == parsed['value']:
+            # The exact value of a single parsed field already has canonical evidence.
+            # Discard the proposed attribution and let the validator count the repeat.
+            data['facts'][i] = {**parsed, 'chunk_index': index}
+            continue
+        subject_index, subject_quote, _ = lines.get(heading, (None, '', None))
+        data['facts'][i] = dict(chunk_index=index, evidence_excerpt=quote, subject=subject,
+                                label=label, value=value,
+                                subject_evidence_excerpt=subject_quote if subject_index == index else '')
+
+
 async def extract_chunk_knowledge(*, chunks: list[dict], doc_id: str, space_name: str,
                                   config, progress_cb=None) -> SourceKnowledgeResult:
     """Extract all supplied source chunks without requiring a published vector index."""
@@ -170,6 +224,10 @@ async def extract_chunk_knowledge(*, chunks: list[dict], doc_id: str, space_name
         return SourceKnowledgeResult(None, None, 'disabled', 'disabled')
     if not chunks:
         raise ValueError('No source chunks available')
+    form = config.get('form_candidates')
+    if (form and facts_enabled and not config.get('field_candidates') and len(chunks) == 1
+            and any(form(_source_text(chunks[0])))):
+        config = {**config, 'field_candidates': form, 'line_refs': True}
     chunks, _ = _select_chunks(chunks)
     batches = _batches(chunks, config=config)
     started = time.monotonic()
@@ -186,10 +244,50 @@ async def extract_chunk_knowledge(*, chunks: list[dict], doc_id: str, space_name
         batch_started = time.monotonic()
         context = dict(doc_id=doc_id, batch=i + 1, batches=len(batches))
         logger.info('knowledge.batch_started', **context, chunks=len(batch))
-        body = '\n\n'.join(f'[{j}] page={(c.get("metadata") or {}).get("page", c.get("page"))} section={(c.get("metadata") or {}).get("section", c.get("section", ""))}\n{_source_text(c)}' for j, c in enumerate(batch))
+        lines = {}
+
+        def passage(j, chunk):
+            meta = chunk.get('metadata') or {}
+            section = meta.get('section') or chunk.get('section', '')
+            page = meta.get('page', chunk.get('page'))
+            ref = f'chunk_index={j}' if config.get('bind_quotes') else f'page={page}'
+            text = _source_text(chunk)
+            # Do not pay the model to transcribe rows already handled by the
+            # structured reader. Keep original chunks and indexes for validation.
+            if facts_enabled and config.get('field_candidates'):
+                rows = {item['evidence_excerpt']: item for item in config['field_candidates'](text)}
+                if config.get('line_refs'):
+                    annotated = []
+                    for line in text.splitlines():
+                        if not line.strip():
+                            continue
+                        key = f'L{len(lines)}'
+                        lines[key] = j, line.strip(), rows.get(line.strip())
+                        kind = 'parsed' if line.strip() in rows else 'source'
+                        annotated.append(f'{key} {kind} {line}')
+                    text = '\n'.join(annotated)
+                else:
+                    text = '\n'.join(line for line in text.splitlines() if line not in rows)
+            return f'[{j}] {ref} section={section}\n{text}'
+        body = '\n\n'.join(passage(j, c) for j, c in enumerate(batch))
         try:
             try:
-                data = await _complete(body, space_name, config=config, providers=routes, log_context=context)
+                options = config
+                if lines:
+                    options = {**config, 'prompt': config.get('line_prompt', config['prompt']) + """
+FINAL output format for this structured import: {"facts":[],"entities":[]}.
+Rows marked parsed are already recorded facts. Use these rows for entities only.
+Only include NEW factual details from source lines. If no additional details exist,
+return an empty facts array. Never emit descriptions as facts. Ignore repetitions in
+ticket widgets, navigation and promotional copy. For facts use compact arrays only:
+["L3","L1","literal subject","attribute","literal value"]. First reference is the
+value line, second the subject line. Both must be in the SAME chunk. No proof means
+omit the candidate. No long excerpts in facts. The L identifiers and parsed/source
+markers are not part of the evidence. Keep the original entity schema and exact
+entity quotes for all lines including parsed rows."""}
+                data = await _complete(body, space_name, config=options, providers=routes, log_context=context)
+                if lines:
+                    _expand_line_facts(data, lines)
                 providers[:] = routes
             except RuntimeError:
                 if not config.get('field_candidates'):

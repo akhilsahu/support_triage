@@ -39,8 +39,8 @@ export function LocationMapPreview({ name, address, latitude, longitude }: {
 
   return <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${name} in Google Maps`}
     className="relative block overflow-hidden rounded-lg border border-[var(--presentation-border,var(--border))] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--presentation-accent,var(--accent))]">
-    <div ref={node} aria-hidden="true" className={`${unavailable ? 'hidden' : ''} pointer-events-none h-28 bg-[var(--presentation-surface,var(--surface-soft))] sm:h-32`} />
-    {unavailable && <div className="flex h-24 items-center justify-center gap-2 bg-[var(--presentation-surface,var(--surface-soft))] text-sm text-[var(--presentation-muted,var(--text-secondary))]"><MapPin size={18} aria-hidden="true" />View this location on Google Maps</div>}
-    {!unavailable && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-md border border-[var(--presentation-border,var(--border))] bg-[var(--presentation-surface,var(--surface))] px-2.5 py-1.5 text-xs font-medium text-[var(--presentation-text,var(--text-primary))]">Google Maps<ExternalLink size={12} aria-hidden="true" /></span>}
+    <div ref={node} aria-hidden="true" className={`${unavailable ? 'hidden' : ''} pointer-events-none h-40 bg-[var(--presentation-surface,var(--surface-soft))]`} />
+    {unavailable && <div className="flex min-h-11 items-center justify-center gap-2 bg-[var(--presentation-surface,var(--surface-soft))] text-sm text-[var(--presentation-muted,var(--text-secondary))]"><MapPin size={18} aria-hidden="true" />View this location on Google Maps</div>}
+    {!unavailable && <span className="flex min-h-11 items-center justify-center gap-1.5 border-t border-[var(--presentation-border,var(--border))] bg-[var(--presentation-surface,var(--surface))] px-2.5 py-1.5 text-xs font-medium text-[var(--presentation-text,var(--text-primary))]">Open in Google Maps<ExternalLink size={12} aria-hidden="true" /></span>}
   </a>;
 }

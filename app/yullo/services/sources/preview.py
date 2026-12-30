@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.knowledge_base import KnowledgeBaseItem
 from app.models.space import Space
+from app.config import settings
 from app.orchestra.ai.ingestion.scraper import smart_scrape_url
 from app.yullo.services.sources.stream import source_stream
 
@@ -124,7 +125,7 @@ async def _extract_and_persist_link_preview(
     from app.yullo.services.sources.providers import zomato
 
     overview = zomato.zomato_listing_url(target_url)
-    scrape = smart_scrape_url(overview or target_url, space_id=space_id, item_id=item_id, include_markup=True)
+    scrape = smart_scrape_url(overview or target_url, space_id=space_id, item_id=item_id, include_markup=True, quick_budget=settings.YULLO_QUICK_FETCH_SECONDS)
     extra = None
     if overview:
         scrape_res, extra = await asyncio.gather(scrape, zomato.fetch_media(target_url, preview_version))
@@ -139,6 +140,11 @@ async def _extract_and_persist_link_preview(
         text=scrape_res.clean_text, extra=extra,
     )
 
+    from app.yullo.services.sources.events import event_draft, event_fields, event_candidates
+    event = None
+    if not dining and b'Event' in (markup or b''):
+        event = await asyncio.to_thread(event_draft, scrape_res, target_url)
+    fields = event_fields(event) if event else {}
     domain = scrape_res.domain or urlparse(target_url).netloc.replace("www.", "") or target_url
     venue = ((dining or {}).get('details') or {}).get('Venue')
     title = scrape_res.title or domain
@@ -194,10 +200,11 @@ async def _extract_and_persist_link_preview(
                     events.warning('preview.profile_html_unavailable', source_id=str(item_id), error_type=type(exc).__name__)
             if not raw and venue:
                 provenance = 'listing_fields'
-            if dining and dining.get('details'):
+            if fields or (dining and dining.get('details')):
                 # Keep the original for indexing and extraction, adding the same listing's
                 # structured record as citable text before recommendations and site navigation.
-                details = '\n'.join(line for _, _, line in listing_rows(dining['details']))
+                details = ('\n'.join(f"{fields['Event']} · {k}: {v}" for k, v in fields.items() if k != 'Event')
+                           if fields else '\n'.join(line for _, _, line in listing_rows(dining['details'])))
                 if scrape_res.raw_bytes and (scrape_res.filename or '').lower().endswith(('.html', '.htm')):
                     from bs4 import BeautifulSoup
                     dom = BeautifulSoup(raw, 'html.parser')
@@ -277,6 +284,11 @@ async def _extract_and_persist_link_preview(
                 events.info('preview.extraction_scope', source_id=str(item_id), chunks=len(chunks),
                             evidence_chunks=len(evidence))
                 options = get_source_extraction_options()
+                if fields:
+                    from functools import partial
+                    options['field_candidates'] = partial(event_candidates, fields)
+                    options['line_refs'] = True
+
                 if dining:
                     from functools import partial
 
@@ -286,6 +298,8 @@ async def _extract_and_persist_link_preview(
                         options['prompt'] += (
                             '\nVenue listings use “venue · field: value”. For those rows copy the full '
                             'line as evidence_excerpt and the exact venue before · as subject. '
+                            'Structured listing fields are already processed. Only add distinct '
+                            'facts, with short exact quotes. Keep extracting all supported entities. '
                             'The Space name and section labels are context, never proof. '
                             'Do not repeat the same attribute from navigation or unnamed snippets. '
                             'Keep the terms of offers and prices together.'

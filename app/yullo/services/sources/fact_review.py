@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import UTC, datetime
 from uuid import UUID
@@ -19,6 +20,52 @@ def _normalized(value):
     return " ".join(str(value or "").casefold().split())
 
 
+# Only additive attributes may have multiple defaults. Prices, dates, and
+# other single-valued fields still use the conflict checks below.
+_LIST_LABELS = frozenset({
+    'highlights', 'event highlights', 'lineup', 'amenities', 'facilities',
+    'cuisines', 'features', 'inclusions', 'languages', 'services', 'activities',
+    'skills', 'specialties', 'topics', 'benefits',
+})
+
+
+def _listed_in_chunk(text, key):
+    subject, label, value = key
+    lines = [_normalized(line) for line in text.splitlines() if line.strip()]
+    if not lines or lines[0] not in {subject, f'name: {subject}', f'# {subject}'}:
+        return False
+    for i, line in enumerate(lines):
+        if line.strip('# ').rstrip(':') != label:
+            continue
+        for entry in lines[i + 1:]:
+            if (len(entry) > 125 or ':' in entry or entry.startswith('#')
+                    or entry.rstrip(':') in _LIST_LABELS or entry in {'read more', 'book now', 'terms and conditions'}):
+                break
+            if entry.lstrip('•- *').strip() == value:
+                return True
+        break
+    return False
+
+
+async def _list_passages(item, doc, facts):
+    from app.orchestra.ai.knowledge.extraction.facts.extractor import _source_text
+    from app.orchestra.ai.knowledge.vector_store import get_vector_store
+
+    ids = {f.get('source_chunk_id') for f in facts if f.get('source_doc_id') == doc
+           and _normalized(f.get('label')) in _LIST_LABELS and f.get('source_chunk_id')}
+    if not ids:
+        return {}
+    try:
+        chunks = await asyncio.to_thread(get_vector_store().get_doc_chunks, str(item.space_id), doc)
+        return {c['id']: _source_text(c) for c in chunks if c.get('id') in ids
+                and not (c.get('metadata') or {}).get('is_table_row')}
+    except Exception as exc:
+        import structlog
+        structlog.get_logger(__name__).warning('knowledge.list_evidence_unavailable',
+                                              source_id=str(item.id), error_type=type(exc).__name__)
+        return {}
+
+
 async def supported_defaults(db, item, facts):
     """Return evidence-backed, unambiguous keys. The source must already be active."""
     from app.orchestra.ai.db_utils.source_loader import active_chunk_doc_id
@@ -32,6 +79,8 @@ async def supported_defaults(db, item, facts):
     def exact(text, fragment):
         return re.search(r"(?<!\w)" + re.escape(fragment) + r"(?!\w)", text) is not None
 
+    passages = await _list_passages(item, doc, facts)
+    listed = set()
     values = {}
     eligible = set()
     for fact in facts:
@@ -40,9 +89,15 @@ async def supported_defaults(db, item, facts):
         values.setdefault(key[:2], set()).add(value)
         excerpt = _normalized(fact.get("evidence_excerpt"))
         if (all(key) and fact.get("source_chunk_id") and fact.get("source_doc_id") == doc
-                and exact(excerpt, subject) and exact(excerpt, value)
-                and not re.search(r"\b(?:password|pin|otp|ifsc|bank account|api key|secret|passcode)\b", excerpt + " " + label)):
-            eligible.add(key)
+                and exact(excerpt, value)
+                and not re.search(r"\b(?:password|pin|otp|ifsc|bank account|api key|secret|passcode)\b", excerpt + " " + label + " " + subject)):
+            if exact(excerpt, subject):
+                eligible.add(key)
+            passage = passages.get(fact['source_chunk_id'])
+            if (passage and label in _LIST_LABELS and not fact.get('note')
+                    and _listed_in_chunk(passage, key)):
+                listed.add(key)
+                eligible.add(key)
     # Check other values and previous owner decisions before enabling a candidate.
     rows = await db.execute(select(KBFact.subject, KBFact.label, KBFact.value,
                                    KBFact.source_item_id, KBFact.review_status, KBFact.maintenance_mode).where(
@@ -58,7 +113,7 @@ async def supported_defaults(db, item, facts):
             values.setdefault(pair, set()).add(_normalized(value))
     for excluded in meta.get("excluded_fact_keys") or []:
         blocked.add(tuple(map(_normalized, excluded)))
-    return {key for key in eligible - blocked if len(values[key[:2]]) == 1}
+    return {key for key in eligible - blocked if key in listed or len(values[key[:2]]) == 1}
 
 
 def default_fact_key(fact):

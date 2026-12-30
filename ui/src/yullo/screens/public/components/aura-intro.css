@@ -508,3 +508,54 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Light from the event palette stays behind the scrollable page and chat. */
+.aura-event-halo {
+  --glow: var(--presentation-halo);
+  --edge: var(--presentation-artwork-accent);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: .54;
+  transition: opacity .55s ease;
+}
+
+@supports (color: hsl(from red h s l)) {
+  .aura-event-halo {
+    --glow: hsl(from var(--presentation-halo) h min(94, calc(s * 1.65)) 62%);
+    --edge: hsl(from var(--presentation-halo) calc(h + 23) min(98, calc(s * 1.85)) 66%);
+  }
+}
+
+.aura-event-halo[data-intensity="low"] { opacity: .7; }
+.aura-event-halo[data-active="false"] { opacity: .16; }
+
+.aura-event-halo::before,
+.aura-event-halo::after {
+  content: "";
+  position: absolute;
+  inset: -12%;
+}
+.aura-event-halo::before {
+  background:
+    radial-gradient(ellipse 45% 50% at 78% 22%, var(--edge), transparent 82%),
+    radial-gradient(ellipse 42% 44% at 13% 52%, var(--glow), transparent 80%);
+}
+.aura-event-halo::after {
+  background:
+    radial-gradient(ellipse 34% 52% at 91% 48%, var(--glow), transparent 84%),
+    radial-gradient(ellipse 44% 35% at 46% 88%, var(--edge), transparent 88%);
+  opacity: .65;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .aura-event-halo[data-active="true"]::before {
+    animation: aura-event-drift 16s ease-in-out infinite alternate;
+  }
+  .aura-event-halo[data-active="true"]::after {
+    animation: aura-event-drift 21s ease-in-out infinite alternate-reverse;
+  }
+}
+@keyframes aura-event-drift {
+  from { transform: translate(-5%, -3%) rotate(-3deg); }
+  to { transform: translate(5%, 4%) rotate(4deg); }
+}

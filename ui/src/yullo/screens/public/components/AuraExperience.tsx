@@ -11,6 +11,8 @@ import type { SpacePresentationConfig } from '../../appearance/presentation/sche
 import { AppearancePreviewContent } from '../../appearance/preview/types'
 
 interface AuraExperienceProps {
+  questions?: React.ReactNode
+  reviews?: React.ReactNode
   space: PublicSpace
   presentation: SpacePresentationConfig
   headerIdentity?: boolean
@@ -23,7 +25,7 @@ interface AuraExperienceProps {
   previewContent?: AppearancePreviewContent
 }
 
-export function AuraExperience({ space, presentation, headerIdentity, heroAssetUrl, heroAssetAltText, viewState, chat, onMessageSent, onIdentityVisibilityChange, previewContent }: AuraExperienceProps) {
+export function AuraExperience({ questions, reviews, space, presentation, headerIdentity, heroAssetUrl, heroAssetAltText, viewState, chat, onMessageSent, onIdentityVisibilityChange, previewContent }: AuraExperienceProps) {
   const hasMessages = chat.messages.length > 0 || viewState === 'conversation' || viewState === 'transitioning'
   const viewportRef = useRef<HTMLDivElement>(null)
   const followOutputRef = useRef(true)
@@ -80,6 +82,8 @@ export function AuraExperience({ space, presentation, headerIdentity, heroAssetU
           onIdentityVisibilityChange={onIdentityVisibilityChange}
           previewContent={previewContent}
         />
+        {reviews}
+        {questions}
         {chat.messagesBefore && <button type="button" disabled={chat.isSending} onClick={() => { followOutputRef.current = false; void chat.loadOlderMessages() }}
           className="mx-auto block min-h-11 px-4 text-sm text-[var(--presentation-text)] underline">Earlier messages</button>}
         

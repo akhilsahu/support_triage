@@ -28,7 +28,27 @@ def context_text(name: str, space_type: str, description: str | None, context: Q
         lines.append(f"Map: {context.map_url}")
     if context.destination_url:
         lines.append(f"Link: {context.destination_url}")
+    for field in context.subspace_fields.details:
+        lines.append(f"{name} · {' '.join(field.label.split())}: {' '.join(field.value.split())}")
     return "\n".join(lines)
+
+
+def form_candidates(text):
+    """Read literal field rows from a single named form. Leave free prose to extraction."""
+    lines = text.splitlines()
+    if len(lines) < 2 or not lines[0].startswith('Name: ') or not lines[1].startswith('Type: '):
+        return
+    name = lines[0][6:].strip()
+    if not name or any(line.startswith('Name:') for line in lines[1:]):
+        return
+    prefix = f'{name} · '
+    for line in lines[2:]:
+        label, _, value = line.removeprefix(prefix).partition(': ')
+        if not line.startswith(prefix) and label not in {'Starts at', 'Ends at', 'Event format', 'Place'}:
+            continue
+        if label and value:
+            yield dict(subject=name, label=label, value=value,
+                       subject_evidence_excerpt=lines[0], evidence_excerpt=line)
 
 
 async def suggest_description(request: QuickDescriptionRequest) -> QuickDescriptionResponse:
@@ -84,7 +104,7 @@ async def save_event_records(db, *, user_id, space_id, name, context):
                 "ends_at": context.ends_at.isoformat() if context.ends_at else None,
                 "location_entity_id": str(location.id) if location else None,
                 "is_remote": context.location_mode == "online",
-            }, is_public=False))
+            }, is_public=context.publish_schedule))
 
 
 async def read_saved_event_context(db, space_id):

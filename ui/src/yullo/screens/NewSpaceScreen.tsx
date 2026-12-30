@@ -506,12 +506,12 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
         <YulloCanvasNetwork />
       </div>
       <YulloAppHeader />
-      <main className="relative z-10 mx-auto w-full max-w-[680px] px-5 pb-12 pt-8 sm:px-8 sm:pt-14">
-        <div className="mb-10 flex items-center justify-between gap-6">
+      <main className={`relative z-10 mx-auto w-full max-w-[680px] px-5 ${step === 2 ? 'py-5 sm:px-8 sm:py-6' : 'pb-12 pt-8 sm:px-8 sm:pt-14'}`}>
+        <div className={`${step === 2 ? 'mb-3' : 'mb-10'} flex items-center justify-between gap-6`}>
           <span className="text-sm text-[var(--text-secondary)]">Create a free profile</span>
           <span className="text-sm text-[var(--text-muted)]" aria-live="polite">Step {step} of 3</span>
         </div>
-        <ol aria-label="Setup progress" className="mb-10 flex gap-2">
+        <ol aria-label="Setup progress" className={`${step === 2 ? 'mb-5' : 'mb-10'} flex gap-2`}>
           {['Your work', 'Profile', 'Review'].map((label, index) => (
             <li key={label} aria-current={step === index + 1 ? 'step' : undefined} className="flex-1">
               <div className={`mb-2 h-1 rounded-full ${index < step ? 'bg-[var(--accent)]' : 'bg-[var(--border)]'}`} />
@@ -520,10 +520,10 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
           ))}
         </ol>
         <motion.section key={step} initial={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reducedMotion ? 0 : 0.18 }}>
-          <h1 ref={headingRef} tabIndex={-1} className="mb-3 font-[Satoshi] text-[clamp(28px,5vw,36px)] font-semibold leading-tight tracking-tight outline-none">
+          <h1 ref={headingRef} tabIndex={-1} className={`${step === 2 ? 'mb-1 font-[Satoshi] text-2xl sm:text-[28px]' : 'mb-3 font-[Satoshi] text-[clamp(28px,5vw,36px)]'} font-semibold leading-tight tracking-tight outline-none`}>
             {step === 1 ? 'What should people be able to ask about?' : step === 2 ? 'Name your profile' : 'Try your profile before publishing'}
           </h1>
-          <p className="mb-8 text-base leading-relaxed text-[var(--text-secondary)]">
+          <p className={`${step === 2 ? 'mb-4 text-sm' : 'mb-8 text-base leading-relaxed'} text-[var(--text-secondary)]`}>
             {step === 1 ? 'Start with a link, file or a few sentences. You can add more later.' : step === 2 ? 'Choose who this is for and the link you’ll share.' : 'Check your details and ask Aura a question. Only you can see this preview.'}
           </p>
 
@@ -538,14 +538,14 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
           )}
 
           {step === 2 && (
-            <div className="space-y-6">
+            <div className="space-y-4">
               <fieldset disabled={initializing} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <legend className="mb-3 text-sm font-medium text-[var(--text-secondary)]">This profile is for</legend>
+                <legend className="mb-1.5 text-sm font-medium text-[var(--text-secondary)]">This profile is for</legend>
                 {PURPOSES.map(option => {
                   const Icon = option.icon;
                   const selected = purposeSelected && purpose === option.id;
                   return (
-                    <label key={option.id} className={`flex min-h-[60px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 transition-[background-color,border-color,box-shadow,color] duration-150 motion-reduce:transition-none focus-within:ring-2 focus-within:ring-[var(--accent)] focus-within:ring-offset-2 focus-within:ring-offset-[var(--canvas)] ${selected ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-on-solid)]' : 'border-[var(--border)] hover:border-[var(--text-muted)]'}`}>
+                    <label key={option.id} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm transition-[background-color,border-color,box-shadow,color] duration-150 motion-reduce:transition-none focus-within:ring-2 focus-within:ring-[var(--accent)] focus-within:ring-offset-2 focus-within:ring-offset-[var(--canvas)] ${selected ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-on-solid)]' : 'border-[var(--border)] hover:border-[var(--text-muted)]'}`}>
                       <input type="radio" name="purpose" value={option.id} checked={selected} onChange={() => handlePurposeChange(option.id)} className="sr-only" />
                       <Icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${selected ? 'text-[var(--accent-on-solid)]' : 'text-[var(--text-muted)]'}`} />
                       <span className="flex-1 font-medium">{option.title}</span>
@@ -555,15 +555,15 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
                 })}
               </fieldset>
               <div>
-                <label htmlFor="space-name" className="mb-3 block text-sm font-medium">{purposeSelected ? nameQuestion : 'Display name'}</label>
+                <label htmlFor="space-name" className="mb-1.5 block text-sm font-medium">{purposeSelected ? nameQuestion : 'Display name'}</label>
                 <input id="space-name" name="spaceName" autoComplete={purpose === 'person' ? 'name' : 'organization'} value={displayName} onChange={handleNameChange} maxLength={200} autoFocus
                   onKeyDown={event => { if (event.key === 'Enter' && isValid && !event.nativeEvent.isComposing) setStep(3); }}
                   placeholder={purpose === 'business' ? 'e.g. Acme Studio' : 'Enter a name'}
-                  className="h-14 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]" />
+                  className="h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]" />
               </div>
               <div>
-                <label htmlFor="space-handle" className="mb-3 block text-sm font-medium">Your profile link</label>
-                <div className="flex min-h-14 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]">
+                <label htmlFor="space-handle" className="mb-1.5 block text-sm font-medium">Your profile link</label>
+                <div className="flex min-h-11 items-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]">
                   <span className="text-base text-[var(--text-muted)]">yullo.co/</span>
                   <input id="space-handle" name="handle" autoComplete="off" spellCheck={false} value={handle} maxLength={50}
                     onChange={event => {
@@ -576,23 +576,23 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
                     }}
                     onBlur={() => { if (!handle) setHandle(spaceHandle(displayName, draftId)); }}
                     aria-describedby="handle-status" aria-invalid={handleStatus?.valid === false}
-                    className="min-w-0 flex-1 bg-transparent py-4 text-base outline-none" />
+                    className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none" />
                 </div>
-                <p id="handle-status" role="status" className="mt-2 text-sm text-[var(--text-secondary)]">
+                <p id="handle-status" role="status" className="mt-1 text-sm text-[var(--text-secondary)]">
                   {!handle ? (displayName.trim() ? 'Use letters a–z or numbers for your link.' : 'Your link will follow your Space name.') : !handleStatus ? 'Checking availability…' : handleStatus.valid ? 'This link is available. You can edit it.' : handleStatus.reason}
                 </p>
               </div>
               <details className="rounded-xl border border-[var(--border)] px-4">
-                <summary className="cursor-pointer py-4 text-sm font-semibold">Category, location type and website (optional)</summary>
-                <div className="space-y-6">
+                <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">Category, location type and website (optional)</summary>
+                <div className="space-y-4 pb-4">
                   <div>
-                    <label htmlFor="onboarding-category" className="mb-3 block text-sm font-medium">Category</label>
+                    <label htmlFor="onboarding-category" className="mb-1.5 block text-sm font-medium">Category</label>
                     <CategoryCombobox id="onboarding-category" value={categoryState.value} purpose={purpose} onChange={value => setCategoryState({ value, source: 'owner' })} placeholder="Choose or enter a category" />
                     {categoryState.source === 'aura' && <p className="mt-2 text-xs text-[var(--text-secondary)]">Suggested by Aura</p>}
                   </div>
                   <div>
-                    <label htmlFor="onboarding-presence" className="mb-3 block text-sm font-medium">Presence Type</label>
-                    <select id="onboarding-presence" value={presence} onChange={event => setPresence(event.target.value as typeof presence)} className="min-h-[52px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text-primary)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]">
+                    <label htmlFor="onboarding-presence" className="mb-1.5 block text-sm font-medium">Presence Type</label>
+                    <select id="onboarding-presence" value={presence} onChange={event => setPresence(event.target.value as typeof presence)} className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base text-[var(--text-primary)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]">
                       <option value="" disabled>Choose a presence type</option>
                       <option value="online">Online only</option>
                       <option value="physical">Physical location</option>
@@ -601,9 +601,9 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="official-channel" className="mb-3 block text-sm font-medium">Official Website or Channel</label>
-                    <input id="official-channel" name="website" type="url" autoComplete="url" value={officialWebsite} maxLength={500} onChange={event => setOfficialWebsite(event.target.value)} aria-describedby="official-channel-help" placeholder="https://your-website.com" className="min-h-[52px] w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]" />
-                    <p id="official-channel-help" className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">Visitors will see this link after you publish.</p>
+                    <label htmlFor="official-channel" className="mb-1.5 block text-sm font-medium">Official Website or Channel</label>
+                    <input id="official-channel" name="website" type="url" autoComplete="url" value={officialWebsite} maxLength={500} onChange={event => setOfficialWebsite(event.target.value)} aria-describedby="official-channel-help" placeholder="https://your-website.com" className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-base outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]" />
+                    <p id="official-channel-help" className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">Visitors will see this link after you publish.</p>
                     {sources.some(source => /^https?:\/\//i.test(source.content_ref || '')) && (
                       <select aria-label="Use an added link as your official channel" value="" onChange={event => setOfficialWebsite(event.target.value)} className="mt-3 min-h-11 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">
                         <option value="" disabled>Choose from your added links</option>
@@ -887,7 +887,7 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
         </motion.section>
         {processingState.active && <p role="status" className="mt-6 flex items-center gap-2 text-sm text-[var(--text-secondary)]"><Loader2 aria-hidden="true" className="h-4 w-4 motion-safe:animate-spin" />{processingState.title}</p>}
         {error && <p role="alert" className="mt-6 text-sm text-[var(--text-primary)]">{error}</p>}
-        <div className="mt-10 flex items-center justify-between gap-4 border-t border-[var(--border)] pt-6">
+        <div className={`${step === 2 ? 'mt-5' : 'mt-10'} flex items-center justify-between gap-4 border-t border-[var(--border)] ${step === 2 ? 'pt-4' : 'pt-6'}`}>
           {onboarding && step === 1 ? <span /> : <button type="button" disabled={isCreating || previewBusy || addingSource || isGeneratingAbout} onClick={() => { setError(''); if (step === 1) navigate('/yullo/home'); else setStep((step - 1) as 1 | 2); }} className="inline-flex min-h-12 items-center gap-2 px-2 text-sm text-[var(--text-secondary)] disabled:opacity-50">
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />{step === 1 ? 'Cancel' : 'Back'}
           </button>}

@@ -399,11 +399,16 @@ async def root():
 
 
 # Mount the independent operator application outside the public API.
+from app.yullo.api.site_analytics import site_router
+from automation_management.be.api import operator as analytics_access
 from automation_management.be.main import app as management_app
 
 app.mount("/management", management_app)
+app.include_router(site_router(authorize=analytics_access))
 
 # Include API routers
+from app.yullo.api import reviews as yullo_reviews
+from app.yullo.api import qa as yullo_qa
 from app.yullo.api import home as yullo_home
 from app.yullo.api import beacon as yullo_beacon
 from app.yullo.api import space_forms as yullo_space_forms
@@ -413,6 +418,8 @@ from app.yullo.api import knowledge as yullo_knowledge
 
 app.include_router(yullo_auth.router, prefix="/api/v1", tags=["Yullo Auth"])
 app.include_router(yullo_onboarding.router, prefix="/api/v1", tags=["Yullo Onboarding"])
+app.include_router(yullo_reviews.router, prefix="/api/v1")
+app.include_router(yullo_qa.router, prefix="/api/v1")
 app.include_router(yullo_home.router, prefix="/api/v1", tags=["Yullo Home"])
 app.include_router(yullo_beacon.router, prefix="/api/v1")
 app.include_router(yullo_space_forms.router, prefix="/api/v1", tags=["Yullo Space Forms"])

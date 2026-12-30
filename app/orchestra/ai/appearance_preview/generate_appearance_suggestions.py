@@ -239,7 +239,7 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
             # can omit newer display controls, so retain their current values too.
             current = SpacePresentationConfig.model_validate(payload["currentConfig"])
             retained = {name: getattr(current, name) for name in (
-                "reply_style", "dynamic_posts", "keep_design", "keep_sections", "artwork_source", "manual_section_order",
+                "reply_style", "reviews_enabled", "dynamic_posts", "keep_design", "keep_sections", "artwork_source", "manual_section_order",
             )}
             if payload.get("mode") == "command":
                 roots = {
@@ -600,7 +600,7 @@ async def rebuild_space_layout(
         })
         # Only the owner can change rebuild preferences.
         candidate_config = candidate_config.model_copy(update={
-            "dynamic_posts": current.dynamic_posts, "keep_design": False, "keep_sections": current.keep_sections, "artwork_source": current.artwork_source,
+            "reviews_enabled": current.reviews_enabled, "dynamic_posts": current.dynamic_posts, "keep_design": False, "keep_sections": current.keep_sections, "artwork_source": current.artwork_source,
             "manual_section_order": current.manual_section_order,
         })
         if current.manual_section_order:
@@ -609,11 +609,15 @@ async def rebuild_space_layout(
 
     # Generate or extract landing preview content
     preview_resp = None
+    supplemental = bool(initialize and space.is_subspace and space.subspace_fields
+                        and space.subspace_fields.details and not current.keep_design)
     try:
         preview_resp = await generate_appearance_preview(
             db,
             user_id=user_id,
             space_id=space_id,
+            supplemental=supplemental,
+            displayed_values=[d.value for d in space.subspace_fields.details] if supplemental else None,
             request=AppearancePreviewRequest(
                 current_config=candidate_config,
                 force=force,
@@ -658,6 +662,33 @@ async def rebuild_space_layout(
             remaining = [s for s in candidate_config.sections if s.type.value not in kinds]
             position = next((i + 1 for i, s in enumerate(remaining) if s.type.value == "identity"), 0)
             candidate_config.sections = remaining[:position] + ordered + remaining[position:]
+
+    if initialize and not current.keep_design and not current.keep_sections and not current.manual_section_order:
+        # The existing page may already have booking and venue cards but no distinct highlights.
+        from app.yullo.schemas.appearance_preview import AppearancePreviewSection
+        existing = {i.title.strip().casefold() for s in preview_content.sections for i in s.items}
+        if space.subspace_fields:
+            existing.update(d.value.strip().casefold() for d in space.subspace_fields.details)
+        highlights = {}
+        for fact in await collect_preview_facts(db, space_id):
+            value = fact['value'].strip()
+            if (fact['subject'].casefold() != space.display_name.casefold()
+                    or fact['label'].casefold() not in {'highlights', 'event highlights', 'lineup'}
+                    or fact.get('note') or not value or len(value) > 120 or value.casefold() in existing):
+                continue
+            highlights.setdefault(value.casefold(), dict(key='fact:' + fact['id'], title=value,
+                                                        source='grounded', sourceFactIds=[fact['id']]))
+        if highlights:
+            services = next((s for s in preview_content.sections if s.type.value == 'services'), None)
+            items = [highlights[k] for k in sorted(highlights)]
+            if services:
+                services.items.extend(AppearancePreviewSection.model_validate(dict(
+                    type='services', heading='Highlights', items=items[:12 - len(services.items)])).items)
+            else:
+                preview_content.sections.append(AppearancePreviewSection.model_validate(dict(
+                    type='services', heading='Highlights', items=items[:12])))
+            candidate_config.sections = [s for s in candidate_config.sections if s.type.value != 'services']
+            candidate_config.sections.insert(1, PresentationSection(type='services', variant='list'))
 
     if not preview_content.sections and not current.keep_sections and not current.keep_design:
         from app.yullo.schemas.appearance_preview import AppearancePreviewSection

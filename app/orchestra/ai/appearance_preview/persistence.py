@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.yullo.services.entities.presentation import public_profile_links
 from app.yullo.services.sources.resources import gallery_videos, has_pending_sources, only_unreadable_links, reader_resources
 from app.yullo.services.spaces.hierarchy import recent_public_posts, upcoming_public_child_events
 from app.yullo.schemas.spaces import saved_type_label
@@ -188,6 +189,7 @@ async def get_appearance(
                              [row for row in public_records if str(row.id) not in overridden],
                              [row for row in owner_entities if str(row.id) not in overridden])
     from app.yullo.services.sources.providers.socials.avatar import space_logo
+    summary.social_links = await public_profile_links(db, space_id, ((yullo_config.settings or {}).get("identity") or {}) if yullo_config else {})
     summary.logo_url = await space_logo(db, space, summary.purpose)
     if summary.purpose == "creator" and not summary.description:
         from .renderengine.creator import creator_bio
@@ -301,6 +303,40 @@ async def _save_initial_design(
         if exc.status_code != 422:
             raise
         logger.info("yullo.appearance.initial_review_needed", extra={"space_id": str(space_id)})
+
+
+async def set_reviews_enabled(
+    db: AsyncSession, *, user_id: UUID, space_id: UUID, revision: int, enabled: bool,
+) -> None:
+    space, profile, editor = await _owned_space(db, user_id=user_id, space_id=space_id, lock=True)
+    if not space.active or space.status == "archived":
+        raise HTTPException(404, "Space unavailable.")
+    if profile.context_version != revision:
+        raise HTTPException(409, "Appearance changed. Refresh and try again.")
+
+    # Saving the full editor draft here could publish unrelated layout edits.
+    config = profile.appearance_config or _parse_config(profile).model_dump(mode="json", by_alias=True)
+    updated = {**config, "reviewsEnabled": enabled}
+    updated.pop("reviews_enabled", None)
+    try:
+        SpacePresentationConfig.model_validate(updated)
+    except ValueError as exc:
+        raise HTTPException(422, "Check the saved layout in Appearance.") from exc
+    profile.appearance_config = updated
+    if editor:
+        editor = await _locked_editor_settings(db, space_id=space_id)
+        settings = dict(editor.settings or {})
+        draft = settings.get("appearance_editor_draft")
+        if isinstance(draft, dict) and isinstance(draft.get("config"), dict):
+            draft_config = {**draft["config"], "reviewsEnabled": enabled}
+            draft_config.pop("reviews_enabled", None)
+            settings["appearance_editor_draft"] = {**draft, "config": draft_config}
+            editor.settings = settings
+    await db.flush()
+    await finalize_space_mutation(
+        db, user_id=user_id, space_id=space_id, public_content_changed=True,
+        operation_key=f"appearance.reviews:{space_id}:{revision}",
+    )
 
 
 async def update_appearance(
@@ -712,6 +748,8 @@ async def get_live_appearance_preview(
 
 async def generate_appearance_preview(
     db: AsyncSession, *, user_id: UUID, space_id: UUID, request: AppearancePreviewRequest,
+    supplemental: bool = False,
+    displayed_values: list[str] | None = None,
 ) -> AppearancePreviewResponse:
     """Supply owner-authorized evidence and product policy to shared AI generation."""
     from app.yullo.schemas.appearance_preview import PreviewStatus
@@ -719,6 +757,9 @@ async def generate_appearance_preview(
     config = get_appearance_runtime_config()
     context = await collect_preview_context(db, user_id=user_id, space_id=space_id)
     facts = await collect_preview_facts(db, space_id)
+    if supplemental and displayed_values:
+        shown = {value.strip().casefold() for value in displayed_values}
+        facts = [fact for fact in facts if fact['value'].strip().casefold() not in shown or fact['note']]
     settings = await db.scalar(select(YulloConfig.settings).where(YulloConfig.space_id == space_id)) or {}
     by_type = {section.type: section for section in build_deterministic_landing_content(context.entities).sections}
     by_type.update({section.type: section for section in applied_preview(settings).sections})
@@ -763,6 +804,8 @@ async def generate_appearance_preview(
         passages=passages,
         existing_sections=existing_section_context(other_sections, request.section_type) if request.section_type else [],
         policy=dict(
+            supplemental=supplemental,
+            displayed_values=displayed_values,
             system_prompt=with_guidance(SYSTEM_PROMPT, "appearance", category=context.space_category,
                                         description=context.space_description, name=context.space_name),
             content_model=AppearancePreviewContent,

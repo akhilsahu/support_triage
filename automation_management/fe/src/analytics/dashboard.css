@@ -1,0 +1,30 @@
+.traffic {
+  width: min(1100px, 94%);
+  margin: auto;
+  padding: 32px 0 60px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 16px;
+}
+.traffic h1 { font-size: 26px; font-weight: 700; letter-spacing: -.035em }
+.traffic h2, .traffic-head, .traffic-range { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px }
+.traffic h2 { font-size: 16px; font-weight: 600 }
+.traffic :is(p,small,th), .traffic-stats { color: var(--text-secondary); font-weight: 400; font-size: 13px }
+.traffic :is(button,input,select) { border: 1px solid var(--border); background: var(--surface); padding: 8px 10px; border-radius: 9px; min-height: 38px; min-width: 0; max-width: 100% }
+.traffic button:hover { background: var(--surface-soft) }
+.traffic section { background: var(--surface); border: 1px solid var(--border); border-radius: 15px; padding: 18px; min-width: 0 }
+.traffic-stats,.traffic-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px }
+.traffic-stats strong { display: block; font-size: clamp(20px,3vw,28px); letter-spacing: -.04em; color: var(--text-primary) }
+.traffic-scroll { overflow-x: auto }
+.traffic table { width: 100%; text-align: right; margin-top: 10px }
+.traffic :is(th,td) { padding: 9px 4px; white-space: nowrap; border-bottom: 1px solid var(--border) }
+.traffic :is(th,td):first-child { text-align: left; min-width: 120px; white-space: normal; overflow-wrap: anywhere }
+.traffic td:first-child { font: 13px ui-monospace,monospace }
+.traffic-bar { display: flex; gap: 8px; justify-content: space-between; position: relative; isolation: isolate; padding: 6px 8px; margin-top: 6px; overflow-wrap: anywhere; font-size: 13px }
+.traffic-bar i { position: absolute; inset: 0; z-index: -1; background: var(--accent-soft); border-radius: 6px }
+.traffic-chart { display: flex; align-items: end; justify-content: space-around; gap: 3px; height: 112px; margin: 12px 0; border-bottom: 1px solid var(--border) }
+.traffic-chart span { flex: 1; max-width: 48px; background: var(--focus); border-radius: 4px 4px 0 0 }
+@media(min-width: 720px) { .traffic-stats { grid-template-columns: repeat(4,minmax(0,1fr)) } }
+@media(max-width: 640px) { .traffic-grid { grid-template-columns: minmax(0,1fr) } .traffic section { padding: 12px } }

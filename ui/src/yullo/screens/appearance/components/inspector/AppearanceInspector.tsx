@@ -1,3 +1,4 @@
+import { SpaceQA } from '../../../../components/qa/SpaceQA'
 import { YulloButton } from '../../../../components/core/YulloButton'
 import { BookingLinks } from '../../../../forms/BookingLinks'
 import { motion } from 'motion/react'
@@ -189,6 +190,15 @@ export function AppearanceInspector({
           </label>
           <p className="text-xs leading-relaxed text-[var(--text-secondary)]">Show the latest 10 published posts automatically. Hidden until your first post goes live.</p>
         </Section>}
+        <Section title="Public Q&A"><SpaceQA spaceId={spaceId} view="settings" /></Section>
+        <Section title="Visitor reviews">
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-semibold">
+            Show and accept reviews
+            <input type="checkbox" role="switch" className="h-5 w-5 accent-[var(--accent)]"
+              checked={!!config.reviewsEnabled} onChange={event => update('reviewsEnabled', event.target.checked)} />
+          </label>
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">Signed-in visitors can post public ratings and comments. Manage replies and reports in Conversations. Turning this off hides existing reviews.</p>
+        </Section>
         <Section title="Opening sections">
           <div className="appearance-section-list">
             {config.sections.map((section, index) => isSubspace && section.type === 'upcoming_events' ? null : (

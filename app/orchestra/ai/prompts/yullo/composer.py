@@ -1,4 +1,5 @@
 import json
+from app.yullo.services.entities.presentation import public_profile_links
 from app.config import settings as app_settings
 from .industry import STYLES, with_guidance
 from sqlalchemy import select
@@ -68,6 +69,7 @@ def compose_prompt(profile: SpaceChatProfile, available_tools: list[str], *, evi
          'Use the calculation for hypothetical inputs even when the source has a different example. '
          'A condition on a change to a rule does not automatically apply to an action under the rule.'
          if 'verify_document_answer' in available_tools else ''),
+        "Use saved social_links for profile and website questions. Copy the exact URLs." if profile.social_links else "",
         EVENT_LISTING_PROMPT if 'list_events' in available_tools else '',
         SUBSPACE_LISTING_PROMPT if 'list_subspaces' in available_tools else '',
         *([(
@@ -108,6 +110,7 @@ async def load_chat_profile(db, context):
     if app_settings.YULLO_GUIDANCE_VERSION == "v1" or not isinstance(style, str) or style not in STYLES:
         style = "clear_and_helpful"
     return SpaceChatProfile(
+        social_links=await public_profile_links(db, context.space_id, identity),
         aura_instructions=settings.get("aura_instructions") or "",
         tone=style,
         subspace_fields=identity.get('subspace_fields') if yullo_space.parent_space_id else None,
@@ -212,7 +215,8 @@ def compose_reply_messages(profile, retrieved, available_entities, tool_names, *
     return messages
 
 
-EVENT_LISTING_PROMPT = """For questions listing this Space's events, call list_events for current published direct-child event summaries.
+EVENT_LISTING_PROMPT = """For event follow-ups, use the selected public listing, including description. Copy its relative page URL exactly as a Markdown link. Never infer a domain from a booking link. If ambiguous, ask which event.
+For questions listing this Space's events, call list_events for current published direct-child event summaries.
 For questions about the current event itself, use its own authorized evidence; list_events lists its children, not the current event.
 General requests such as "any events" or "What about events?" call list_events with {"timeframe":"all"}. Omit other optional filters or use null for window, starts_after and starts_before. Never invent a week/date window or search for the parent business name. Never silently exclude events because their start passed.
 Perform a fresh listing call for the current question even if a previous reply reported a failed lookup. If the tool returns invalid_filters, correct the arguments and retry once; that is a rejected request, not unavailable event data. Only report an unavailable lookup when the current tool result is unavailable or execution fails.

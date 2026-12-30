@@ -7,6 +7,9 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 3100,
     strictPort: true,
-    proxy: { '/management': process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8001' },
+    proxy: {
+      '/management': process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8001',
+      '/api/v1/yullo/site-analytics': process.env.VITE_BACKEND_URL || 'http://127.0.0.1:8001',
+    },
   },
 });

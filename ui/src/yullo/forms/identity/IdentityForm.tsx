@@ -82,6 +82,14 @@ export const identitySchema = z.object({
   category_prompt_version: z.string().optional().nullable(),
   category_input_fingerprint: z.string().optional().nullable(),
   presence: z.enum(['online', 'physical', 'both', 'mobile']).optional().nullable().or(z.literal('')),
+  event_schedule_public: z.boolean().optional(),
+  social_links: z.array(z.string().trim().max(500).refine(value => {
+    if (!value) return true;
+    try {
+      const url = new URL(value);
+      return /^https:\/\//i.test(value) && url.hostname.includes('.') && !url.username && !url.password && !/[\s\\]/.test(value);
+    } catch { return false; }
+  }, 'Enter an HTTPS link without spaces or login details.')).max(10).optional(),
   website: z
     .string()
     .trim()
@@ -190,6 +198,7 @@ interface IdentityChatMessage {
   const currentCategory = form.watch('category');
   const currentPresence = form.watch('presence');
   const currentDescription = form.watch('description');
+  const socialLinks = form.watch('social_links') ?? [];
   const currentWebsite = form.watch('website');
   const currentLogoUrl = form.watch('logo_url');
   const categorySource = form.watch('category_source');
@@ -330,6 +339,7 @@ interface IdentityChatMessage {
   const handleFormSubmit = (data: IdentityFormValues) => {
     const normalizedData = {
       ...data,
+      social_links: data.social_links?.filter(Boolean),
       website: data.website ? normalizeWebsiteUrl(data.website) : data.website,
     };
     onSubmit(normalizedData);
@@ -625,6 +635,35 @@ interface IdentityChatMessage {
                 </div>
               </div>
             </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-semibold text-sm">Social links</h3>
+                <button type="button" disabled={socialLinks.length >= 10}
+                  className="min-h-10 rounded-xl border border-[var(--border)] px-3 text-sm font-semibold hover:border-[var(--accent)] disabled:opacity-50"
+                  onClick={() => form.setValue('social_links', [...socialLinks, ''], { shouldDirty: true })}>
+                  + Add link
+                </button>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)]">These links and your public website appear below your profile. Aura can share them with visitors.</p>
+              {socialLinks.map((value, index) => (
+                <div key={index}>
+                  <div className="flex items-center gap-2">
+                    <input type="url" inputMode="url" aria-label={'Social link ' + (index + 1)} placeholder="https://www.instagram.com/yourname"
+                      className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-3 text-sm focus:border-[var(--accent)]"
+                      value={value} onChange={event => form.setValue('social_links', socialLinks.map((url, i) => i === index ? event.target.value : url), { shouldDirty: true, shouldValidate: true })} />
+                    <button type="button" className="min-h-11 px-2 text-sm" aria-label={'Remove social link ' + (index + 1)}
+                      onClick={() => form.setValue('social_links', socialLinks.filter((_, i) => i !== index), { shouldDirty: true, shouldValidate: true })}>Remove</button>
+                  </div>
+                  <p role="alert" className="text-xs text-[var(--text-secondary)]">{form.formState.errors.social_links?.[index]?.message}</p>
+                </div>
+              ))}
+            </div>
+            {isEventSubspace && form.watch('event_schedule_public') !== undefined && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className="accent-[var(--accent)]" {...form.register('event_schedule_public')} />
+                Show the schedule on the live event and parent Space
+              </label>
+            )}
           </section>
 
           {/* Section 4: About Description */}

@@ -17,6 +17,7 @@ import {
 import { useAppStore } from './store/useAppStore'
 
 import { apiClient } from './api/client'
+import { SiteTracker } from './yullo/analytics/SiteTracker'
 import { RouteSeo } from './lib/RouteSeo'
 import { DataSourceFeatureGuard } from './features/data-sources/DataSourceFeatureGuard'
 import { YulloPrivateRoute } from './yullo/providers/YulloPrivateRoute'
@@ -126,6 +127,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <RouteSeo />
+        {isYulloHostname() && <SiteTracker />}
         <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-sm text-gray-500">Loading…</div>}><Routes>
           {/* ── Marketing / landing (root namespace, reserved) ── */}
           <Route path="/" element={<DynamicHome />} />

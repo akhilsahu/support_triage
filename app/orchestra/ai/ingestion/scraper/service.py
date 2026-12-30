@@ -142,6 +142,7 @@ async def smart_scrape_url(
     space_id: Optional[UUID] = None,
     item_id: Optional[UUID] = None,
     force_deep: bool = False,
+    quick_budget: float | None = None,
     include_markup: bool = False,
 ) -> SmartScrapeResult:
     """
@@ -186,7 +187,14 @@ async def smart_scrape_url(
     page: Optional[FetchedPage] = None
     if not force_deep:
         try:
-            page = await fetch_url(target_url, mode="quick")
+            if quick_budget:
+                from app.orchestra.ai.config import get_scraper_config
+                quick_cfg = get_scraper_config('quick')
+                if get_scraper_config('deep')['provider']:
+                    quick_cfg['timeout_s'] = min(quick_cfg['timeout_s'], quick_budget)
+                page = await fetch_url(target_url, cfg=quick_cfg, mode="quick")
+            else:
+                page = await fetch_url(target_url, mode="quick")
             raw_bytes = page.raw
             filename = page.filename or filename
             final_url = page.final_url or target_url

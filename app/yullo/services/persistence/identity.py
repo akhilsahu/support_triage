@@ -63,6 +63,14 @@ async def _require_space_owner(db: AsyncSession, space_id: uuid.UUID, user_id: u
     if not space:
         raise HTTPException(status_code=403, detail="Not authorized or Yullo space not found")
         
+async def _owner_schedule(db, space_id):
+    return await db.scalar(select(YulloSpaceEntity).where(
+        YulloSpaceEntity.space_id == space_id, YulloSpaceEntity.identity_key == "space-event",
+        YulloSpaceEntity.entity_type == "event", YulloSpaceEntity.origin_type == "owner",
+        YulloSpaceEntity.is_active.is_(True),
+    ))
+
+
 async def get_identity(db: AsyncSession, space_id: uuid.UUID, user_id: uuid.UUID) -> IdentityFormResponse:
     await _require_space_owner(db, space_id, user_id)
     
@@ -107,10 +115,12 @@ async def get_identity(db: AsyncSession, space_id: uuid.UUID, user_id: uuid.UUID
     # Read category with temporary read compatibility for legacy 'subtype'
     category_val = identity_settings.get("category") or identity_settings.get("subtype")
     
+    schedule = None
     event_context = None
     presence = identity_settings.get("presence")
     if yullo_space.space_type == "event" and yullo_space.parent_space_id:
         from app.yullo.services.spaces.quick_context import read_saved_event_context, read_event_presence
+        schedule = await _owner_schedule(db, space_id)
         event_context = await read_saved_event_context(db, space_id)
         presence = await read_event_presence(db, space_id, event_context, space_name=space.display_name)
 
@@ -137,6 +147,8 @@ async def get_identity(db: AsyncSession, space_id: uuid.UUID, user_id: uuid.UUID
         presence=presence,
         space_type=yullo_space.space_type,
         website=website,
+        social_links=identity_settings.get("social_links", []),
+        event_schedule_public=schedule.is_public if schedule else None,
         revision=expected_revision,
         status=yullo_space.lifecycle_status
     )
@@ -181,6 +193,15 @@ async def update_identity(db: AsyncSession, space_id: uuid.UUID, user_id: uuid.U
     
     settings = dict(yullo_config.settings) if yullo_config.settings else {}
     identity_settings = dict(settings.get("identity", {}))
+    if data.social_links is not None:
+        identity_settings["social_links"] = data.social_links
+    if data.event_schedule_public is not None:
+        schedule = await _owner_schedule(db, space_id) if yullo_space.space_type == "event" and yullo_space.parent_space_id else None
+        if not schedule:
+            raise HTTPException(422, "No event schedule to update")
+        if schedule.is_public != data.event_schedule_public:
+            await update_entity(db, user_id=user_id, space_id=space_id, entity_id=schedule.id,
+                                patch=EntityPatch(is_public=data.event_schedule_public))
     if data.explore_discovery is not None:
         identity_settings["explore_discovery"] = data.explore_discovery
     

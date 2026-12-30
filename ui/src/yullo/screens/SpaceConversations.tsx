@@ -1,3 +1,6 @@
+import { SpaceQA } from '../components/qa/SpaceQA'
+import * as Tabs from '@radix-ui/react-tabs';
+import { SpaceReviews } from '../components/SpaceReviews';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, MessageSquare } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -15,7 +18,8 @@ export default function SpaceConversations() {
   const { spaceId } = useParams();
   const ownerId = useYulloAppStore(state => state.user?.id);
   const [params, setParams] = useSearchParams();
-  const ownChats = params.get('view') !== 'visitors';
+  const activeView = params.get('view') === 'qa' ? 'qa' : params.get('view') === 'reviews' ? 'reviews' : params.get('view') === 'visitors' ? 'visitors' : 'mine';
+  const ownChats = activeView === 'mine';
   const selected = ownChats ? params.get('session') : null;
   const history = useInfiniteQuery({
     queryKey: ['yullo', 'admin-own-chat-history', ownerId, spaceId],
@@ -52,7 +56,7 @@ export default function SpaceConversations() {
 
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['yullo', 'space-conversations', ownerId, spaceId],
-    enabled: !ownChats && Boolean(ownerId && spaceId),
+    enabled: activeView === 'visitors' && Boolean(ownerId && spaceId),
     queryFn: async ({ signal }) => {
       const response = await yulloApiClient.get<ConversationActivity>(`/home/spaces/${spaceId}/conversations`, {
         signal, headers: { 'X-Yullo-Chat-Account': ownerId },
@@ -66,23 +70,33 @@ export default function SpaceConversations() {
   return <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)]">
     <YulloAppHeader spaceId={spaceId} />
     <main className="mx-auto max-w-4xl px-4 pb-4 pt-1 sm:px-6">
-      <Link to={`/yullo/spaces/${spaceId}`} aria-label="Back to Space" title="Back to Space"
-        className="-ml-2 grid h-8 w-8 place-items-center rounded-md text-[var(--text-primary)] hover:bg-[var(--surface-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent-ink)]">
-        <ArrowLeft size={16} aria-hidden="true" />
-      </Link>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Conversations</h1>
-        <nav aria-label="Conversation views" className="flex gap-1 rounded-xl bg-[var(--surface-soft)] p-1">
-          {(['mine', 'visitors'] as const).map(view => (
-            <button key={view} type="button" aria-pressed={ownChats === (view === 'mine')}
-              onClick={() => { if (ownChats !== (view === 'mine')) setParams({ view }) }}
-              className="min-h-10 rounded-lg px-3 text-sm font-medium text-[var(--text-secondary)] aria-pressed:bg-[var(--surface)] aria-pressed:text-[var(--text-primary)] aria-pressed:shadow-sm focus-visible:outline-[var(--accent-ink)]">
-              {view === 'mine' ? 'My chats' : 'Visitor activity'}
-            </button>
-          ))}
-        </nav>
-      </div>
-      {ownChats ? <div className="mt-4 grid gap-3 md:h-[max(20rem,calc(100dvh-11.75rem))] md:grid-cols-[minmax(13rem,0.8fr)_minmax(0,2fr)] md:grid-rows-[minmax(0,1fr)]">
+      <Tabs.Root data-slot="tabs" value={activeView} onValueChange={view => setParams({ view })}>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3">
+          <div className="flex items-center gap-2">
+            <Link to={`/yullo/spaces/${spaceId}`} aria-label="Back to Space" title="Back to Space"
+              className="grid size-8 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface)] shadow-sm hover:bg-[var(--surface-soft)] focus-visible:outline-[var(--accent)]">
+              <ArrowLeft size={15} aria-hidden />
+            </Link>
+            <h1 className="text-base font-semibold tracking-tight">Conversations</h1>
+          </div>
+          <Tabs.List data-slot="tabs-list" aria-label="Conversation views"
+            className="inline-flex h-9 w-fit max-w-full overflow-x-auto items-center rounded-full bg-[var(--surface-soft)] p-[3px] text-[var(--text-secondary)]">
+            {(['mine', 'visitors', 'reviews', 'qa'] as const).map(view => (
+              <Tabs.Trigger data-slot="tabs-trigger" key={view} value={view}
+                className="inline-flex h-full items-center justify-center whitespace-nowrap rounded-full px-2 sm:px-2.5 text-xs font-medium hover:text-[var(--text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] data-[state=active]:bg-[var(--text-primary)] data-[state=active]:text-[var(--canvas)] data-[state=active]:shadow-sm motion-safe:transition-colors">
+                {view === 'mine' ? 'My chats' : view === 'qa' ? 'Q&A' : view === 'reviews' ? 'Reviews' : 'Visitor activity'}
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+        </div>
+        <Tabs.Content value="qa" className="focus-visible:outline-[var(--accent)]">
+          {spaceId && <SpaceQA spaceId={spaceId} view="owner" />}
+        </Tabs.Content>
+        <Tabs.Content value="reviews" className="focus-visible:outline-[var(--accent)]">
+          {spaceId && <SpaceReviews key={spaceId + ownerId} spaceId={spaceId} view="owner" />}
+        </Tabs.Content>
+        <Tabs.Content value="mine" className="focus-visible:outline-[var(--accent)]">
+      <div className="mt-4 grid gap-3 md:h-[max(20rem,calc(100dvh-11.75rem))] md:grid-cols-[minmax(13rem,0.8fr)_minmax(0,2fr)] md:grid-rows-[minmax(0,1fr)]">
         <section aria-label="My chat sessions" tabIndex={0} className="min-h-0 max-h-44 overflow-y-auto overscroll-y-contain md:max-h-none rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
           {history.isPending && <p role="status" className="p-2">Loading your chats…</p>}
           {history.isError && <p role="alert" className="p-2 text-sm">Your chats couldn’t be loaded. The Space must be live to open its chats.</p>}
@@ -118,7 +132,9 @@ export default function SpaceConversations() {
             </>}
           </div>
         </section>
-      </div> : <>
+      </div>
+        </Tabs.Content>
+        <Tabs.Content value="visitors" className="focus-visible:outline-[var(--accent)]">
       {isPending && <p role="status" className="mt-6">Loading conversation activity…</p>}
       {isError && <div className="mt-6">
         <p role="alert">Could not load conversation activity.</p>
@@ -162,7 +178,8 @@ export default function SpaceConversations() {
           </ul>
         </>}
       </section>}
-      </>}
+        </Tabs.Content>
+      </Tabs.Root>
     </main>
   </div>;
 }

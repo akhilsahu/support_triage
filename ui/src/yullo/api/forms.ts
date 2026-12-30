@@ -23,6 +23,8 @@ export interface IdentityFormResponse {
   category?: string;
   presence?: 'online' | 'physical' | 'both' | 'mobile';
   website?: string;
+  social_links?: string[];
+  event_schedule_public?: boolean | null;
   revision: number;
   status?: string;
 }
@@ -43,6 +45,8 @@ export interface IdentityFormUpdate {
   category?: string | null;
   presence?: 'online' | 'physical' | 'both' | 'mobile' | null;
   website?: string | null;
+  social_links?: string[];
+  event_schedule_public?: boolean | null;
   expected_revision: number;
 }
 

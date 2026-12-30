@@ -217,7 +217,7 @@ async def recent_public_posts(db, space, extension):
             for post_id, name, slug, image, published, excerpt in rows if slug]
 
 
-async def list_public_child_spaces(db, space_id, *, search="", starts_after=None, starts_before=None, limit=10, config, space_type: SpaceType | None = None, offset=0, undated_offset=0, timeframe: EventTimeframe = "all", window: EventWindow | None = None, sort_by="created_desc", time_zone: str = "UTC"):
+async def list_public_child_spaces(db, space_id, *, mentioned_in: str = "", active_id: uuid.UUID | None = None, search="", starts_after=None, starts_before=None, limit=10, config, space_type: SpaceType | None = None, offset=0, undated_offset=0, timeframe: EventTimeframe = "all", window: EventWindow | None = None, sort_by="created_desc", time_zone: str = "UTC"):
     """Public direct-child listings only; child sources and private fields stay scoped."""
     from datetime import datetime, timezone, timedelta
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -263,6 +263,12 @@ async def list_public_child_spaces(db, space_id, *, search="", starts_after=None
     ).where(_live_child_of(parent[0]))
     if space_type is not None:
         statement = statement.where(YulloSpace.space_type == space_type)
+    if mentioned_in:
+        statement = statement.where(or_(
+            Space.id == active_id,
+            func.strpos(mentioned_in, func.lower(Space.display_name)) > 0,
+            func.strpos(mentioned_in, "/" + Space.slug) > 0,
+        ))
     if search:
         statement = statement.where(Space.display_name.icontains(search, autoescape=True))
     if sort_by == "created_desc":
@@ -271,12 +277,16 @@ async def list_public_child_spaces(db, space_id, *, search="", starts_after=None
         statement = statement.order_by(func.lower(Space.display_name), Space.id)
     else:
         statement = statement.order_by(Space.id)
-    database_paged = sort_by in ("created_desc", "name_asc") and timeframe == "all" and not (window or starts_after or starts_before)
+    database_paged = not mentioned_in and sort_by in ("created_desc", "name_asc") and timeframe == "all" and not (window or starts_after or starts_before)
     total_matches = None
-    if database_paged:
+    if mentioned_in:
+        statement = statement.limit(limit + 1)
+    elif database_paged:
         total_matches = await db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
         statement = statement.offset(offset).limit(limit)
     rows = (await db.execute(statement)).all()
+    if mentioned_in and len(rows) > limit:
+        return {"status": "ambiguous", "subspaces": [], "has_more": True}
     # max_candidates controls query batch size, never a truncation before date filtering.
     records_by_space = {}
     for index in range(0, len(rows), config.max_candidates):
@@ -317,7 +327,7 @@ async def list_public_child_spaces(db, space_id, *, search="", starts_after=None
                        "description": identity.get("description") or "",
                        "starts_at": start.isoformat() if start else None,
                        "ends_at": end.isoformat() if end else None, "event_status": status, "is_remote": event.get("is_remote"),
-                       "location": {key: location[key] for key in ("name", "address", "map_url") if key in location} or None,
+                       "location": {key: location[key] for key in ("name", "address", "map_url") if location.get(key)} or None,
                        "registration_url": event.get("registration_url"), "booking_links": booking_links}
         if (starts_after or starts_before or timeframe != "all") and start is None:
             undated.append(item)

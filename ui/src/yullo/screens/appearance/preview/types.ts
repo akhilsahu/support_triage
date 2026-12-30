@@ -48,7 +48,9 @@ export const AppearancePreviewSectionSchema = z
     heading: z.string().min(1).max(100),
     items: z.array(AppearancePreviewItemSchema).max(12),
   })
-  .strict().refine(section => section.type === 'portfolio' || section.items.length <= 4);
+  .strict().refine(section => section.type === 'portfolio' || section.items.length <= 4 ||
+    (section.type === 'services' && section.items.filter(item =>
+      item.source !== 'grounded' || !item.sourceFactIds?.length).length <= 4));
 
 export type AppearancePreviewSection = z.infer<typeof AppearancePreviewSectionSchema>;
 

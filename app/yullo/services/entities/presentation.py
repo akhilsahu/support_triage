@@ -65,6 +65,33 @@ def _page_payload(entity):
     return payload
 
 
+async def public_profile_links(db, space_id, identity):
+    """Only explicit profile links and the owner’s directly visible website."""
+    from sqlalchemy import select
+    from app.yullo.services.entities.service import public_entity_predicates
+
+    website = await db.scalar(select(YulloSpaceEntity).where(
+        *public_entity_predicates(space_id), YulloSpaceEntity.identity_key == "space-website",
+        YulloSpaceEntity.entity_type == "contact_channel", YulloSpaceEntity.origin_type == "owner",
+    ))
+    payload = _page_payload(website) if website else {}
+    links = identity.get("social_links")
+    candidates = list(links[:10]) if isinstance(links, list) else []
+    if payload.get("channel") == "website":
+        candidates.append(payload.get("value"))
+    result = {}
+    for value in candidates:
+        if not isinstance(value, str) or len(value) > 500 or "\\" in value:
+            continue
+        try:
+            url = urlsplit(value)
+            if url.scheme in ("http", "https") and url.hostname and url.username is None and url.password is None:
+                result.setdefault((url.scheme, url.hostname, url.port, url.path.rstrip("/"), url.query, url.fragment), value)
+        except ValueError:
+            continue
+    return list(result.values())
+
+
 def _action_link(entity, payload):
     label, url = payload.get("label"), payload.get("destination_url")
     if not isinstance(label, str) or not label.strip() or not isinstance(url, str):

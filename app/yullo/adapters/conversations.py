@@ -168,7 +168,12 @@ class YulloConversationRepository:
             await self.append_user(session, request.message, log_id=user_log)
 
             # 3. Retrieve Context & 4. Call Headless Stream
+            # Internal selection blocks are excluded from visitor UI and replay.
+            active = next((block.get("id") for log in reversed(logs) if log.role == "assistant"
+                           for block in reversed(log.blocks or []) if isinstance(block, dict)
+                           and block.get("type") == "subspaceSelection"), None)
             context_req = YulloExecutionContext(
+                active_subspace_id=active,
                 space_id=request.space_id,
                 kb_ids=request.kb_ids,
                 published_version=request.published_version
@@ -226,6 +231,11 @@ class YulloConversationRepository:
                     yield json.dumps({"type": "error", "message": "Aura response was interrupted. Please try again."}) + "\n"
                     return
 
+                # Keep selection atomic with the completed turn, including an explicit reset.
+                ui_blocks = [b for b in ui_blocks if b.get("type") != "subspaceSelection"]
+                if active or context_req.active_subspace_id:
+                    ui_blocks.append({"type": "subspaceSelection",
+                                      "id": str(context_req.active_subspace_id) if context_req.active_subspace_id else None})
                 # 6. Commit assistant response
                 await self.append_aura(
                     session,

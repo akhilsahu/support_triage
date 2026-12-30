@@ -6,6 +6,48 @@ import { OverviewMarkdown } from '../../../forms/subspaces/OverviewMarkdown'
 import type { SpacePresentationConfig } from '../../appearance/presentation/schema'
 import { LocationMapPreview } from '../../../forms/LocationMapPreview'
 import { useSectionEditor } from '../../appearance/preview/SectionEditorContext'
+import type { AppearancePreviewContent, AppearancePreviewItem } from '../../appearance/preview/types'
+
+const normalized = (value?: string | null) =>
+  (value || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+%]+/gu, ' ').trim()
+
+// Filter the projection only. Keep original items available if the owner hides the identity.
+export function distinctHighlights(space: PublicSpace, content: AppearancePreviewContent) {
+  const fields = space.subspaceFields?.details || []
+  const values = [space.description, space.pageDetails?.locationLabel, ...fields.map(field => field.value)]
+    .map(normalized).filter(Boolean)
+  const filler = /^(a|an|the|by|featuring|suitable|for|ages?|and|up)$/
+  const meaningful = (text: string) => text.split(' ').filter(word => !filler.test(word)).join(' ')
+  const known = values.map(value => ' ' + meaningful(value) + ' ')
+  const name = normalized(space.displayName)
+  const seen = new Set<string>()
+  function keep(item: AppearancePreviewItem) {
+    if (item.source !== 'grounded' || (!item.automaticImage && (item.assetId || item.imageUrl))) return true
+    const title = normalized(item.title)
+    const body = normalized([item.description, item.meta].filter(Boolean).join(' '))
+    if (!item.description && title === name && item.meta && space.pageDetails?.startsAt &&
+        Date.parse(item.meta) === Date.parse(space.pageDetails.startsAt)) return false
+    if (!body && space.bookingLinks?.some(link => link.id === item.sourceEntityId && normalized(link.label) === title)) return false
+    const key = title + '|' + body
+    if (seen.has(key)) return false
+    seen.add(key)
+    if (body && body === normalized(space.pageDetails?.locationLabel) && (title === name + ' venue' || title === name || title === 'location')) return false
+    const field = fields.find(f => normalized(f.label) === title.replace(/ (offered|available)$/, ''))
+    if (field) {
+      const value = normalized(field.value)
+      if (body === value) return false
+      // Keep any new qualifiers, amounts or restrictions in the generated copy.
+      const words = meaningful(body.replace(/^(?:the )?\w+ (?:will be |is )?(?:conducted|offered|available) in /, ''))
+      if (value.endsWith('+') && /\band up$/.test(body) && words + '+' === value) return false
+      if (words.length >= 4 && known.some(text => text.includes(' ' + words + ' '))) return false
+    }
+    return true
+  }
+  return { ...content, sections: content.sections.flatMap(section => {
+    const items = section.items.filter(keep)
+    return items.length || !section.items.length || section.galleryVideoIds?.length ? [{ ...section, items }] : []
+  }) }
+}
 
 function secureUrl(value?: string | null) {
   try {

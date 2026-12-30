@@ -1,0 +1,102 @@
+.yullo-review-dialog {
+  --review-base: color-mix(in srgb, var(--presentation-canvas) 42%, var(--review-bg));
+  --review-start: var(--presentation-halo);
+  --review-end: var(--presentation-artwork-accent, var(--presentation-accent));
+  --review-gold: color-mix(in srgb, #ffb21c 62%, var(--review-ink));
+  border-color: transparent;
+  background:
+    radial-gradient(ellipse at 5% -12%, color-mix(in srgb, var(--review-start) 32%, transparent), transparent 64%) padding-box,
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--review-end) 26%, transparent), transparent 60%) padding-box,
+    linear-gradient(145deg, var(--review-base), var(--review-bg)) padding-box,
+    linear-gradient(125deg, var(--review-start), var(--review-line) 48%, var(--review-end)) border-box;
+  box-shadow: 0 22px 64px #0003, 0 0 36px color-mix(in srgb, var(--review-start) 12%, transparent);
+}
+
+/* Keep the wash distinct even when the Space uses one color for both accents. */
+@supports (color: oklch(from red l c h)) {
+  .yullo-review-dialog {
+    --review-start: oklch(from color-mix(in oklab, var(--presentation-canvas) 60%, var(--presentation-halo)) 65% 0.16 h);
+    --review-end: oklch(from color-mix(in oklab, var(--presentation-artwork-accent, var(--presentation-accent)) 70%, var(--presentation-canvas)) 70% 0.14 calc(h + 52));
+  }
+}
+
+.yullo-review-dialog .review-preview {
+  background: color-mix(in srgb, var(--review-start) 14%, transparent);
+  border-color: color-mix(in srgb, var(--review-start) 50%, transparent);
+  color: color-mix(in srgb, var(--review-start) 18%, var(--review-ink));
+}
+
+.yullo-review-dialog .review-star {
+  color: var(--review-gold);
+  filter: drop-shadow(0 1px 4px #ffac233b);
+}
+
+.yullo-review-dialog .review-score {
+  color: color-mix(in srgb, var(--review-end) 30%, var(--review-ink));
+  background: color-mix(in srgb, var(--review-end) 12%, transparent);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.yullo-review-dialog textarea:focus {
+  border-color: var(--presentation-accent-ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--presentation-accent) 20%, transparent);
+}
+
+.yullo-review-dialog button[type="submit"] {
+  background: linear-gradient(105deg,
+    color-mix(in srgb, var(--review-start) 34%, var(--review-ink)),
+    color-mix(in srgb, var(--review-end) 42%, var(--review-ink)));
+  border-color: transparent;
+  color: var(--review-bg);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.yullo-review-dialog button[type="submit"]:enabled:hover {
+  filter: brightness(1.06);
+}
+
+.yullo-review-dialog button[type="submit"]:disabled {
+  opacity: .68;
+  cursor: not-allowed;
+}
+
+.review-strip {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: inline proximity;
+  scrollbar-width: thin;
+  padding: 3px 0 6px;
+}
+
+.review-strip .review-snippet {
+  flex: 0 0 min(17rem, 86%);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  scroll-snap-align: start;
+  border: 1px solid var(--review-line);
+  border-radius: 16px;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--presentation-halo) 10%, var(--review-bg)), var(--review-bg));
+  padding: 13px 15px;
+  text-align: start;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--review-ink);
+}
+.review-snippet .review-star {
+  color: color-mix(in srgb, #ffb21c 65%, var(--review-ink));
+}
+.review-strip .review-snippet:is(:hover,:focus-visible),
+.review-list article[data-selected] {
+  border-color: var(--presentation-accent-ink);
+  box-shadow: inset 0 0 0 1px var(--presentation-accent-ink);
+}
+.review-strip .review-snippet:focus-visible, .review-list article:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}

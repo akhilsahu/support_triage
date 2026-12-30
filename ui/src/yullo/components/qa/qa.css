@@ -1,0 +1,216 @@
+.space-qa, .qa-open {
+  --qa-bg: var(--presentation-surface);
+  --qa-line: var(--presentation-border);
+  --qa-color: var(--presentation-accent);
+  --qa-on: var(--presentation-accent-contrast);
+  --qa-muted: var(--presentation-muted);
+  color: var(--presentation-text);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: start;
+}
+.space-qa.qa-admin {
+  --qa-bg: var(--surface);
+  --qa-line: var(--border);
+  --qa-color: var(--accent);
+  --qa-on: var(--accent-fg);
+  --qa-muted: var(--text-secondary);
+  color: var(--text-primary);
+  margin-block: 12px;
+}
+.qa-open, .space-qa button, .space-qa select, .space-qa a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--qa-line);
+  border-radius: 999px;
+  background: var(--qa-bg);
+  padding: 4px 10px;
+  min-height: 32px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.qa-open:hover, .space-qa button:enabled:hover { border-color: currentColor }
+.space-qa :focus-visible, .qa-open:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+.space-qa button:disabled { opacity: .65; cursor: default }
+.space-qa button.qa-primary, .space-qa [aria-pressed=true], .space-qa [role=switch][data-state=checked] {
+  color: var(--qa-on);
+  background: var(--qa-color);
+}
+.qa-dialog {
+  margin: auto;
+  width: min(95vw, 48rem);
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 20px;
+  border: 1px solid var(--qa-line);
+  padding: clamp(16px, 3vw, 28px);
+  background: radial-gradient(ellipse at top right, color-mix(in srgb,var(--qa-color) 14%,transparent),transparent 55%), var(--qa-bg);
+  box-shadow: 0 16px 60px #0003;
+}
+.qa-dialog::backdrop { background: #05091099; backdrop-filter: blur(5px) }
+.qa-row, .qa-meta, .qa-settings label, .qa-tools form { display: flex; align-items: center; gap: 6px }
+.qa-row, .qa-meta { flex-wrap: wrap }
+.qa-header, .qa-settings { justify-content: space-between }
+.qa-header h2, .qa-summary h3 { font-size: 16px; font-weight: 600; letter-spacing: -.02em }
+.qa-header button { padding: 6px; border: none }
+.qa-settings label { cursor: pointer; font-weight: 600 }
+.qa-settings button[role=switch] { justify-content: start; width: 34px; min-height: 20px; padding: 2px; background: var(--qa-muted); color: var(--qa-bg) }
+.qa-settings button[role=switch] span { width: 14px; height: 14px; background: currentColor; border-radius: 50% }
+.qa-settings button[role=switch][data-state=checked] { justify-content: end }
+.space-qa fieldset > p, .qa-compose p, .qa-meta { color: var(--qa-muted); margin-block: 8px; font-size: 12px }
+.qa-tools, .qa-compose { margin-block: 12px }
+.qa-tools form, .qa-compose textarea {
+  flex: 1 1 140px;
+  min-width: 0;
+  background: color-mix(in srgb,currentColor 5%,transparent);
+  border: 1px solid var(--qa-line);
+  border-radius: 12px;
+  padding-inline: 10px 3px;
+}
+.qa-tools input { width: 100%; min-width: 0; background: transparent }
+.qa-tools form button { border: none; background: transparent }
+.qa-compose textarea { width: 100%; padding: 10px; resize: vertical }
+.qa-compose .qa-row { justify-content: end }
+.qa-question { border-top: 1px solid var(--qa-line); padding-block: 6px 14px }
+.qa-answer, .qa-reply { border-inline-start: 2px solid var(--qa-line); padding-inline-start: 12px; margin: 14px 0 0 6px }
+.qa-meta strong, .qa-meta span { background: color-mix(in srgb,var(--qa-color) 14%,transparent); border-radius: 6px; padding: 2px 6px; color: var(--presentation-text,var(--text-primary)); font-size: 11px }
+.qa-body { margin-bottom: 8px; white-space: pre-wrap; overflow-wrap: anywhere }
+.qa-admin .qa-question > div > .qa-body { font-weight: 600; font-size: 14px }
+.qa-summary { width: min(calc(100% - 2rem),var(--presentation-content-width,100%)); margin: 18px auto }
+.qa-summary button { display: block; width: 100%; text-align: start; border-radius: 14px; padding: 12px; margin-top: 8px }
+.qa-summary :is(strong,span) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.qa-summary span { color: var(--qa-muted); margin-top: 4px }
+
+/* Public discussion and composer. Owner tools keep their compact layout. */
+.qa-dialog .qa-header h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(17px, 2.5vw, 20px);
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+.qa-dialog .qa-header h2 svg, .qa-empty svg { color: var(--presentation-accent-ink) }
+.qa-dialog .qa-header button { width: 36px; height: 36px; background: color-mix(in srgb,currentColor 7%,transparent) }
+.qa-dialog .qa-new, .qa-invite { border: 1px solid var(--qa-line) }
+.qa-invite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb,var(--qa-bg) 75%,transparent);
+}
+.qa-invite a { flex-shrink: 0 }
+.qa-dialog h3 { font-size: 15px; font-weight: 600; letter-spacing: -.02em }
+.qa-dialog .qa-new {
+  margin: 16px 0 0;
+  padding: 0 12px 9px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--qa-bg) 95%, var(--presentation-text));
+}
+.qa-dialog .qa-new:focus-within, .qa-dialog .qa-tools form:focus-within {
+  border-color: var(--presentation-accent-ink);
+  box-shadow: 0 0 0 3px color-mix(in srgb,var(--qa-color) 14%,transparent);
+}
+.qa-dialog .qa-new :is(input,textarea) {
+  display: block;
+  width: 100%;
+  padding: 10px 3px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  border: 0;
+  outline: none;
+}
+.qa-dialog .qa-new input { font-weight: 500; height: 44px }
+.qa-dialog .qa-new textarea { padding-top: 2px; resize: vertical; max-height: 28dvh; min-height: 52px }
+.qa-new :is(input,textarea)::placeholder, .qa-dialog .qa-tools input::placeholder { color: var(--qa-muted); opacity: 1 }
+.qa-dialog .qa-tools input:focus { outline: none }
+.qa-new .qa-row { gap: 8px; padding-top: 8px; border-top: 1px solid var(--qa-line) }
+.qa-dialog .qa-details { background: transparent; border: none; padding: 4px; margin-inline-end: auto }
+.qa-dialog .qa-details:hover { color: var(--presentation-accent-ink) }
+.qa-invite p, .qa-new small, .qa-count, .qa-answer-count { font-size: 12px; color: var(--qa-muted) }
+.qa-invite p { font-size: 13px }
+.qa-new small { display: block; margin: 6px 3px 0 }
+.qa-count { font-variant-numeric: tabular-nums; font-size: 11px }
+.qa-count[role=alert] { color: inherit; font-weight: 700 }
+.qa-dialog .qa-new .qa-primary, .qa-dialog .qa-invite .qa-primary {
+  background: var(--qa-color);
+  color: var(--qa-on);
+  min-height: 34px;
+  padding-inline: 13px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.qa-dialog .qa-tools { margin: 14px 0 8px; gap: 12px }
+.qa-dialog .qa-tools form { margin-inline-start: auto; max-width: 16rem; border-radius: 9px; padding: 0 2px 0 10px }
+.qa-dialog .qa-tools input { font-size: 14px }
+.qa-empty { display: grid; place-items: center; gap: 8px; padding: 28px 0 8px; color: var(--qa-muted); font-size: 14px }
+.qa-dialog .qa-meta { margin: 0 0 8px }
+
+.qa-dialog .qa-question .qa-body { font-size: 14px; font-weight: 400; line-height: 1.5; margin-bottom: 6px }
+.qa-dialog :is(.qa-answer,.qa-reply) { margin-top: 14px; padding-inline-start: 12px; border-color: color-mix(in srgb,var(--qa-color) 35%,var(--qa-line)) }
+.qa-dialog .qa-answer-count { display: inline-flex; align-items: center; gap: 6px; margin-inline: 4px auto }
+.qa-dialog .qa-question button { min-height: 30px; font-size: 12px }
+@media (max-width: 520px) {
+  .qa-dialog { width: 96vw; max-width: 96vw; max-height: 95dvh; padding: 12px }
+  .qa-dialog .qa-header h2 { gap: 6px; font-size: 17px }
+  .qa-dialog .qa-new :is(input,textarea) { font-size: 16px }
+  .qa-new .qa-row { gap: 4px }
+  .qa-dialog .qa-tools input { font-size: 16px }
+  .qa-dialog .qa-tools { gap: 8px }
+  .qa-dialog .qa-tools form { max-width: none }
+
+}
+
+.qa-empty span { color: var(--presentation-text); font-weight: 600 }
+.qa-empty small { font-size: 12px; text-align: center }
+@media (max-width: 390px) {
+  .qa-new .qa-count { order: 1; width: 100%; text-align: end }
+}
+
+.qa-dialog .qa-question { padding: 0; border: none }
+.qa-dialog .qa-question + .qa-question { border-top: 1px solid var(--qa-line) }
+.qa-dialog .qa-question + .qa-row { margin-top: 10px; justify-content: end }
+.qa-dialog .qa-question .qa-panel > .qa-thread-content { padding: 2px 8px 14px }
+.qa-dialog .qa-question .qa-disclosure {
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  gap: 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  text-align: start;
+  padding: 9px 8px;
+}
+.qa-dialog .qa-disclosure:focus-visible { outline-color: var(--presentation-accent-ink); outline-offset: -2px }
+.qa-dialog .qa-disclosure:hover { background: color-mix(in srgb,currentColor 4%,transparent) }
+.qa-disclosure .qa-title { font-size: 14px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; white-space: pre-wrap }
+.qa-disclosure[aria-expanded=false] .qa-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.qa-disclosure > svg { color: var(--qa-muted); width: 16px }
+.qa-disclosure[aria-expanded=true] > svg { transform: rotate(180deg); color: var(--presentation-accent-ink) }
+.qa-dialog .qa-disclosure .qa-answer-count {
+  white-space: nowrap;
+  margin: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+}
+.qa-disclosure[aria-expanded=true] .qa-answer-count { color: var(--presentation-accent-ink) }
+@media (prefers-reduced-motion: no-preference) {
+  .qa-disclosure > svg { transition: transform .22s ease, color .16s ease }
+  .qa-disclosure { transition: background-color .16s ease }
+}
+@media (max-width: 520px) {
+  .qa-dialog .qa-question .qa-disclosure { padding-inline: 3px; gap: 6px }
+  .qa-disclosure .qa-answer-count svg { display: none }
+}
