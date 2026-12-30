@@ -3,12 +3,14 @@ import hashlib
 import hmac
 import re
 from datetime import UTC, date, datetime, timedelta
+from ipaddress import ip_network
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import UUID4, BaseModel, ConfigDict, Field
 
 from app.config import settings
+from app.core.auth import optional_current_user
 from app.core.database import get_db
 from app.core.rate_limit import client_ip, enforce_rate_limit
 from app.yullo.services.site_analytics import PostgresTraffic, TrafficStore
@@ -25,6 +27,16 @@ class View(BaseModel):
 
 def store(db=Depends(get_db)):
     return PostgresTraffic(db)
+
+
+def masked_network(value: str) -> str | None:
+    try:
+        network = ip_network(value)
+    except ValueError:
+        return None
+    if network.prefixlen != (24 if network.version == 4 else 48):
+        return None
+    return str(network)
 
 
 def location(headers):
@@ -72,11 +84,14 @@ def device_info(agent):
     )
 
 
-def site_router(authorize, repository=store, geolocate=location):
+def site_router(authorize, repository=store, geolocate=location, identify=optional_current_user):
     router = APIRouter(prefix="/api/v1/yullo/site-analytics", tags=["Site analytics"])
 
     @router.post("/views", status_code=204)
-    async def collect(view: View, request: Request, traffic: TrafficStore = Depends(repository)):
+    async def collect(
+        view: View, request: Request, traffic: TrafficStore = Depends(repository),
+        user=Depends(identify),
+    ):
         headers = request.headers
         agent = headers.get("user-agent", "").lower()[:512]
         if (
@@ -93,6 +108,10 @@ def site_router(authorize, repository=store, geolocate=location):
         ).hexdigest()
         await enforce_rate_limit("yullo_traffic", bucket, 240, 60)
         data = view.model_dump()
+        data["network"] = masked_network(headers.get("x-yullo-network", ""))
+        # Older trackers omit credentials. Preserve unknown identity for those visits.
+        data["signed_in"] = user is not None if headers.get("x-yullo-analytics") == "2" else None
+        data["account_id"] = user.id if user and data["signed_in"] else None
         data["page"] = re.sub(
             r"^/yullo/spaces/(?!new(?:/|$))[^/]+", "/yullo/spaces/:space", view.page
         )
@@ -109,12 +128,13 @@ def site_router(authorize, repository=store, geolocate=location):
 
     @router.get("/report", dependencies=[Depends(authorize)])
     async def report(
-        start: date, end: date, response: Response, traffic: TrafficStore = Depends(repository)
+        start: date, end: date, response: Response, traffic: TrafficStore = Depends(repository),
+        session_page: int = Query(1, ge=1, le=1000000),
     ):
         today = datetime.now(UTC).date()
         if not today - timedelta(days=89) <= start <= end <= today:
             raise HTTPException(422, "Choose dates within the last 90 days.")
         response.headers["Cache-Control"] = "private, no-store"
-        return await traffic.report(start, end)
+        return await traffic.report(start, end, session_page)
 
     return router

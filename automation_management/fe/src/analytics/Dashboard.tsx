@@ -1,17 +1,49 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import type { LoadReport, Metric, Report } from './report'
+import type { LoadReport, Metric, Report, VisitSession } from './report'
 import './dashboard.css'
+import LocationMap from './LocationMap'
 
 const dateLabel = (time: number) => new Date(time).toISOString().slice(0,10)
 const day = 86400000
 const number = (value: number) => value.toLocaleString()
 const duration = (seconds: number) => seconds < 60 ? seconds+'s' : Math.floor(seconds/60)+'m '+seconds%60+'s'
-const country = new Intl.DisplayNames(['en'], { type: 'region' })
 const groups = [
-  ['countries','Countries'], ['cities','Cities'], ['sources','Referring domains'],
+  ['cities','Cities'], ['sources','Referring domains'],
   ['devices','Devices'], ['browsers','Browsers'], ['systems','Operating systems'], ['journeys','Page transitions'],
 ] as const
+
+const timestamp = (value: string) => new Date(value).toISOString().slice(0,19).replace('T',' ')
+
+const countryNames = new Intl.DisplayNames(['en'], { type: 'region' })
+function visitLocation(page: VisitSession['pages'][number]) {
+  const country = page.country && /^[A-Z]{2}$/.test(page.country) ? countryNames.of(page.country) : null
+  return [page.city, page.region, country].filter(Boolean).join(', ') || 'Unknown'
+}
+
+function SessionRow({session}: {session: VisitSession}) {
+  const {signed_in, full_name, account_id, pages} = session
+  const who = signed_in === null ? 'Not recorded' : !signed_in ? 'Anonymous'
+    : full_name?.trim() || 'Signed in'
+  return <details className="traffic-session">
+    <summary>
+      <span><b>{who}</b>{account_id && <small> · {account_id.slice(0,8)}</small>}</span>
+      <time dateTime={session.started}>{timestamp(session.started)}</time>
+      <span>{duration(session.elapsed)}</span>
+      <span>{pages.length} {pages.length === 1 ? 'view' : 'views'}</span>
+    </summary>
+    {signed_in && <p>Signed in · Account {account_id || 'no longer available'}</p>}
+    <p>Last seen {timestamp(session.last_seen)} UTC · {duration(pages.reduce((n,p)=>n+p.seconds,0))} visible</p>
+    <p>{[pages[0].device, pages[0].browser, pages[0].platform].filter(Boolean).join(' · ')}</p>
+    <div className="traffic-scroll"><table aria-label="Pages in this session">
+      <thead><tr><th>Page</th><th>Opened (UTC)</th><th>Visible time</th><th>Approx. location</th><th>Masked IP</th></tr></thead>
+      <tbody>{pages.map((page,i)=><tr key={i}>
+        <td>{page.path === '/' ? 'Landing page (/)' : page.path}</td><td>{timestamp(page.opened)}</td><td>{duration(page.seconds)}</td>
+        <td>{visitLocation(page)}</td><td>{page.network || 'Unavailable'}</td>
+      </tr>)}</tbody>
+    </table></div>
+  </details>
+}
 
 function Breakdown({title, rows = []}: {title: string; rows?: Metric[]}) {
   return <section>
@@ -19,7 +51,7 @@ function Breakdown({title, rows = []}: {title: string; rows?: Metric[]}) {
     {!rows.length && <p>No data for this period.</p>}
     {rows.map(row => <div className="traffic-bar" key={row.label}>
       <i style={{width: (100*row.views/rows[0].views)+'%'}} />
-      <span>{title==='Countries' && /^[A-Z]{2}$/.test(row.label) ? country.of(row.label) : row.label}</span>
+      <span>{row.label}</span>
       <b>{number(row.views)}</b>
     </div>)}
   </section>
@@ -39,6 +71,9 @@ export default function Dashboard({load}: {load: LoadReport}) {
   const [limit,setLimit] = useState(12)
   const start = period ? dateLabel(now-(period-1)*day) : from
   const end = period ? today : to
+  const [cursor, setCursor] = useState({range:'', page:1})
+  const range = start + end
+  const sessionPage = cursor.range === range ? cursor.page : 1
   const valid = start >= earliest && start <= end && end <= today
   useEffect(() => {
     setReport(undefined)
@@ -50,14 +85,14 @@ export default function Dashboard({load}: {load: LoadReport}) {
     let timer: number
     async function read() {
       try {
-        const data = await load(start,end,signal)
+        const data = await load(start,end,signal,sessionPage)
         if (!signal.aborted) { setReport(data); setError(false) }
       } catch { if (!signal.aborted) setError(true) }
       if (!signal.aborted && end === dateLabel(Date.now())) timer = window.setTimeout(read,60000)
     }
     void read()
     return () => { controller.abort(); window.clearTimeout(timer) }
-  },[load,start,end,valid,refresh])
+  },[load,start,end,valid,refresh,sessionPage])
 
   const total = report?.total?.[0]
   const pages = (report?.pages || []).filter(r => r.label.includes(filter.trim().toLowerCase()))
@@ -65,7 +100,7 @@ export default function Dashboard({load}: {load: LoadReport}) {
   const max = Math.max(1,...days.values())
   return <main className="traffic">
     <div className="traffic-head">
-      <div><h1>Site analytics</h1><p>yullo.co · All pages · UTC</p></div>
+      <div><h1>Site analytics</h1><p>yullo.co · Excludes admin pages · UTC</p></div>
       <div className="traffic-range">
         <select aria-label="Date range" value={period} onChange={e=>setPeriod(Number(e.target.value))}>
           <option value={1}>Today</option><option value={7}>Last 7 days</option>
@@ -87,7 +122,19 @@ export default function Dashboard({load}: {load: LoadReport}) {
         <div>Avg. visible time<strong>{total ? duration(total.seconds) : '—'}</strong></div>
         <div>Active · last 5 min<strong>{number(report.active)}</strong></div>
       </section>
-      {!total ? <section><h2>No page views yet</h2><p>Only visits to yullo.co and www.yullo.co count. Local previews are excluded.</p></section> : <>
+      {report.sessions && <section aria-label="Visitor sessions">
+        <h2>Visitor sessions<small>Start time (UTC) · Elapsed time · Page views</small></h2>
+        <p>Grouped by tab within this date range. A new session starts after 30 minutes away or an account change.</p>
+        {!report.sessions.length && <p>No sessions on this page.</p>}
+        {report.sessions.map(session=><SessionRow key={session.started + session.account_id} session={session} />)}
+        {(sessionPage > 1 || report.has_more_sessions) && <div className="traffic-head">
+          <button disabled={sessionPage===1} onClick={()=>setCursor({range,page:sessionPage-1})}>Newer</button>
+          <small>Page {sessionPage}</small>
+          <button disabled={!report.has_more_sessions} onClick={()=>setCursor({range,page:sessionPage+1})}>Older</button>
+        </div>}
+      </section>}
+      <LocationMap rows={report.countries} total={total?.views ?? 0} />
+      {!total ? <section><h2>No page views yet</h2><p>Open a public Yullo page and refresh this report. Admin pages, local previews and visits with privacy signals enabled are excluded.</p></section> : <>
         {start !== end && <section>
           <h2>Daily page views<small>Peak {number(max)}</small></h2>
           <div className="traffic-chart">

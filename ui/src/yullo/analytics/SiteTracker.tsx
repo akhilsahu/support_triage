@@ -1,13 +1,25 @@
 import { useEffect } from 'react'
+import { useYulloAppStore } from '../store/useYulloAppStore'
 import { useLocation } from 'react-router-dom'
 
 type View = { id: string; visitor: string; page: string; source: string; seconds: number }
 type Sink = (view: View) => void
 
 const collect: Sink = view => {
-  void fetch('/api/v1/yullo/site-analytics/views', {
-    method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true,
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(view),
+  const post = (csrf: string | null, identify = true) => fetch('/api/v1/yullo/site-analytics/views', {
+    method: 'POST', credentials: identify ? 'same-origin' : 'omit',
+    referrerPolicy: 'no-referrer', keepalive: true,
+    headers: { 'Content-Type': 'application/json', ...(identify ? { 'X-Yullo-Analytics': '2' } : {}),
+      ...(csrf ? { 'X-Yullo-CSRF': csrf } : {}) },
+    body: JSON.stringify(view),
+  })
+  const csrf = useYulloAppStore.getState().csrfToken
+  void post(csrf).then(async response => {
+    // A concurrent sign-in check can rotate CSRF. Never refresh or change auth for telemetry.
+    if (response.status !== 403) return
+    const latest = useYulloAppStore.getState().csrfToken
+    if (latest && latest !== csrf && (await post(latest)).status !== 403) return
+    await post(null, false)
   }).catch(() => { /* Measurement must never interrupt navigation. */ })
 }
 
@@ -33,6 +45,7 @@ function referral() {
 }
 
 export function SiteTracker({ send = collect }: { send?: Sink }) {
+  const account = useYulloAppStore(state => state.user?.id)
   const { pathname } = useLocation()
   useEffect(() => {
     if (!['yullo.co', 'www.yullo.co'].includes(location.hostname) || !window.isSecureContext ||
@@ -45,6 +58,7 @@ export function SiteTracker({ send = collect }: { send?: Sink }) {
         !/^\/[a-z0-9_/-]*$/.test(page)) return
     const view = { id: crypto.randomUUID(), visitor: visitor(), source: referral(), page }
     let visibleSince: number | undefined
+    let pausedAt: number | undefined
     let elapsed = 0
     let timer: number | undefined
     function update() {
@@ -56,10 +70,15 @@ export function SiteTracker({ send = collect }: { send?: Sink }) {
     function pause() {
       window.clearInterval(timer)
       if (visibleSince !== undefined) update()
+      pausedAt = Date.now()
       visibleSince = undefined
     }
     function resume() {
       if (document.hidden || visibleSince !== undefined) return
+      if (pausedAt !== undefined && Date.now() - pausedAt >= 30 * 60000) {
+        view.id = crypto.randomUUID()
+        elapsed = 0
+      }
       update()
       timer = window.setInterval(update, 60000)
     }
@@ -76,6 +95,6 @@ export function SiteTracker({ send = collect }: { send?: Sink }) {
       window.removeEventListener('pagehide', pause)
       window.removeEventListener('pageshow', resume)
     }
-  }, [pathname, send])
+  }, [pathname, account, send])
   return null
 }

@@ -49,8 +49,8 @@ export default function BotPanel() {
         }
         return Promise.reject(err);
       });
-      const load: LoadReport = async (start, end, signal) =>
-        (await api.get('/report', { baseURL: analyticsApi, params: { start, end }, signal })).data;
+      const load: LoadReport = async (start, end, signal, sessionPage) =>
+        (await api.get('/report', { baseURL: analyticsApi, params: { start, end, session_page: sessionPage }, signal })).data;
       setSession({ api, cache, load });
     } catch (err) {
       setError(
