@@ -38,6 +38,7 @@ def main():
             k: v for k, v in os.environ.items() if not k.startswith("YULLO_AUTOMATION_")
         }
         children_env.update(
+            VITE_BOT_ORIGIN=f"http://127.0.0.1:{panel}",
             VITE_BACKEND_URL=f"http://127.0.0.1:{api}", VITE_PUBLIC_ORIGIN=f"http://127.0.0.1:{web}"
         )
         for folder, port in clients:

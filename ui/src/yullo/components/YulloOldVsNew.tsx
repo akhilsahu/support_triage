@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowRight, Check } from 'lucide-react'
 
 import { yulloConfig } from '../config'
+import { YulloMark } from './YulloLogo'
 
 const STAGES = [
   {
@@ -222,9 +223,7 @@ export function YulloOldVsNew() {
               <div className="mt-8 rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-inner">
                 <div className="flex items-center justify-between pb-4 border-b border-slate-800">
                   <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-white/10 p-1.5 flex items-center justify-center border border-white/20">
-                      <img src={yulloConfig.assets.logoTransparent} alt="Yullo Logo" className="h-7 w-auto object-contain" />
-                    </div>
+                    <YulloMark className="size-10" />
                     <div>
                       <div className="text-[11px] text-[#4CD8FF] font-semibold uppercase tracking-wider">Connected Yullo Endpoint</div>
                       <div className="text-sm font-bold text-white font-mono">yullo.co/northstarstudio</div>

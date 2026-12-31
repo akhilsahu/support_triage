@@ -6,6 +6,9 @@ from app.yullo.schemas.spaces import SpaceType, QuickSpaceContext, SUBSPACE_DESC
 from app.yullo.schemas.appearance import SpacePresentationConfig
 from app.yullo.schemas.spaces import SubspaceFields
 
+MAX_SOCIAL_LINKS = 16
+
+
 class SpacePurpose(str, Enum):
     person = "person"
     creator = "creator"
@@ -57,7 +60,7 @@ class IdentityForm(BaseModel):
 
 class IdentityFormUpdate(BaseModel):
     event_schedule_public: StrictBool | None = None
-    social_links: list[str] | None = Field(None, max_length=10)
+    social_links: list[str] | None = Field(None, max_length=MAX_SOCIAL_LINKS)
 
     @field_validator("social_links")
     @classmethod

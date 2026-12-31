@@ -14,6 +14,7 @@ from app.models.yullo_space import YulloSpace
 from app.yullo.schemas.spaces import HierarchyPatch, HierarchySpace, SpaceType, resolve_space_type, saved_type_label
 
 logger = logging.getLogger(__name__)
+MAX_BRANCH_DEPTH = 20
 
 
 async def lock_hierarchy(db: AsyncSession, user_id: uuid.UUID) -> None:
@@ -493,7 +494,7 @@ async def live_branch_path(db, space, extension, *, ancestor_cache=None):
     cache = ancestor_cache if ancestor_cache is not None else {}
     owner_id = space.owner_user_id
     while True:
-        if (space.id in seen or len(seen) >= 20 or space.owner_user_id != owner_id
+        if (space.id in seen or len(seen) >= MAX_BRANCH_DEPTH or space.owner_user_id != owner_id
                 or space.product != "yullo" or not space.active or space.status != "live"
                 or extension.lifecycle_status != "live"):
             return None

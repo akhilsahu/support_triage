@@ -7,6 +7,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { Link } from 'react-router-dom';
 import { useYulloSignOut } from '../hooks/useYulloSignOut';
 import { formsApi } from '../api/forms';
+import { YulloMark, YulloWordmark } from './YulloLogo';
 
 export function YulloAppHeader({ spaceId, homeView }: { spaceId?: string; homeView?: "home" | "activity" | "nearby" }) {
 
@@ -23,8 +24,9 @@ export function YulloAppHeader({ spaceId, homeView }: { spaceId?: string; homeVi
   return (
     <header className={`relative z-[60] flex items-center justify-between h-16 ${homeView ? 'px-2 sm:px-4' : 'px-4'} md:h-[72px] md:px-8 bg-[var(--canvas)] border-b border-[var(--border)]`}>
       <div className={headerGroup}>
-        <div className="text-[20px] font-black tracking-tight text-[var(--text-primary)]">
-          YULLO
+        <div className="flex shrink-0 items-center gap-1.5 text-[var(--text-primary)]">
+          <YulloMark className="size-8" />
+          <YulloWordmark decorative className="hidden h-7 sm:block" />
         </div>
         <div className="hidden h-4 w-px bg-[var(--border)] sm:block" />
         <nav aria-label="Workspace" className={`${homeView ? 'flex' : 'hidden sm:flex'} items-center gap-2 text-xs sm:gap-3 sm:text-sm font-[Instrument_Sans] font-medium`}>

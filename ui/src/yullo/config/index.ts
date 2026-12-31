@@ -1,4 +1,7 @@
-import yulloLogo from '../../assets/images/logos/yullo/logo_transparent.png'
+import yulloLogo from '../../assets/images/logos/yullo/mark.svg'
+import yulloSymbol from '../../assets/images/logos/yullo/symbol.svg'
+import yulloWordmark from '../../assets/images/logos/yullo/wordmark.svg'
+import { yulloHome, yulloOrigin } from './publicPages'
 
 /**
  * Yullo Brand System & Configuration
@@ -7,19 +10,21 @@ import yulloLogo from '../../assets/images/logos/yullo/logo_transparent.png'
  * Arc: Yullo Link -> Aura -> Yullo Network
  */
 
-const heroLead = 'A world of things'
-const heroEnding = 'you can talk to'
+const { heroLead, heroEnding } = yulloHome
 const heroTitle = `${heroLead} ${heroEnding}`
 
 export const yulloConfig = {
   brandName: 'Yullo',
   domain: 'yullo.co',
-  siteUrl: 'https://yullo.co',
+  siteUrl: yulloOrigin,
   
   // Brand Assets
   assets: {
     logo: yulloLogo,
-    logoTransparent: yulloLogo,
+    logoTransparent: yulloSymbol,
+    wordmark: yulloWordmark,
+    favicon: '/yullo/favicon.svg',
+    touchIcon: '/yullo/apple-touch-icon.png',
   },
   
   // Palette Tokens
@@ -46,7 +51,7 @@ export const yulloConfig = {
     heroLead,
     heroEnding,
     heroTitle: `${heroTitle}.`,
-    heroSubtitle: 'Discover people, places, businesses and ideas through conversation. Create your own Space and let others discover yours.',
+    heroSubtitle: yulloHome.subtitle,
   },
 
   // Typography Tokens

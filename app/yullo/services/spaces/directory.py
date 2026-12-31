@@ -6,24 +6,34 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.space import Space
-from app.models.yullo_space import YulloSpace
 from app.models.yullo_config import YulloConfig
+from app.models.yullo_space import YulloSpace
 from app.yullo.schemas.directory import PublicSpaceDirectory, PublicSpaceIcon
 from app.yullo.services.spaces.hierarchy import live_branch_path
 
 logger = logging.getLogger(__name__)
 
 
-async def browse_public_spaces(
-    db: AsyncSession, *, query: str = "", cursor: UUID | None = None, limit: int = 48,
-) -> PublicSpaceDirectory:
-    statement = select(Space, YulloSpace).join(YulloSpace, YulloSpace.space_id == Space.id).join(
-        YulloConfig, YulloConfig.space_id == Space.id,
+def live_spaces(*columns):
+    return select(*columns).select_from(Space).join(
+        YulloSpace, YulloSpace.space_id == Space.id,
     ).where(
         Space.product == "yullo", Space.active.is_(True), Space.status == "live",
         YulloSpace.lifecycle_status == "live",
+    )
+
+
+def discoverable_spaces(*columns):
+    """Opted-in candidates. Callers must also validate the full ancestor chain."""
+    return live_spaces(*columns).join(YulloConfig, YulloConfig.space_id == Space.id).where(
         YulloConfig.settings.contains({"identity": {"explore_discovery": True}}),
     )
+
+
+async def browse_public_spaces(
+    db: AsyncSession, *, query: str = "", cursor: UUID | None = None, limit: int = 48,
+) -> PublicSpaceDirectory:
+    statement = discoverable_spaces(Space, YulloSpace)
     if query:
         # Treat wildcard characters as literal search text.
         pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"

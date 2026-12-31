@@ -1,11 +1,10 @@
 import React, { ReactNode, useState } from 'react';
 import { useYulloAppStore } from '../../store/useYulloAppStore';
 import { yulloApiClient } from '../../api/client';
-import { useNavigate } from 'react-router-dom';
+import { YulloMark, YulloWordmark } from '../YulloLogo';
 
 export const YulloLayout = ({ children }: { children: ReactNode }) => {
   const { user } = useYulloAppStore();
-  const navigate = useNavigate();
   const [isExpanded, setIsExpanded] = useState(false);
 
   const handleLogout = async () => {
@@ -51,11 +50,9 @@ export const YulloLayout = ({ children }: { children: ReactNode }) => {
         onMouseLeave={() => setIsExpanded(false)}
       >
         <div className="flex items-center h-[72px] px-5">
-          <div className="w-[32px] h-[32px] rounded bg-[var(--accent-solid)] flex shrink-0 items-center justify-center text-[var(--accent-on-solid)] font-medium text-[15px]">
-            Y
-          </div>
+          <YulloMark className="size-8" />
           <div className={`overflow-hidden transition-all duration-300 ${isExpanded ? 'ml-3 opacity-100 w-auto' : 'ml-0 opacity-0 w-0'}`}>
-            <span className="font-semibold font-satoshi text-[var(--text-primary)] tracking-wide">Yullo</span>
+            <YulloWordmark decorative className="block h-7 text-[var(--text-primary)]" />
           </div>
         </div>
         
@@ -101,9 +98,7 @@ export const YulloLayout = ({ children }: { children: ReactNode }) => {
 
       {/* ── Mobile Top Bar ──────────────────────────────────────────────── */}
       <header className="md:hidden fixed top-0 inset-x-0 h-[64px] bg-[var(--canvas-bg)] border-b border-[var(--border-subtle)] z-40 flex items-center justify-between px-4">
-        <div className="w-[32px] h-[32px] rounded bg-[var(--accent-solid)] flex items-center justify-center text-[var(--accent-on-solid)] font-medium text-[15px]">
-          Y
-        </div>
+        <YulloMark className="size-8" />
         <button onClick={handleLogout} className="text-[14px] font-medium bg-[var(--accent-solid)] text-[var(--accent-on-solid)] hover:opacity-90">
           Sign out
         </button>

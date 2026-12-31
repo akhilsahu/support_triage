@@ -28,7 +28,7 @@ from .providers import SOURCES
 log = logging.getLogger(__name__)
 
 
-async def new_space(db, owner, kind, name, slug, description, parent=None, **fields):
+async def new_space(db, owner, kind, name, slug, description, parent=None, *, purpose="creator", **fields):
     await lock_hierarchy(db, owner)
     valid = await validate_handle_format_and_availability(db, slug, owner)
     if not valid["valid"] or await db.scalar(select(Space.id).where(Space.slug == slug)):
@@ -38,11 +38,14 @@ async def new_space(db, owner, kind, name, slug, description, parent=None, **fie
         owner_user_id=owner,
         slug=slug,
         title=name,
-        purpose="creator",
+        purpose=purpose,
         current_step="managed",
         parent_space_id=parent,
         space_type="posting" if parent else "space",
     )
+    if kind == "custom" and not parent:
+        # The blank Space receives its identity from save_form, without preset defaults.
+        return created.space.id
     await update_identity(
         db,
         created.space.id,
@@ -59,6 +62,21 @@ async def new_space(db, owner, kind, name, slug, description, parent=None, **fie
     return created.space.id
 
 
+async def provision_custom(db, owner, form):
+    space_id = await new_space(
+        db, owner, "custom", form.display_name, form.handle, "", purpose=form.purpose.value
+    )
+    return await register(db, owner, space_id, "custom", custom_config())
+
+
+def custom_config():
+    return Config(
+        instructions="Write a useful introduction based only on the supplied Space description.",
+        daily_limit=1,
+        sources=["Space description"],
+    )
+
+
 async def provision(db, owner, kind, handle):
     name, instructions, limit = PROFILES[kind]
     config = Config(instructions=instructions, daily_limit=limit, sources=list(SOURCES[kind]))
@@ -71,11 +89,15 @@ async def provision(db, owner, kind, handle):
         BIOS[kind],
         aura_instructions="Explain published posts using available Space evidence. " + instructions,
     )
+    return await register(db, owner, space_id, kind, config)
+
+
+async def register(db, owner, space_id, kind, config):
     bot = Bot(id=space_id, owner_id=owner, kind=kind, config=config.model_dump())
     db.add(bot)
     await db.flush()
     parent = await db.get(YulloSpace, bot.id)
-    jobs = await setup_profile(db, bot, parent.context_version)
+    jobs = [] if kind == "custom" else await setup_profile(db, bot, parent.context_version)
     account = await db.get(User, owner, with_for_update=True)
     account.onboarding_completed = True
     return bot, jobs

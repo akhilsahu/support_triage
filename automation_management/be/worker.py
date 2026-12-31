@@ -9,27 +9,35 @@ from sqlalchemy import func, select
 
 from app.core.database import AsyncSessionLocal
 from app.models.space import Space
+from app.models.yullo_space import YulloSpace
+from app.yullo.services.persistence.identity import get_identity
 
-from .config import Config, Settings, authorized
+from .config import Config, Settings
 from .generate import compose
 from .models import Bot, Run
-from .providers import discover, fingerprint
+from .providers import description_source, discover, fingerprint
 
 log = logging.getLogger(__name__)
 
 
-def owned(owner):
+def eligible_bots():
     return (
         select(Bot)
         .join(Space, Space.id == Bot.id)
         .where(
-            Bot.owner_id == owner,
-            Space.owner_user_id == owner,
+            Space.owner_user_id == Bot.owner_id,
             Space.product == "yullo",
             Space.active.is_(True),
             Space.status != "archived",
+            select(YulloSpace.space_id).where(
+                YulloSpace.space_id == Bot.id, YulloSpace.parent_space_id.is_(None)
+            ).correlate(Bot).exists(),
         )
     )
+
+
+def owned(owner):
+    return eligible_bots().where(Bot.owner_id == owner)
 
 
 async def queue(db, bot, now, manual=False):
@@ -66,7 +74,7 @@ async def queue(db, bot, now, manual=False):
 
 
 async def tick(owner, *, bot_id=None):
-    if not authorized(owner):
+    if not Settings().enabled or not owner:
         return
     eligible = owned(owner).where(Bot.active)
     if bot_id is not None:
@@ -91,6 +99,9 @@ async def tick(owner, *, bot_id=None):
         if not run:
             return
         bot = await db.get(Bot, run.bot_id)
+        custom = bot.kind == "custom"
+        if custom:
+            identity = await get_identity(db, bot.id, owner)
         run.state, run.started = "running", now
         seen = set(
             await db.scalars(
@@ -113,7 +124,10 @@ async def tick(owner, *, bot_id=None):
     values = {}
     try:
         async with asyncio.timeout(150):
-            found = await discover(bot.kind, Config.model_validate(bot.config).sources, seen, used)
+            if custom:
+                found = description_source(identity, seen)
+            else:
+                found = await discover(bot.kind, Config.model_validate(bot.config).sources, seen, used)
             if found:
                 item, image = found
                 draft, model, tokens, cost = await compose(
@@ -146,7 +160,7 @@ async def tick(owner, *, bot_id=None):
             not current
             or not current.active
             or current.revision != bot.revision
-            or not authorized(owner)
+            or not Settings().enabled
         ):
             state, message, values = "skipped", "Bot changed during run", {}
         for key, value in values.items():
@@ -155,13 +169,27 @@ async def tick(owner, *, bot_id=None):
         log.info("automation.run_finished", extra={"run_id": str(run.id), "state": state})
 
 
+async def pending_owners():
+    # Select work only. Each tick repeats the ownership checks before reading or writing.
+    queued = select(Run.id).where(Run.bot_id == Bot.id, Run.state == "queued").exists()
+    async with AsyncSessionLocal() as db:
+        return list(await db.scalars(
+            eligible_bots().with_only_columns(Bot.owner_id)
+            .where(Bot.active, (Bot.next_run <= datetime.now(UTC)) | queued).distinct()
+        ))
+
+
 async def main():
     while True:
         settings = Settings()
         if not settings.enabled or not settings.owner_id:
             raise SystemExit("Managed Spaces disabled or missing operator")
         try:
-            await tick(settings.owner_id)
+            for owner in await pending_owners():
+                try:
+                    await tick(owner)
+                except Exception as exc:
+                    log.error("automation.owner_tick_failed", extra={"reason": type(exc).__name__})
         except Exception as exc:
             log.error("automation.tick_failed", extra={"reason": type(exc).__name__})
         await asyncio.sleep(settings.poll_seconds)

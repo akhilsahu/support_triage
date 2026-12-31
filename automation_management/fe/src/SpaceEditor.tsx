@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, Lock, Plus } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Lock, Plus, User, Briefcase, Building, Globe, Check } from 'lucide-react';
 import { isAxiosError } from 'axios';
 import { useBotApi } from './api';
 import { Button } from './Button';
@@ -28,11 +28,22 @@ type Props = {
   cancel: () => void;
   done: (id: string) => void;
 };
-const box = 'rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6';
-const muted = 'text-sm text-[var(--text-secondary)]';
+const box = 'rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-4';
+const muted = 'text-xs text-[var(--text-secondary)]';
 const field =
-  'mt-1 block w-full rounded-xl border border-[var(--border-hover)] bg-[var(--surface-soft)] px-3 py-2.5 text-base';
+  'mt-1 block w-full rounded-md border border-[var(--border)] bg-[var(--canvas)] px-2.5 py-1.5 text-sm font-normal leading-5';
+const purposes = [
+  ['person', 'Myself or my studies', User],
+  ['creator', 'A creator', Briefcase],
+  ['business', 'A business or brand', Building],
+  ['organization', 'A community or organization', Globe],
+] as const;
+const blank: Profile = {
+  kind: 'custom', display_name: '', handle: '', purpose: '', presence: 'online',
+  category: '', description: '', website: '', logo_url: '', aura_instructions: '', explore_discovery: false,
+}
 const topics: Record<string, string> = {
+  custom: 'Custom Space',
   travel: 'National Park Service',
   photography: 'Wikimedia Commons',
   education: 'MIT OpenCourseWare',
@@ -43,7 +54,8 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
   const api = useBotApi();
   const creating = id === 'new';
   const path = creating ? '/bots/space' : '/bots/' + id + '/space';
-  const [profile, set] = useState<Profile>();
+  const [profile, set] = useState<Profile | undefined>(creating ? blank : undefined);
+  const [knowledge, setKnowledge] = useState(creating);
   const [manualHandle, setManualHandle] = useState(!creating);
   const [review, showReview] = useState(false);
   const [links, setLinks] = useState('');
@@ -69,7 +81,9 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
     .map((s) => s.trim())
     .filter(Boolean);
   const extra = !!(urls.length || notes.trim() || file);
-  const step = !profile ? 'Choose a topic' : review ? 'Review Space' : creating ? 'Add Space' : 'Edit Space';
+  const sourceError = urls.length > 10 ? 'Add up to ten links at a time.'
+    : extra && !share && !ingest ? 'Choose how to use the new sources.' : '';
+  const step = knowledge ? 'Your work' : review ? 'Review Space' : creating ? 'Name your profile' : 'Edit Space';
   useEffect(() => {
     document.getElementById('space-step')?.focus();
   }, [step]);
@@ -79,11 +93,11 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
     if (!profile || busy) return;
     report('');
     if (!review) {
+      if (sourceError) return report(sourceError);
+      if (knowledge) return setKnowledge(false);
       if (!profile.display_name.trim()) return report('Enter a display name.');
       if (handles.includes(profile.handle) && profile.handle !== loaded.data?.handle)
         return report('Choose a different handle.');
-      if (urls.length > 10) return report('Add up to ten links at a time.');
-      if (extra && !share && !ingest) return report('Choose how to use the new sources.');
       showReview(true);
       return;
     }
@@ -109,29 +123,48 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
+    <div className="space-editor mx-auto max-w-xl space-y-3 text-sm">
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold outline-none" id="space-step" tabIndex={-1}>
+        <h2 className="text-lg font-semibold outline-none" id="space-step" tabIndex={-1}>
           {step}
         </h2>
         <Button variant="ghost" disabled={busy} onClick={cancel}>
           Cancel
         </Button>
       </div>
+      {creating && <ol className="grid grid-cols-3 gap-2 text-xs">
+        {['Your work', 'Profile', 'Review'].map((name, i) => {
+          const current = knowledge ? 0 : review ? 2 : 1;
+          return <li key={name} aria-current={current === i ? 'step' : undefined}
+            className={'border-t-2 pt-2 ' + (i <= current ? 'border-[var(--accent)]' : 'border-[var(--border)] ' + muted)}>
+            {i+1}. {name}
+          </li>
+        })}
+      </ol>}
       {!profile ? (
-        creating ? (
-          <>
-            <p className={muted}>
-              Choose a starting point for your bot. Each topic includes a guide, photos and approved sources.
-            </p>
+        <p role="status">{loaded.isError ? 'Could not load Space details. Reopen the editor.' : 'Loading Space…'}</p>
+      ) : (
+        <form onSubmit={submit} className="space-y-3">
+          {knowledge && profile.kind !== 'custom' && <Button variant="outline" onClick={() => {
+            set(blank); setManualHandle(false); report('');
+          }}>Start with a blank profile</Button>}
+          {knowledge && <>
+            <p className={muted}>Create a Space in any category. Add sources now or continue with a blank profile.</p>
+            <details className="space-y-3">
+              <summary className="cursor-pointer font-semibold">Use a template instead</summary>
+              <p className={muted}>Choosing a template replaces profile fields and adds its guide, photos and approved sources. Your own sources stay attached.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {Object.values(templates).map((template) => (
                 <button
+                  type="button"
                   key={template.kind}
                   className={box + ' flex items-center gap-3 text-left hover:border-[var(--focus)]'}
                   onClick={() => {
+                    if (sourceError) return report(sourceError);
+                    report('');
                     const used = handles.includes(template.handle);
                     setManualHandle(false);
+                    setKnowledge(false);
                     set({
                       ...template,
                       display_name: used ? '' : template.display_name,
@@ -148,29 +181,15 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
                 </button>
               ))}
             </div>
-          </>
-        ) : (
-          <p role="status">
-            {loaded.isError ? 'Could not load Space details. Reopen the editor.' : 'Loading Space…'}
-          </p>
-        )
-      ) : (
-        <form onSubmit={submit} className="space-y-4">
-          <div className={box + ' space-y-4 break-words'}>
-            <div className="flex items-center gap-3">
-              {profile.logo_url && (
-                <img
-                  className="size-14 rounded-full object-cover"
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  src={profile.logo_url}
-                />
-              )}
-              <div className="min-w-0">
-                <strong>{profile.display_name || 'New Space'}</strong>
-                <p className={muted}>{topics[profile.kind]}</p>
-              </div>
-            </div>
+            </details>
+          </>}
+          {!knowledge && (
+          <div className={box + ' space-y-3 break-words'}>
+            {review && <div className="flex items-center gap-2">
+              {profile.logo_url && <img className="size-8 rounded-full object-cover" alt="" referrerPolicy="no-referrer" src={profile.logo_url} />}
+              <strong>{profile.display_name}</strong>
+            </div>}
+            {profile.kind !== 'custom' && <p className={muted}>Draft source · {topics[profile.kind]}</p>}
             {review ? (
               <div className="space-y-3">
                 <p>yullo.co/{profile.handle}</p>
@@ -207,6 +226,17 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
               </div>
             ) : (
               <>
+                <fieldset className="grid gap-1.5 sm:grid-cols-2">
+                  <legend className="mb-1.5 text-xs font-medium">This profile is for</legend>
+                  {purposes.map(([id, title, Icon]) => (
+                    <label key={id} className="profile-choice" data-selected={profile.purpose === id}>
+                      <input className="sr-only" type="radio" name="purpose" required value={id}
+                        checked={profile.purpose === id} onChange={() => change({purpose:id})} />
+                      <Icon size={15} aria-hidden />{title}
+                      {profile.purpose === id && <Check className="ms-auto" size={14} aria-hidden />}
+                    </label>
+                  ))}
+                </fieldset>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label>
                     Display name
@@ -233,9 +263,11 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
                     />
                   </label>
                   <label>
-                    Handle
+                    Your profile link
+                    <span className="relative block">
+                      <span className="absolute left-2.5 top-2 text-xs text-[var(--text-secondary)]">yullo.co/</span>
                     <input
-                      className={field}
+                      className={field + ' pl-16'}
                       required
                       pattern="[a-z0-9][a-z0-9\-]{2,39}"
                       title="3–40 lowercase letters, digits or hyphens, starting with a letter or digit"
@@ -245,20 +277,12 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
                         change({ handle: e.target.value.toLowerCase() });
                       }}
                     />
+                    </span>
                   </label>
-                  <label>
-                    Profile type
-                    <select
-                      className={field}
-                      value={profile.purpose}
-                      onChange={(e) => change({ purpose: e.target.value })}
-                    >
-                      <option value="person">Personal</option>
-                      <option value="creator">Creator</option>
-                      <option value="business">Business or brand</option>
-                      <option value="organization">Community or organization</option>
-                    </select>
-                  </label>
+                </div>
+                <details className="space-y-2 rounded-lg border border-[var(--border)] p-2.5">
+                  <summary className="cursor-pointer text-xs font-medium">Category, location type and website (optional)</summary>
+                  <div className="grid gap-2 sm:grid-cols-2">
                   <label>
                     Category
                     <input
@@ -269,7 +293,7 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
                     />
                   </label>
                   <label>
-                    Presence
+                    Location type
                     <select
                       className={field}
                       value={profile.presence}
@@ -293,18 +317,25 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
                     />
                   </label>
                 </div>
+                </details>
                 <label className="block">
                   About this Space
+                  {profile.kind === 'custom' && <span className={'block ' + muted}>
+                    The bot can draft one post per new description when you resume it. Private knowledge stays separate.
+                  </span>}
                   <textarea
                     className={field}
-                    rows={3}
+                    rows={2}
                     maxLength={280}
                     value={profile.description}
                     onChange={(e) => change({ description: e.target.value })}
                   />
                 </label>
+                <details className="space-y-2 rounded-lg border border-[var(--border)] p-2.5">
+                  <summary className="cursor-pointer text-xs font-medium">Logo or photo {profile.logo_url && '· Added'}</summary>
+                  {profile.logo_url && <img className="size-10 rounded-lg object-cover" alt="Space logo" referrerPolicy="no-referrer" src={profile.logo_url}/>}
                 <label className="block">
-                  Logo or photo
+                  Upload image
                   <input
                     type="file"
                     className={field}
@@ -338,16 +369,20 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
                     onChange={(e) => change({ logo_url: e.target.value })}
                   />
                 </label>
+                </details>
+                <details className="rounded-lg border border-[var(--border)] p-2.5">
+                  <summary className="cursor-pointer text-xs font-medium">Private Aura instructions</summary>
                 <label className="block">
-                  Private Aura instructions
+                  <span className="sr-only">Private Aura instructions</span>
                   <textarea
                     className={field}
-                    rows={3}
+                    rows={2}
                     maxLength={1000}
                     value={profile.aura_instructions}
                     onChange={(e) => change({ aura_instructions: e.target.value })}
                   />
                 </label>
+                </details>
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -359,10 +394,11 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
               </>
             )}
           </div>
-          {!review && (
+          )}
+          {!review && (!creating || knowledge) && (
             <section className={box + ' space-y-3'}>
               <h3 className="font-semibold">What Aura knows</h3>
-              {creating && (
+              {creating && profile.kind !== 'custom' && (
                 <p className={muted}>Includes the topic guide and photos. Add your own sources below.</p>
               )}
               {profile.saved?.map((s, i) => (
@@ -383,7 +419,7 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
                 Notes or FAQs
                 <textarea
                   className={field}
-                  rows={3}
+                  rows={2}
                   maxLength={50000}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -431,7 +467,7 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
               onClick={() => {
                 report('');
                 if (review) showReview(false);
-                else if (creating) set(undefined);
+                else if (creating && !knowledge) setKnowledge(true);
                 else cancel();
               }}
             >
@@ -449,7 +485,7 @@ export function SpaceEditor({ id, templates, handles, cancel, done }: Props) {
                   'Save changes'
                 )
               ) : (
-                'Review Space'
+                knowledge ? 'Continue to profile' : 'Review Space'
               )}
             </Button>
           </div>

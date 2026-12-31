@@ -8,7 +8,7 @@ import re
 import anyio
 from fastapi import APIRouter, Request, Response, Depends, HTTPException
 from pydantic import BaseModel, Field
-from fastapi import Query
+from fastapi import Path, Query
 from app.yullo.services.entities.presentation import public_profile_links
 from app.yullo.services.sources.resources import gallery_videos, reader_resources, menu_title
 from app.core.auth import current_user, optional_current_user
@@ -22,7 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.yullo.schemas.knowledge import VisitorReaderQuestion
 from app.core.database import get_db
-from app.yullo.services.spaces.hierarchy import live_branch_path, recent_public_posts, require_live_branch, upcoming_public_child_events
+from app.yullo.services.spaces.hierarchy import MAX_BRANCH_DEPTH, live_branch_path, recent_public_posts, require_live_branch, upcoming_public_child_events
+from app.yullo.services.spaces.sitemap import MAX_PROFILE_FILES, profile_sitemap, sitemap_index
 from app.yullo.schemas.spaces import saved_type_label
 from app.yullo.schemas.directory import PublicSpaceDirectory
 from app.models.space import Space
@@ -59,6 +60,26 @@ def _prevent_storage(response: Response) -> None:
 router = APIRouter(tags=["Aura"], dependencies=[Depends(_prevent_storage)])
 
 
+@router.api_route("/sitemap.xml", methods=["GET", "HEAD"], include_in_schema=False)
+async def public_sitemap_index(db: AsyncSession = Depends(get_db)):
+    return Response(await sitemap_index(db), media_type="application/xml",
+                    headers={"Cache-Control": "no-store"})
+
+
+@router.api_route("/sitemap-profiles-{page:int}.xml", methods=["GET", "HEAD"], include_in_schema=False)
+async def public_profile_sitemap(
+    page: int = Path(ge=1, le=MAX_PROFILE_FILES), db: AsyncSession = Depends(get_db),
+):
+    content = await profile_sitemap(db, page)
+    return Response(content, status_code=200 if content else 404, media_type="application/xml",
+                    headers={"Cache-Control": "no-store"})
+
+
+def _profile_data_headers(response: Response) -> None:
+    # Google can fetch the data while rendering a page. Only the HTML belongs in search.
+    response.headers["X-Robots-Tag"] = "noindex"
+
+
 @router.get("/qr/{space_id}")
 async def open_space_qr(space_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     try:
@@ -85,7 +106,7 @@ async def ask_example(example: str, body: PreviewQuestion, request: Request):
     return await example_answer(example, body.question)
 
 
-@router.get("/directory", response_model=PublicSpaceDirectory)
+@router.get("/directory", response_model=PublicSpaceDirectory, dependencies=[Depends(_profile_data_headers)])
 async def public_space_directory(
     response: Response,
     q: str = Query("", max_length=100),
@@ -334,11 +355,11 @@ async def public_source_image(space_id: uuid.UUID, source_id: uuid.UUID, db: Asy
     return Response(await image_bytes(source), media_type='image/webp',
                     headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
-@router.get("/paths/{public_path:path}")
+@router.get("/paths/{public_path:path}", dependencies=[Depends(_profile_data_headers)])
 async def get_public_space_path(public_path: str, db: AsyncSession = Depends(get_db)):
     """Resolve a published hierarchy without granting cross-Space content access."""
     segments = public_path.split("/")
-    if len(segments) < 2 or len(segments) > 20 or any(not part for part in segments):
+    if len(segments) < 2 or len(segments) > MAX_BRANCH_DEPTH or any(not part for part in segments):
         raise HTTPException(404, "Space not found")
     parent_id = None
     owner_id = None
@@ -357,7 +378,7 @@ async def get_public_space_path(public_path: str, db: AsyncSession = Depends(get
     return await get_public_space(segments[-1], db)
 
 
-@router.get("/spaces/{handle}")
+@router.get("/spaces/{handle}", dependencies=[Depends(_profile_data_headers)])
 async def get_public_space(
     handle: str,
     db: AsyncSession = Depends(get_db)
@@ -485,6 +506,7 @@ async def get_public_space(
     return {
         "id": str(space.id),
         "handle": space.slug,
+        "discoverable": identity.get("explore_discovery") is True and space.owner_user_id is not None,
         "galleryVideos": [film.model_dump(by_alias=True) for film in await gallery_videos(db, space.id)],
         "recentPosts": [post.model_dump(mode="json", by_alias=True) for post in await recent_public_posts(
             db, space, yullo_space,

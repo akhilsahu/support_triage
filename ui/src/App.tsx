@@ -22,6 +22,7 @@ import { RouteSeo } from './lib/RouteSeo'
 import { DataSourceFeatureGuard } from './features/data-sources/DataSourceFeatureGuard'
 import { YulloPrivateRoute } from './yullo/providers/YulloPrivateRoute'
 import { isYulloHostname } from './yullo/config'
+import { guideLinks } from './yullo/config/publicPages'
 
 const Dashboard = lazy(() => import('./screens/Dashboard').then(module => ({ default: module.Dashboard })))
 const Agents = lazy(() => import('./screens/Agents').then(module => ({ default: module.Agents })))
@@ -39,6 +40,7 @@ const EmbedWidget = lazy(() => import('./screens/EmbedWidget').then(module => ({
 const ChatbotProfile = lazy(() => import('./screens/ChatbotProfile').then(module => ({ default: module.ChatbotProfile })))
 const OnboardingWizard = lazy(() => import('./screens/OnboardingWizard').then(module => ({ default: module.OnboardingWizard })))
 const YulloLanding = lazy(() => import('./yullo/screens/YulloLanding').then(module => ({ default: module.YulloLanding })))
+const YulloLanding2 = lazy(() => import('./yullo/screens/YulloLanding2'))
 const YulloInfo = lazy(() => import('./yullo/screens/YulloInfo').then(module => ({ default: module.YulloInfo })))
 const YulloExplore = lazy(() => import('./yullo/screens/YulloExplore').then(module => ({ default: module.YulloExplore })))
 const YulloAuth = lazy(() => import('./yullo/screens/YulloAuth').then(module => ({ default: module.YulloAuth })))
@@ -188,7 +190,9 @@ export default function App() {
 
           {/* ── Yullo Isolated Routes ── */}
           <Route path="/yullo" element={<YulloLanding />} />
+          <Route path="/yullo2" element={<YulloLanding2 />} />
           <Route path="/yullo/explore" element={<YulloExplore />} />
+          {guideLinks.map(({ key, path }) => <Route key={key} path={path} element={<YulloInfo page={key} />} />)}
           <Route path="/yullo/about" element={<YulloInfo page="about" />} />
           <Route path="/yullo/manifesto" element={<YulloInfo page="manifesto" />} />
           <Route path="/yullo/contact" element={<YulloInfo page="contact" />} />

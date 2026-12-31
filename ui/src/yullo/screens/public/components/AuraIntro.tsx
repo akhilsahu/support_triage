@@ -1,3 +1,4 @@
+import { RatingStars } from '../../../components/RatingStars'
 import { GalleryViewer } from './GalleryViewer'
 import { PhotoQuestion } from './PhotoQuestion'
 import { useInView } from 'react-intersection-observer'
@@ -73,6 +74,17 @@ function PlaceholderSection({
       {children}
     </div>
   )
+}
+
+function DiningStars({ description }: { description?: string | null }) {
+  const match = description?.trim().match(/^(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?\s*(?:·|$)/)
+  if (!match) return null
+  const score = Number(match[1])
+  const scale = Number(match[2] ?? 5)
+  if (!Number.isFinite(scale) || scale <= 0 || score > scale) return null
+  return <span className="inline-flex text-[color:color-mix(in_srgb,#ffb21c_65%,var(--presentation-text))]">
+    <RatingStars rating={Number((score / scale * 5).toFixed(2))} />
+  </span>
 }
 
 function diningAction(item: AppearancePreviewItem) {
@@ -205,6 +217,7 @@ function DiningSection({ items, type, title, align, space, separateMenus, menuLi
             onSave={value => editor?.updateSectionItem?.(type, item.key, { title: value })} />
           {!destination && imageButton(item)}
         </div>
+        {item.key === 'dining:rating' && <DiningStars description={item.description} />}
         {!destination && <InlineEditableText as="p" value={item.description} ariaLabel={`${type} description`}
           onSave={value => editor?.updateSectionItem?.(type, item.key, { description: value })} />}
         {action && <a href={action.href} target={external ? '_blank' : undefined} rel="noopener noreferrer"
@@ -981,8 +994,9 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
 
   return (
     <div ref={intro} data-identity-layout={space.isSubspace ? undefined : visibleSections.find(section => section.type === 'identity')?.variant} data-header-identity={headerIdentity || undefined} data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : headerIdentity ? 'pt-4' : openingPadding}`}>
+      {profileLinks}
       <CollectionReader space={space} leading />
-      {!visibleSections.some(section => section.type === 'identity') && <>{profileLinks}{recentPosts}</>}
+      {!visibleSections.some(section => section.type === 'identity') && recentPosts}
       {visibleSections.map((section, index) => {
         const renderSection = () => {
         const previewSection = previewContent?.sections.find(s => s.type === section.type)
@@ -1073,10 +1087,9 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
             </div>
           </SectionHeadingControls.Provider>
         }
-        if (section.type === 'identity' && (profileLinks || recentPosts)) {
+        if (section.type === 'identity' && recentPosts) {
           return <Fragment key={section.type}>
             {renderSection()}
-            {profileLinks}
             {recentPosts}
           </Fragment>
         }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Camera, Compass, HeartPulse, Pause, Play, Plus, ArrowUpRight } from 'lucide-react';
+import { Bot as BotIcon, BookOpen, Camera, Compass, HeartPulse, Pause, Play, Plus, ArrowUpRight } from 'lucide-react';
 import { isAxiosError } from 'axios';
 import { useBotApi } from './api';
 import { SpaceEditor, type Profile } from './SpaceEditor';
@@ -41,9 +41,10 @@ type Run = {
   post_id?: string;
   post_handle?: string;
 };
-type List = { templates: Record<string, Profile>; bots: Bot[] };
+type ExistingSpace = Pick<Bot, 'id' | 'name' | 'handle'> & { status: string };
+type List = { spaces?: ExistingSpace[]; templates: Record<string, Profile>; bots: Bot[] };
 type Action = (path: string, data: object, message: string, patch?: boolean) => Promise<void>;
-const publicOrigin = new URL(
+export const publicOrigin = new URL(
   import.meta.env.VITE_PUBLIC_ORIGIN || (import.meta.env.DEV ? 'http://localhost:3000' : window.location.origin),
 ).origin;
 const panel = 'rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6';
@@ -69,6 +70,7 @@ export default function ManagedSpaces({ active = true }: { active?: boolean }) {
     queryFn: async () => (await api.get<List>('/bots')).data,
   });
   const bots = list.data?.bots ?? [];
+  const spaces = list.data?.spaces ?? [];
   const bot = bots.find((b) => b.id === id) ?? bots[0];
   const runs = useQuery({
     queryKey: [...key, bot?.id],
@@ -81,8 +83,8 @@ export default function ManagedSpaces({ active = true }: { active?: boolean }) {
     notify('');
     try {
       const result = await api.request({ method: patch ? 'patch' : 'post', url: path, data });
-      if (path === '/bots') select(result.data.id);
-      notify(message);
+      if (path === '/bots' || path.endsWith('/enable')) select(result.data.id);
+      notify(result.data?.created === false && path.endsWith('/enable') ? 'Bot already enabled.' : message);
     } catch (e) {
       const detail = isAxiosError(e) && e.response?.data?.detail;
       notify(typeof detail === 'string' ? detail : 'Could not save. Check the fields and try again.');
@@ -93,14 +95,14 @@ export default function ManagedSpaces({ active = true }: { active?: boolean }) {
   };
   return (
     <div className="text-[var(--text-primary)]">
-      <main className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-8">
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-3xl font-bold tracking-tight">Bot panel</h1>
+      <main className="mx-auto max-w-5xl space-y-4 px-4 py-5 sm:px-6">
+        {!editor && <div className="flex items-center justify-between gap-2">
+          <h1 className="text-xl font-bold tracking-tight">Bot panel</h1>
           {list.data?.templates && !editor && <Button disabled={busy} onClick={() => edit('new')}><Plus size={17}/>Add bot</Button>}
-        </div>
+        </div>}
         {editor && list.data?.templates ? (
           <SpaceEditor key={editor} id={editor} templates={list.data.templates}
-            handles={bots.map(b => b.handle)} cancel={() => edit(undefined)}
+            handles={[...bots, ...spaces].map(b => b.handle)} cancel={() => edit(undefined)}
             done={(saved) => {
               select(saved);
               notify(editor === 'new' ? 'Private Space created. Drafting is paused.' : 'Space saved.');
@@ -113,13 +115,30 @@ export default function ManagedSpaces({ active = true }: { active?: boolean }) {
           <p>Loading…</p>
         ) : (
           <fieldset disabled={busy} className="min-w-0 space-y-5">
-            <p className={muted}>
-              AI drafts from approved sources. You review each post before it goes worldwide.
-            </p>
+            {spaces.length > 0 && <section aria-label="Existing Spaces" className="space-y-2">
+              <h2 className="text-sm font-semibold">Existing Spaces <span className={muted}>({spaces.length})</span></h2>
+              <div className="max-h-56 divide-y divide-[var(--border)] overflow-auto rounded-lg border border-[var(--border)] bg-[var(--surface)]">
+                {spaces.map(space => <div key={space.id} className="flex items-center gap-2 pe-2">
+                  <a
+                  href={publicOrigin + '/yullo/spaces/' + space.id} target="_blank" rel="noopener noreferrer"
+                  className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-sm hover:bg-[var(--surface-soft)] focus-visible:-outline-offset-2">
+                  <span className="min-w-0 flex-1"><strong className="block truncate">{space.name}</strong>
+                    <span className="block truncate text-xs text-[var(--text-secondary)]">@{space.handle}</span>
+                  </span>
+                  <span className="text-xs">{space.status === 'live' ? 'Live' : 'Draft'}</span>
+                  <span className="hidden items-center gap-1 text-xs font-medium sm:inline-flex">Open Space <ArrowUpRight size={14}/></span>
+                  </a>
+                  <Button size="sm" onClick={() => action('/spaces/' + space.id + '/enable', {}, 'Bot added. Schedule paused.')}>Enable bot</Button>
+                </div>)}
+              </div>
+              <p className="text-xs text-[var(--text-secondary)]">Your Space stays unchanged. Select Resume after enabling a bot to start drafting.</p>
+            </section>}
+            <h2 className="text-sm font-semibold">Managed Spaces ({bots.length})</h2>
+            {!bots.length && !spaces.length && <p className={muted}>Choose Add bot to create a managed Space.</p>}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {bots.map(item => {
                 const kind = item.kind;
-                const Icon = kind === 'travel' ? Compass : kind === 'fitness' ? HeartPulse : kind === 'education' ? BookOpen : Camera;
+                const Icon = kind === 'custom' ? BotIcon : kind === 'travel' ? Compass : kind === 'fitness' ? HeartPulse : kind === 'education' ? BookOpen : Camera;
                 return (
                   <button
                     key={item.id}
@@ -231,7 +250,7 @@ function Workspace({ bot, runs, action, edit }: { edit: () => void; bot: Bot; ru
         <section className={panel + ' space-y-4'}>
           <h3 className="font-semibold">Public profile</h3>
           {!bot.designed && bot.kind === 'travel' && <p className={muted}>Open Appearance in the Space to generate the first design once the guide is ready.</p>}
-          {!bot.designed && bot.kind !== 'travel' && (
+          {!bot.designed && bot.kind !== 'travel' && bot.kind !== 'custom' && (
             <div>
               <p className={muted}>
                 Add a logo, cover, three illustrated lessons, a public PDF and a source link. Existing designs are
@@ -291,6 +310,7 @@ function Workspace({ bot, runs, action, edit }: { edit: () => void; bot: Bot; ru
           <p className={muted}>
             {latest
               ? 'Latest check · ' + date(latest.created) + ' · ' + (latest.message || latest.state)
+              : bot.kind === 'custom' ? 'Add a description in Edit Space, then resume the bot to draft an introduction.'
               : 'Resume this profile to start the first check.'}
           </p>
         </div>
@@ -458,6 +478,10 @@ function Settings({ bot, action }: { bot: Bot; action: Action }) {
       }}
     >
       <strong>Approved sources</strong>
+      {bot.kind === 'custom' && <>
+        <input type="hidden" name="sources" value="Space description" />
+        <p className={muted}>Space description · Update it in Edit Space for a new draft. Knowledge links, files and private notes are excluded.</p>
+      </>}
       {Object.entries(bot.sources).map(([name, url]) => (
         <label key={name} className="flex items-center gap-2">
           <input
@@ -472,7 +496,7 @@ function Settings({ bot, action }: { bot: Bot; action: Action }) {
           </span>
         </label>
       ))}
-      {bot.kind !== 'photography' && bot.kind !== 'travel' && (
+      {bot.kind !== 'photography' && bot.kind !== 'travel' && bot.kind !== 'custom' && (
         <div className="flex flex-wrap items-end gap-2">
           <label className="min-w-0 flex-1">
             {bot.kind === 'fitness' ? 'WHO fact sheet URL' : 'MIT OpenCourseWare course URL'}

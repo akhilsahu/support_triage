@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Grid3X3 } from 'lucide-react'
 
-import { yulloConfig, yulloLandingPath } from '../config'
+import { yulloLandingPath } from '../config'
+import { YulloLogo } from './YulloLogo'
 
 export function YulloHeader() {
   const [scrolled, setScrolled] = useState(false)
@@ -29,15 +30,8 @@ export function YulloHeader() {
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:px-12">
         {/* Left: Brand Logo */}
-        <Link to={yulloLandingPath()} aria-label="Yullo home" className="flex shrink-0 items-center gap-1.5 sm:gap-3 group">
-          <img
-            src={yulloConfig.assets.logo}
-            alt="Yullo Logo"
-            className="h-8 w-8 sm:h-10 sm:w-10 object-contain transition-transform duration-300 group-hover:scale-105"
-          />
-          <span className="font-black tracking-tight text-[#101828] text-sm sm:text-xl max-[370px]:sr-only">
-            YULLO.CO
-          </span>
+        <Link to={yulloLandingPath()} aria-label="Yullo home" className="flex min-h-11 shrink-0 items-center">
+          <YulloLogo animated className="yullo-header-logo h-8 sm:h-10" />
         </Link>
 
         {/* Center: Navigation Links */}

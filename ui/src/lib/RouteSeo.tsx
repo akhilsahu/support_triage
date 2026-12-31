@@ -3,8 +3,8 @@ import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useHomepageVariant } from '../screens/home/useHomepageVariant'
 import { plans } from '../screens/home/home5/content'
-import { yulloConfig } from '../yullo/config'
-import { yulloPublicPages, type YulloPublicPage } from '../yullo/config/publicPages'
+import { isYulloHostname } from '../yullo/config'
+import { resolveYulloPage } from '../yullo/config/publicSeo'
 
 /**
  * RouteSeo — lightweight per-route meta manager (no external deps).
@@ -16,9 +16,7 @@ import { yulloPublicPages, type YulloPublicPage } from '../yullo/config/publicPa
  *   - Open Graph, Twitter metadata, and page-specific structured data
  *   - <meta name="robots"> (noindex for the private app)
  *
- * NOTE: this is client-side. Google can render this metadata, but social
- * scrapers (which don't run JS) read the neutral index.html defaults. For full
- * coverage, render metadata on the server or regenerate prerenders when the public variant changes.
+ * Yullo's public HTML build uses the same page metadata for non-JS readers.
  */
 
 const SITE = 'https://www.support247.chat'
@@ -52,9 +50,9 @@ const HOMEPAGE_META: Record<ReturnType<typeof useHomepageVariant>, Meta> = {
 
 const STRUCTURED_DATA_ID = 'site-structured-data'
 
-function updateStructuredData(pathname: string, meta: Meta | undefined, homepage: ReturnType<typeof useHomepageVariant>) {
+function writeStructuredData(data?: object) {
   let script = document.getElementById(STRUCTURED_DATA_ID)
-  if (!meta) {
+  if (!data) {
     script?.remove()
     return
   }
@@ -64,6 +62,11 @@ function updateStructuredData(pathname: string, meta: Meta | undefined, homepage
     script.setAttribute('type', 'application/ld+json')
     document.head.appendChild(script)
   }
+  script.textContent = JSON.stringify(data)
+}
+
+function updateStructuredData(pathname: string, meta: Meta | undefined, homepage: ReturnType<typeof useHomepageVariant>) {
+  if (!meta) return writeStructuredData()
   const graph: Record<string, unknown>[] = [
     { '@type': 'Organization', '@id': `${SITE}/#organization`, name: BRAND, url: `${SITE}/`, logo: `${SITE}/favicon.jpg` },
     { '@type': 'WebSite', '@id': `${SITE}/#website`, name: BRAND, url: `${SITE}/`, publisher: { '@id': `${SITE}/#organization` } },
@@ -85,7 +88,7 @@ function updateStructuredData(pathname: string, meta: Meta | undefined, homepage
       },
     })
   }
-  script.textContent = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })
+  writeStructuredData({ '@context': 'https://schema.org', '@graph': graph })
 }
 
 // Keyword-targeted meta for each public marketing route.
@@ -154,33 +157,36 @@ function upsertCanonical(href: string) {
 
 export function RouteSeo() {
   const { pathname } = useLocation()
-  const homepage = useHomepageVariant()
+  const variant = useHomepageVariant()
+  // A late Support247 homepage response must not reset a profile's noindex tag.
+  const alternate = /^\/yullo2\/?$/.test(pathname)
+  const homepage = isYulloHostname() || alternate || /^\/yullo(?:\/|$)/.test(pathname) ? 'yullo' : variant
 
   useEffect(() => {
-    const isYullo = window.location.hostname === 'yullo.co' || window.location.hostname.endsWith('.yullo.co') || /^\/yullo(?:\/|$)/.test(pathname)
+    const isYullo = homepage === 'yullo'
     setProductIcons(isYullo)
     upsertMeta('name', 'theme-color', isYullo ? '#FFFC00' : '#6366f1')
     if (isYullo) {
-      const pageKey = pathname === '/what-we-do' ? 'manifesto' : pathname.split('/').filter(Boolean).slice(-1)[0]
-      const page = pageKey && Object.prototype.hasOwnProperty.call(yulloPublicPages, pageKey) ? yulloPublicPages[pageKey as YulloPublicPage] : undefined
-      const landing = pathname === '/' || pathname === '/yullo'
-      const title = page ? `${page.label} — Yullo` : pathname === '/yullo/explore' ? 'Explore profiles — Yullo' : landing ? yulloConfig.nomenclature.title : 'Yullo'
-      const description = page?.description || (pathname === '/yullo/explore' ? 'Find a public Yullo Space, tap its icon and start a conversation with its Aura.' : landing ? yulloConfig.nomenclature.heroSubtitle : 'Ask questions about this profile on Yullo.')
+      const page = resolveYulloPage(alternate ? '/' : pathname)
+      const title = page?.title ?? 'Yullo'
+      const description = page?.description ?? 'Ask questions about this profile on Yullo.'
+      const canonical = page?.canonical ?? `${window.location.origin}${pathname}`
       document.title = title
       upsertMeta('name', 'description', description)
       upsertMeta('name', 'author', 'Yullo')
       upsertMeta('property', 'og:site_name', 'Yullo')
       upsertMeta('property', 'og:title', title)
       upsertMeta('property', 'og:description', description)
-      upsertMeta('property', 'og:url', `${window.location.origin}${pathname}`)
+      upsertMeta('property', 'og:url', canonical)
       upsertMeta('property', 'og:image', 'https://yullo.co/yullo/share.png')
       upsertMeta('name', 'twitter:card', 'summary_large_image')
       upsertMeta('name', 'twitter:title', title)
       upsertMeta('name', 'twitter:description', description)
       upsertMeta('name', 'twitter:image', 'https://yullo.co/yullo/share.png')
-      upsertMeta('name', 'robots', /^\/yullo\/(?:home|account|spaces|onboarding|auth)(?:\/|$)/.test(pathname) ? 'noindex, nofollow' : 'index, follow')
-      document.getElementById(STRUCTURED_DATA_ID)?.remove()
-      upsertCanonical(`${window.location.origin}${pathname}`)
+      const privatePage = /^\/yullo\/(?:home|account|spaces|onboarding|auth)(?:\/|$)/.test(pathname)
+      upsertMeta('name', 'robots', privatePage ? 'noindex, nofollow' : alternate ? 'noindex, follow' : 'index, follow')
+      writeStructuredData(page?.structuredData)
+      upsertCanonical(canonical)
       return
     }
     upsertMeta('name', 'twitter:card', 'summary')
@@ -222,7 +228,7 @@ export function RouteSeo() {
     // Title is managed by the screen itself (e.g. CustomerChat sets the brand).
     upsertMeta('name', 'robots', 'index, follow')
     upsertCanonical(`${window.location.origin}${pathname}`)
-  }, [pathname, homepage])
+  }, [pathname, homepage, alternate])
 
   return null
 }

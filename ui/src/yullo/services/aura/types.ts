@@ -16,6 +16,7 @@ export interface GalleryVideo {
 }
 
 export interface PublicSpace {
+  discoverable?: boolean
   readerResources?: { id: string; title: string; kind: "pdf" | "image"; pageCount?: number | null; href: string }[]
   ownerPreview?: boolean
   sharePath?: string

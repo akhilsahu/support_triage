@@ -95,7 +95,7 @@ class Settings(BaseSettings):
     RESERVED_SLUGS: Annotated[List[str], NoDecode] = Field(default=[
         "app", "auth", "s", "api", "org", "space", "spaces",
         "aura", "auras", "link", "links", "network", "settings",
-        "user", "users", "support", "help", "www",
+        "user", "users", "support", "help", "www", "yullo2",
         "about", "what-we-do", "how-it-works", "features", "pricing",
         "privacy", "terms", "cookies", "contact", "security",
         "login", "dashboard", "admin", "super-admin", "widget", "widget.js",

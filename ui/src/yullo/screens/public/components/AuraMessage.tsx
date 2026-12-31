@@ -1,4 +1,5 @@
 import { GalleryViewer } from './GalleryViewer'
+import { AuraMark } from '../../../components/YulloLogo'
 import { PhotoQuestion } from './PhotoQuestion'
 import { GalleryFilm } from './GalleryFilm'
 import { ChatSourceImage } from '../../../components/generative-ui/cards/SourceImagesCard'
@@ -16,9 +17,7 @@ export function AuraMessage({ spaceId, space, message, onRetry }: { space?: Publ
   }
   return (
     <div className="flex gap-4 w-full mx-auto py-6">
-      <div className="w-8 h-8 rounded-full bg-[var(--presentation-accent-soft)] border border-[var(--presentation-border)] flex-shrink-0 flex items-center justify-center text-[var(--presentation-accent-ink)] font-bold text-xs shadow-sm mt-1">
-        Y
-      </div>
+      <AuraMark />
       <div className="flex-1 min-w-0 space-y-4">
         {message.text && (
           <div className="text-[var(--presentation-text)] text-[15px] leading-relaxed break-words max-w-[760px] space-y-3">

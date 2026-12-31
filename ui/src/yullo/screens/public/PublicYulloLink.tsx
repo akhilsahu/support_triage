@@ -1,4 +1,6 @@
 import { setProductIcons } from '../../config/productIcons'
+import { isYulloHostname } from '../../config'
+import { YulloLoading } from '../../components/YulloLogo'
 import { useState, useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { auraProvider } from '../../services/aura'
@@ -13,6 +15,16 @@ export function PublicYulloLink({ initialSpace = null, unavailable = false }: { 
   const publicHandle = [handle || slug, rest].filter(Boolean).join('/')
   const [space, setSpace] = useState<PublicSpace | null>(initialSpace)
   const [viewState, setViewState] = useState<AuraViewState>(initialSpace ? 'empty' : 'loading')
+
+  useEffect(() => {
+    if (!isYulloHostname() || viewState === 'loading') return
+    // A shared link can be crawled even when it is absent from the sitemap.
+    const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')
+    if (robots) {
+      robots.content = viewState !== 'not-found' && space?.discoverable === true
+        ? 'index, follow' : 'noindex, nofollow'
+    }
+  }, [space, viewState])
 
   useEffect(() => {
     if (!space || viewState === 'not-found') return
@@ -75,15 +87,7 @@ export function PublicYulloLink({ initialSpace = null, unavailable = false }: { 
     return () => { isMounted = false }
   }, [initialSpace, publicHandle, unavailable])
 
-  if (viewState === 'loading') {
-    return (
-      <div className="min-h-screen bg-[#F6F7F8] flex items-center justify-center font-sans">
-        <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#FFFC00] to-[#FFFC00]/50 flex items-center justify-center text-black font-bold text-lg animate-pulse shadow-sm">
-          Y
-        </div>
-      </div>
-    )
-  }
+  if (viewState === 'loading') return <YulloLoading />
 
   if (viewState === 'not-found' || !space) {
     return (

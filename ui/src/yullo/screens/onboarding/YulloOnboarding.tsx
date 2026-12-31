@@ -9,7 +9,7 @@ import { ClaimStep } from './ClaimStep'
 import { TeachStep } from './TeachStep'
 import { PreviewStep } from './PreviewStep'
 import { YulloNetworkBackground } from './YulloNetworkBackground'
-import yulloLogo from '../../../assets/images/logos/yullo/logo_header_landscape.png'
+import { YulloLogo } from '../../components/YulloLogo'
 
 export type DraftSpace = {
   id: string
@@ -28,7 +28,6 @@ export function YulloOnboarding() {
   
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<DraftSpace | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [activations, setActivations] = useState(0)
   const [viewStep, setViewStep] = useState<string | null>(null)
   const [isLive, setIsLive] = useState(false)
@@ -92,9 +91,7 @@ export function YulloOnboarding() {
       
       {/* Header */}
       <header className="flex-shrink-0 px-6 py-6 max-w-5xl mx-auto w-full flex items-center justify-between relative z-10">
-        <div className="flex items-center gap-2">
-          <img src={yulloLogo} alt="Yullo.co" className="h-7 w-auto object-contain" />
-        </div>
+        <YulloLogo className="h-8" />
         
         {/* Navigable Progress Segments */}
         {!isLive && (

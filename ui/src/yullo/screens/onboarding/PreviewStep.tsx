@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { motion, AnimatePresence } from 'motion/react'
+import { motion } from 'motion/react'
 import { yulloOnboardingApi } from '../../api/onboarding'
 import { DraftSpace } from './YulloOnboarding'
-import { Rocket, ArrowLeft, ArrowRight, Copy, Check, ExternalLink } from 'lucide-react'
+import { Rocket, ArrowLeft, ArrowRight, Copy, Check } from 'lucide-react'
 import { SpaceRenderer } from '../../components/SpaceRenderer'
+import { YulloMark } from '../../components/YulloLogo'
 
-export function PreviewStep({ draft, token, onComplete, onBack, onLiveStatusChange }: { draft: DraftSpace, token: string, onComplete: () => void, onBack: () => void, onLiveStatusChange?: (live: boolean) => void }) {
+export function PreviewStep({ draft, onComplete, onBack, onLiveStatusChange }: { draft: DraftSpace, token: string, onComplete: () => void, onBack: () => void, onLiveStatusChange?: (live: boolean) => void }) {
   const [launching, setLaunching] = useState(false)
   const [isLive, setIsLive] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -37,7 +38,7 @@ export function PreviewStep({ draft, token, onComplete, onBack, onLiveStatusChan
 
   // Generate context-aware suggestions based on purpose if available, else fallback
   let understanding = `A space representing ${draft.name}.`
-  let suggestedQuestions = [
+  const suggestedQuestions = [
     "What does this business offer?",
     "How can I work with them?",
     "Show me the most relevant thing for me."
@@ -56,9 +57,9 @@ export function PreviewStep({ draft, token, onComplete, onBack, onLiveStatusChan
             initial={{ scale: 0, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{ delay: 0.15, duration: 0.4, ease: "backOut" }}
-            className="w-12 h-12 bg-[#FFFC00] rounded-full flex items-center justify-center absolute z-10"
+            className="absolute z-10"
           >
-            <span className="font-bold text-black text-lg">Y</span>
+            <YulloMark className="size-12" />
           </motion.div>
 
           <div className="absolute top-[15%] right-[15%] transform translate-x-1/2 -translate-y-1/2 z-10">

@@ -1,4 +1,5 @@
 import { Send } from 'lucide-react'
+import { YulloMark } from './YulloLogo'
 
 export interface SpaceContextData {
   name: string
@@ -37,9 +38,7 @@ export function SpaceRenderer({ space }: { space: SpaceContextData }) {
         
         {/* Intro Message */}
         <div className="flex gap-4 max-w-[90%]">
-          <div className="w-8 h-8 rounded-full bg-[#FFFC00] flex-shrink-0 flex items-center justify-center text-black font-bold text-xs shadow-sm mt-1">
-            Y
-          </div>
+          <YulloMark className="mt-1 size-8" alt="Aura" />
           <div className="space-y-3">
             <div className="bg-white border border-gray-100 text-gray-800 p-4 rounded-2xl rounded-tl-none shadow-sm">
               <p className="text-sm leading-relaxed mb-3">

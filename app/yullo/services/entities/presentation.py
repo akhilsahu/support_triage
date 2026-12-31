@@ -2,6 +2,7 @@
 from urllib.parse import urlsplit
 
 from app.models.yullo_space_entity import YulloSpaceEntity
+from app.yullo.schemas.forms.identity import MAX_SOCIAL_LINKS
 from app.yullo.services.entities.payloads import project_public_entity_payload, _remove_payload_path
 
 
@@ -76,7 +77,7 @@ async def public_profile_links(db, space_id, identity):
     ))
     payload = _page_payload(website) if website else {}
     links = identity.get("social_links")
-    candidates = list(links[:10]) if isinstance(links, list) else []
+    candidates = list(links[:MAX_SOCIAL_LINKS]) if isinstance(links, list) else []
     if payload.get("channel") == "website":
         candidates.append(payload.get("value"))
     result = {}

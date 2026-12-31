@@ -23,6 +23,14 @@ SOURCES = {
 }
 
 
+def description_source(identity, seen):
+    text = (identity.description or "").strip()
+    if not text:
+        return None
+    item = dict(text=text, url=f"https://yullo.co/{identity.slug}", credit="Space description")
+    return None if fingerprint(item) in seen else (item, None)
+
+
 def source_url(kind, key):
     if key in SOURCES[kind]:
         return SOURCES[kind][key]

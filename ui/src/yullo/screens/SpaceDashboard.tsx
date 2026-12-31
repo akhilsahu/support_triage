@@ -119,7 +119,7 @@ export function SpaceDashboard() {
       if (useYulloAppStore.getState().user?.id !== request.ownerId) return;
       const conflict = isAxiosError(error) && error.response?.status === 409;
       if (conflict) void queryClient.invalidateQueries({ queryKey: ['identity', request.spaceId] });
-      setDiscoveryError({ spaceId: request.spaceId, message: conflict ? 'Settings changed. Please try again.' : 'Could not save your Explore setting. Please try again.' });
+      setDiscoveryError({ spaceId: request.spaceId, message: conflict ? 'Settings changed. Please try again.' : 'Could not save your discovery setting. Please try again.' });
     },
   });
 
@@ -249,13 +249,13 @@ export function SpaceDashboard() {
                 </button>
               </div>
               <button type="button" role="switch" aria-checked={identity.explore_discovery === true}
-                aria-label="Discoverable in Explore" aria-busy={discoveryMutation.isPending || undefined}
-                title="List this Space in Explore when it and its parents are live. Turning this off keeps the live link working."
+                aria-label="Discoverable in Explore and search engines" aria-busy={discoveryMutation.isPending || undefined}
+                title="List this Space in Explore and let search engines find it when it and its parents are live. Turning this off keeps the live link working."
                 disabled={!ownerId || discoveryMutation.isPending || toggleLiveMutation.isPending}
                 onClick={() => { if (ownerId) discoveryMutation.mutate({ spaceId, ownerId, revision: identity.revision, enabled: !identity.explore_discovery }); }}
-                className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md text-xs font-medium text-[var(--text-primary)] hover:text-[color:var(--row-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--row-accent)] disabled:opacity-50">
-                {discoveryMutation.isPending ? 'Saving…' : 'Discoverable'}
-                <span aria-hidden="true" className={`flex h-4 w-7 items-center rounded-full p-0.5 ${identity.explore_discovery ? 'bg-[var(--row-accent)]' : 'bg-[var(--surface-soft)] ring-1 ring-inset ring-[var(--text-secondary)]'}`}>
+                className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-md text-left text-xs font-medium text-[var(--text-primary)] hover:text-[color:var(--row-accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)] disabled:opacity-50">
+                {discoveryMutation.isPending ? 'Saving…' : 'Discoverable in Explore and search engines'}
+                <span aria-hidden="true" className={`flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 ${identity.explore_discovery ? 'bg-[var(--row-accent)]' : 'bg-[var(--surface-soft)] ring-1 ring-inset ring-[var(--text-secondary)]'}`}>
                   <span className={`h-3 w-3 rounded-full motion-safe:transition-transform ${identity.explore_discovery ? 'translate-x-3 bg-[var(--canvas)]' : 'bg-[var(--text-secondary)]'}`} />
                 </span>
               </button>

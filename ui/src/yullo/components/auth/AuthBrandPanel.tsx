@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { yulloConfig } from '../../config'
+import { YulloIntro } from '../YulloLogo'
 import { AuthBrandNetwork } from './AuthBrandNetwork'
 
 export function AuthBrandPanel() {
@@ -20,19 +20,7 @@ export function AuthBrandPanel() {
           marginTop: 'clamp(0px, 2vh, 28px)',
         }}
       >
-        {/* Y Logo - 160–180px size, 24–36px above headline */}
-        <motion.div
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className="mb-7 inline-block"
-        >
-          <img
-            src={yulloConfig.assets.logoTransparent}
-            alt="Yullo Brand Logo"
-            className="w-[150px] md:w-[165px] lg:w-[175px] h-auto object-contain"
-          />
-        </motion.div>
+        <YulloIntro className="mb-7 w-[220px] max-w-full" />
 
         {/* Headline */}
         <motion.h1

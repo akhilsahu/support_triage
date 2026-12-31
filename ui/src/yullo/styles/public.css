@@ -19,6 +19,10 @@
   outline-offset: 2px;
 }
 .yullo-marketing > canvas { opacity: .35; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .yullo-marketing .yullo-header-logo { transition: transform 150ms ease; }
+  .yullo-marketing .yullo-header-logo:hover { transform: scale(1.05); }
+}
 .yullo-marketing .yullo-cta {
   --accent: #FFFC00;
   --accent-on-solid: #000;

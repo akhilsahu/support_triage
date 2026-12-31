@@ -5,6 +5,7 @@ import { Grid3X3, Search, X } from 'lucide-react'
 import { browsePublicSpaces, type PublicSpaceIcon } from '../api/directory'
 import { YulloAuraInteractive } from '../components/YulloAuraInteractive'
 import { YulloPublicLayout } from '../components/YulloPublicLayout'
+import { yulloExplore } from '../config/publicPages'
 
 function SpaceIcon({ space }: { space: PublicSpaceIcon }) {
   const [failed, setFailed] = useState(false)
@@ -53,8 +54,8 @@ export function YulloExplore() {
       <main id="main-content" tabIndex={-1} className="mx-auto min-h-[70dvh] w-full max-w-6xl px-5 py-12 sm:px-8 sm:py-20">
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">The Yullo network</p>
-          <h1 className="mt-4 font-satoshi text-4xl font-bold tracking-tight sm:text-5xl">A world of people, one conversation away.</h1>
-          <p className="mt-5 text-base leading-relaxed text-slate-600">Choose a public profile to ask a question.</p>
+          <h1 className="mt-4 font-satoshi text-4xl font-bold tracking-tight sm:text-5xl">{yulloExplore.title}</h1>
+          <p className="mt-5 text-base leading-relaxed text-slate-600">{yulloExplore.description}</p>
           <form role="search" className="relative mt-8" onSubmit={event => { event.preventDefault(); document.querySelector<HTMLAnchorElement>('[data-space-results] a')?.focus() }}>
             <label htmlFor="space-search" className="sr-only">Search profiles by name or handle</label>
             <Search className="pointer-events-none absolute left-4 top-4 h-5 w-5 text-slate-400" aria-hidden="true" />

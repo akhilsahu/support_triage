@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 
 import { yulloConfig } from '../config'
+import { YulloMark } from './YulloLogo'
 
 export function YulloFinalCTA() {
   return (
@@ -53,9 +54,9 @@ export function YulloFinalCTA() {
           whileInView={{ scale: 1, opacity: 1 }}
           viewport={{ once: true }}
           transition={{ duration: 0.6 }}
-          className="h-20 w-20 rounded-3xl bg-white/10 p-3 flex items-center justify-center shadow-2xl border border-white/20 mb-8"
+          className="mb-8 rounded-2xl shadow-2xl"
         >
-          <img src={yulloConfig.assets.logoTransparent} alt="Yullo Logo" className="h-14 w-auto object-contain" />
+          <YulloMark className="size-20" />
         </motion.div>
 
         {/* Headline */}

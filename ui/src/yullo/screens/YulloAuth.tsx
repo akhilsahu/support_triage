@@ -1,7 +1,8 @@
 import '../styles/auth.css'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { yulloConfig, yulloLandingPath } from '../config'
+import { yulloLandingPath } from '../config'
+import { YulloIntro } from '../components/YulloLogo'
 import { ArrowLeft } from 'lucide-react'
 import { AuthBrandPanel } from '../components/auth/AuthBrandPanel'
 import { AuthPanel } from '../components/auth/AuthPanel'
@@ -36,6 +37,11 @@ export function YulloAuth() {
       navigate(`/yullo/onboarding${suffix}`, { replace: true, state: { returnTo } })
       return
     }
+    if (params.get('intent') === 'bot') {
+      const origin = import.meta.env.DEV ? (import.meta.env.VITE_BOT_ORIGIN || 'http://localhost:3100') : window.location.origin
+      window.location.replace(new URL('/admin/bot/?signedIn=1', origin).href)
+      return
+    }
     if (claiming) {
       // Resume private drafts through the same three-step review as new profiles.
       navigate(claimDestination, { replace: true })
@@ -49,7 +55,7 @@ export function YulloAuth() {
       <main className="flex min-h-[100dvh] min-w-0 flex-col min-[960px]:border-l min-[960px]:border-slate-200">
         <div className="relative flex h-[140px] shrink-0 items-center justify-center overflow-hidden border-b border-slate-200/80 bg-[#FDFEFF] min-[960px]:hidden">
           <AuthBrandNetwork />
-          <img src={yulloConfig.assets.logoTransparent} alt="Yullo" className="relative z-10 h-10 w-auto object-contain" />
+          <YulloIntro className="relative z-10 w-[176px]" />
         </div>
         <div className="flex flex-1 flex-col px-5 py-6 min-[960px]:px-10">
           <Link

@@ -1,21 +1,16 @@
 import { Link } from 'react-router-dom'
 import { yulloConfig, yulloLandingPath } from '../config'
+import { guideLinks } from '../config/publicPages'
+import { YulloLogo } from './YulloLogo'
 
 export function YulloFooter() {
   return (
     <footer className="bg-[#F9FBFF] border-t border-slate-200/80 pt-16 pb-12 px-6 relative z-10 text-slate-600">
-      <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-5 gap-10 pb-12 border-b border-slate-200/60">
+      <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-10 pb-12 border-b border-slate-200/60">
         {/* Brand Col */}
         <div className="col-span-2">
-          <Link to={yulloLandingPath()} className="flex items-center gap-3">
-            <img
-              src={yulloConfig.assets.logo}
-              alt="Yullo Logo"
-              className="h-8 w-auto object-contain"
-            />
-            <span className="font-extrabold tracking-tight text-[#101828] text-base">
-              YULLO.CO
-            </span>
+          <Link to={yulloLandingPath()} aria-label="Yullo home" className="inline-flex min-h-11 items-center">
+            <YulloLogo className="h-9" />
           </Link>
           <p className="mt-3 text-xs text-slate-600 max-w-sm leading-relaxed">
             {yulloConfig.nomenclature.heroTitle}
@@ -29,6 +24,13 @@ export function YulloFooter() {
             <li><Link to="/yullo/explore" className="hover:text-[#101828] transition-colors">Explore profiles</Link></li>
             <li><a href={`${yulloLandingPath()}#aura`} className="hover:text-[#101828] transition-colors">Ask Aura</a></li>
             <li><a href={`${yulloLandingPath()}#how-it-works`} className="hover:text-[#101828] transition-colors">How it works</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div className="text-xs font-bold text-[#101828] uppercase tracking-wider mb-4">Guides</div>
+          <ul className="space-y-2.5 text-xs">
+            {guideLinks.map(link => <li key={link.key}><Link to={link.path} className="hover:text-[#101828] transition-colors">{link.label}</Link></li>)}
           </ul>
         </div>
 

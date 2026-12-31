@@ -1,4 +1,5 @@
 import { ShareSpace } from './ShareSpace'
+import { YulloWordmark } from '../../../components/YulloLogo'
 import { Menu, UserRound } from 'lucide-react'
 import { PublicSpace } from '../../../services/aura/types'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -59,9 +60,9 @@ export function PublicHeader({ space, identityVisible, headerIdentity, historyOp
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.3 }}
-              className="font-bold tracking-widest text-sm text-[var(--presentation-text)]"
+              className="text-[var(--presentation-text)]"
             >
-              YULLO
+              <YulloWordmark className="block h-7" />
             </motion.div>
           )}
         </AnimatePresence>

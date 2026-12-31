@@ -3,6 +3,7 @@ import { Navigate, useParams } from 'react-router-dom'
 import { CustomerChat } from './screens/CustomerChat'
 import { PublicYulloLink } from './yullo/screens/public/PublicYulloLink'
 import { isYulloHostname } from './yullo/config'
+import { YulloLoading } from './yullo/components/YulloLogo'
 import { auraProvider } from './yullo/services/aura'
 
 export function SlugResolver() {
@@ -46,6 +47,7 @@ export function SlugResolver() {
   }, [slug, publicPath])
 
   if (resolvedTo === 'loading') {
+    if (isYulloHostname()) return <YulloLoading />
     return (
       <div className="min-h-screen bg-[#F6F7F8] flex items-center justify-center font-sans">
         <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#FFFC00] to-[#FFFC00]/50 flex items-center justify-center text-black font-bold text-lg animate-pulse shadow-sm">

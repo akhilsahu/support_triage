@@ -1,29 +1,25 @@
+import { Link } from 'react-router-dom'
+import { ArrowRight } from 'lucide-react'
 import { YulloCanvasNetwork } from '../components/YulloCanvasNetwork'
 import { YulloPublicLayout } from '../components/YulloPublicLayout'
-import { YulloHero } from '../components/YulloHero'
+import { YulloHero, YulloHomeSteps } from '../components/YulloHero'
 import { YulloClaimHandle } from '../components/YulloClaimHandle'
-
-const steps = [
-  ['Choose what to share', 'Add a project, a price list or a link to your work. You choose which files visitors can open.'],
-  ['Preview the answers', 'Choose what Aura, your AI assistant, can use. Ask a question a client or recruiter would ask and review the answer before you publish.'],
-  ['Share your link', 'Add your Yullo link to your résumé, bio or email signature. Visitors can ask questions as guests.'],
-]
+import { YulloAuraInteractive } from '../components/YulloAuraInteractive'
 
 export function YulloLanding() {
   return (
     <YulloPublicLayout>
       <YulloCanvasNetwork />
       <main id="main-content" tabIndex={-1} className="relative z-10">
-        <YulloHero />
-        <section id="how-it-works" className="mx-auto max-w-7xl bg-white/80 px-5 py-12 sm:px-9 lg:px-12">
-          <h2 className="font-satoshi text-3xl font-bold tracking-tight">How it works</h2>
-          <ol className="mt-8 grid gap-8 md:grid-cols-3">
-            {steps.map(([title, text], i) => <li key={title}>
-              <h3 className="text-lg font-semibold"><span className="mr-3 font-mono text-sm text-slate-600">0{i + 1}</span>{title}</h3>
-              <p className="mt-2 leading-relaxed text-slate-600">{text}</p>
-            </li>)}
-          </ol>
-        </section>
+        <YulloHero actions={<>
+          <Link to="/yullo/auth?intent=claim" className="yullo-cta inline-flex min-h-12 items-center gap-2 rounded-xl px-3 text-sm font-bold sm:px-5 sm:text-base">
+            Create my free profile <ArrowRight className="h-5 w-5" aria-hidden="true" />
+          </Link>
+          <a className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4" href="#claim">Choose my link</a>
+        </>}>
+          <YulloAuraInteractive />
+        </YulloHero>
+        <YulloHomeSteps />
         <YulloClaimHandle />
       </main>
     </YulloPublicLayout>

@@ -22,7 +22,8 @@ def authorized(user_id):
     return bool(settings.enabled and settings.owner_id and settings.owner_id == user_id)
 
 
-Kind = Literal["photography", "education", "fitness", "travel"]
+Preset = Literal["photography", "education", "fitness", "travel"]
+Kind = Literal[Preset, "custom"]
 BIOS = {
     "travel": "Eight US national parks through a travel photographer’s eyes. Explore canyon viewpoints, desert skies and mountain lakes with short itineraries and official planning links.",
     "photography": "A closer look at photographs, the light behind them and framing ideas to try on your next shoot.",

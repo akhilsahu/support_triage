@@ -1,6 +1,7 @@
 import { AuraMessage as AuraMessageType, PublicSpace } from '../../../services/aura/types'
 import { AuraMessage } from './AuraMessage'
 import { UserMessage } from './UserMessage'
+import { AuraMark } from '../../../components/YulloLogo'
 
 interface MessageListProps {
   space: PublicSpace
@@ -30,9 +31,7 @@ export function MessageList({ space, messages, isTyping, onRetry }: MessageListP
         
         {showLoading && (
           <div role="status" aria-live="polite" aria-atomic="true" className="flex gap-4 w-full mx-auto py-6">
-            <div aria-hidden="true" className="w-8 h-8 rounded-full bg-[var(--presentation-accent-soft)] border border-[var(--presentation-border)] flex-shrink-0 flex items-center justify-center text-[var(--presentation-accent-ink)] font-bold text-xs shadow-sm mt-1">
-              Y
-            </div>
+            <AuraMark />
             <div aria-hidden="true" className="flex items-center gap-1.5 h-8">
               <span className="w-1.5 h-1.5 bg-[var(--presentation-accent)] rounded-full motion-safe:animate-bounce [animation-delay:-0.3s]"
                 style={{ backgroundColor: 'color-mix(in srgb, var(--presentation-accent), var(--presentation-text) 25%)' }} />

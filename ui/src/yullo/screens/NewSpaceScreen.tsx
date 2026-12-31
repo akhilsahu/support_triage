@@ -56,6 +56,8 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [purposeSelected, setPurposeSelected] = useState(false);
+  const [discoverable, setDiscoverable] = useState(false);
+  const savedDiscovery = useRef(false);
   const [error, setError] = useState('');
   const [initializing, setInitializing] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
@@ -252,6 +254,8 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
         }
         // Load canonical optional fields before enabling autosave so resumed values survive.
         const identity = await formsApi.getIdentity(freshDraft.id);
+        savedDiscovery.current = identity?.explore_discovery === true;
+        setDiscoverable(savedDiscovery.current);
         const savedName = identity?.display_name || '';
         const savedHandle = identity?.slug && !identity.slug.startsWith('draft-') ? identity.slug : '';
         setDisplayName(savedName === 'My Space' ? '' : savedName);
@@ -476,16 +480,26 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
       // Use the same owner-checked identity writer as the main editor so official
       // links become canonical contact channels, independent of source ingestion.
       const currentIdentity = await formsApi.getIdentity(draftId!);
+      if ((currentIdentity.explore_discovery === true) !== savedDiscovery.current) {
+        savedDiscovery.current = currentIdentity.explore_discovery === true;
+        setDiscoverable(savedDiscovery.current);
+        setError('Discovery settings changed elsewhere. Check the saved choice before publishing.');
+        setIsCreating(false);
+        return;
+      }
       await formsApi.updateIdentity(draftId!, {
         expected_revision: currentIdentity.revision,
+        explore_discovery: discoverable,
         display_name: displayName.trim(), purpose,
         description: aboutState.value.trim(), description_source: aboutState.source,
         category: categoryState.value.trim(), category_source: categoryState.source,
         presence: presence || undefined, website: officialWebsite.trim(),
         generate_missing_category: false,
       });
+      savedDiscovery.current = discoverable;
       await yulloOnboardingApi.reserveHandle(handle, draftId!);
       const res = await yulloOnboardingApi.launch(draftId!);
+      void queryClient.invalidateQueries({ queryKey: ['yullo-public-directory'] });
       void queryClient.invalidateQueries({ queryKey: ['yullo-home'] });
       void queryClient.invalidateQueries({ queryKey: ['yullo-space-hierarchy'] });
       const current = useYulloAppStore.getState();
@@ -882,6 +896,14 @@ function ProfileWizard({ onNewDraft }: { onNewDraft: (id: string) => void }) {
                   label="Ask about this Space" prompts={topics.length ? topics.map(topic => `What does the source say about ${topic}?`) : ['What does this Space cover?']} />}
               </section>
               <p className="text-sm leading-relaxed text-[var(--text-secondary)]">Anyone with the link can ask about enabled sources, even when the original files are hidden. Remove private details before publishing. Only files you choose to share can be opened directly.</p>
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+                <input type="checkbox" checked={discoverable} disabled={isCreating}
+                  onChange={event => setDiscoverable(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]" />
+                <span>Make my profile discoverable
+                  <span className="mt-1 block text-[var(--text-secondary)]">List it in Explore and let search engines like Google find it. You can change this later.</span>
+                </span>
+              </label>
             </div>
           )}
         </motion.section>

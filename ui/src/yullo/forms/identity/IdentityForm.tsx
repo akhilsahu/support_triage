@@ -68,6 +68,8 @@ export function normalizeWebsiteUrl(val: string): string {
   return trimmed;
 }
 
+const MAX_SOCIAL_LINKS = 16;
+
 export const identitySchema = z.object({
   explore_discovery: z.boolean().optional(),
   subspace_fields: subspaceFieldsSchema.optional(),
@@ -89,7 +91,7 @@ export const identitySchema = z.object({
       const url = new URL(value);
       return /^https:\/\//i.test(value) && url.hostname.includes('.') && !url.username && !url.password && !/[\s\\]/.test(value);
     } catch { return false; }
-  }, 'Enter an HTTPS link without spaces or login details.')).max(10).optional(),
+  }, 'Enter an HTTPS link without spaces or login details.')).max(MAX_SOCIAL_LINKS).optional(),
   website: z
     .string()
     .trim()
@@ -638,7 +640,7 @@ interface IdentityChatMessage {
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="font-semibold text-sm">Social links</h3>
-                <button type="button" disabled={socialLinks.length >= 10}
+                <button type="button" disabled={socialLinks.length >= MAX_SOCIAL_LINKS}
                   className="min-h-10 rounded-xl border border-[var(--border)] px-3 text-sm font-semibold hover:border-[var(--accent)] disabled:opacity-50"
                   onClick={() => form.setValue('social_links', [...socialLinks, ''], { shouldDirty: true })}>
                   + Add link

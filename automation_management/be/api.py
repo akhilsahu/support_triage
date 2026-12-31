@@ -15,17 +15,19 @@ from fastapi import (
 from pydantic import Field, ValidationError
 from sqlalchemy import Float, func, select
 
+from app.core.auth import current_user
 from app.core.database import get_db
 from app.core.rate_limit import client_ip, enforce_rate_limit
 from app.models.space import Space
 from app.models.yullo_space import YulloSpace
+from app.yullo.services.persistence.identity import get_identity
 from app.yullo.services.spaces.hierarchy import lock_hierarchy
 
-from .config import BIOS, PROFILES, Config, Draft, Kind, Settings, Strict
+from .config import BIOS, PROFILES, Config, Draft, Preset, Settings, Strict
 from .models import Bot, Run
 from .profiles import logo, setup_profile
-from .providers import SOURCES, discover, source_url
-from .publisher import dispatch, provision, publish
+from .providers import SOURCES, description_source, discover, source_url
+from .publisher import custom_config, dispatch, provision, provision_custom, publish
 from .space_form import SpaceForm, read_form, save_form
 from .worker import owned, queue
 
@@ -46,14 +48,24 @@ async def operator(request: Request, response: Response):
     return settings.owner_id
 
 
+async def panel_owner(request: Request, response: Response, db=Depends(get_db)):
+    # Explicit credentials never fall through to a different signed-in account.
+    if "authorization" in request.headers:
+        return await operator(request, response)
+    response.headers["Cache-Control"] = "private, no-store"
+    if not Settings().enabled:
+        raise HTTPException(404, "Bot panel unavailable")
+    return (await current_user(request, db)).id
+
+
 @router.get("/")
 @router.get("/access")
-async def access(owner=Depends(operator)):
-    return {"enabled": True}
+async def access(owner=Depends(panel_owner)):
+    return {"enabled": True, "account_id": owner}
 
 
 class Create(Strict):
-    kind: Kind
+    kind: Preset
     handle: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{2,39}$")
 
 
@@ -78,7 +90,7 @@ def check(obj, version):
         raise HTTPException(409, "This changed. Refresh and try again.")
 
 
-async def target(bot_id: UUID, owner=Depends(operator), db=Depends(get_db)):
+async def target(bot_id: UUID, owner=Depends(panel_owner), db=Depends(get_db)):
     bot = await db.scalar(owned(owner).where(Bot.id == bot_id))
     if not bot:
         raise HTTPException(404, "Bot unavailable")
@@ -91,6 +103,8 @@ async def lock(db, bot, data):
 
 
 def catalogue(bot):
+    if bot.kind == "custom":
+        return {}
     return {
         **SOURCES[bot.kind],
         **{key: source_url(bot.kind, key) for key in bot.config["sources"]},
@@ -98,6 +112,10 @@ def catalogue(bot):
 
 
 def validate_sources(kind, sources):
+    if kind == "custom":
+        if sources != ["Space description"]:
+            raise HTTPException(422, "Custom bots use the Space description.")
+        return
     try:
         if len({source_url(kind, key) for key in sources}) == len(sources):
             return
@@ -123,15 +141,58 @@ def describe(bot, space, parent):
     )
 
 
+def root_spaces(owner):
+    return (
+        select(Space)
+        .join(YulloSpace, YulloSpace.space_id == Space.id)
+        .where(
+            Space.owner_user_id == owner,
+            Space.product == "yullo",
+            Space.active.is_(True),
+            Space.status != "archived",
+            YulloSpace.parent_space_id.is_(None),
+        )
+    )
+
+
+@router.post("/spaces/{space_id}/enable")
+async def enable(space_id: UUID, owner=Depends(panel_owner), db=Depends(get_db)):
+    await lock_hierarchy(db, owner)
+    space = await db.scalar(root_spaces(owner).where(Space.id == space_id).with_for_update())
+    if not space:
+        raise HTTPException(404, "Space unavailable")
+    # Bot.id is the Space primary key. Retrying must never reset a configured bot.
+    existing = await db.get(Bot, space_id)
+    if existing and existing.owner_id != owner:
+        raise HTTPException(404, "Space unavailable")
+    if existing is None:
+        db.add(
+            Bot(
+                id=space_id, owner_id=owner, kind="custom",
+                config=custom_config().model_dump(), active=False,
+            )
+        )
+        await db.flush()
+    return {"id": space_id, "created": existing is None}
+
+
 @router.get("/bots")
-async def bots(owner=Depends(operator), db=Depends(get_db)):
+async def bots(owner=Depends(panel_owner), db=Depends(get_db)):
     rows = await db.execute(
         owned(owner)
         .join(YulloSpace, YulloSpace.space_id == Bot.id)
         .add_columns(Space, YulloSpace)
         .order_by(Bot.kind, Space.slug)
     )
+    # Listing an existing Space never enrolls it in automation.
+    existing = await db.execute(
+        root_spaces(owner)
+        .with_only_columns(Space.id, Space.display_name.label("name"), Space.slug.label("handle"), Space.status)
+        .where(~select(Bot.id).where(Bot.id == Space.id).exists())
+        .order_by(Space.display_name, Space.id)
+    )
     return {
+        "spaces": [dict(row) for row in existing.mappings()],
         "profiles": {k: v[0] for k, v in PROFILES.items()},
         "templates": {
             kind: dict(
@@ -156,7 +217,7 @@ async def bots(owner=Depends(operator), db=Depends(get_db)):
 
 @router.post("/bots", status_code=201)
 async def create(
-    data: Create, background: BackgroundTasks, owner=Depends(operator), db=Depends(get_db)
+    data: Create, background: BackgroundTasks, owner=Depends(panel_owner), db=Depends(get_db)
 ):
     await lock_hierarchy(db, owner)
     bot, jobs = await provision(db, owner, data.kind, data.handle)
@@ -193,12 +254,15 @@ async def create_space(
     background: BackgroundTasks,
     data: SpaceForm = Depends(parse_form),
     file: UploadFile | None = None,
-    owner=Depends(operator),
+    owner=Depends(panel_owner),
     db=Depends(get_db),
 ):
     if data.revision is not None or data.parent_revision is not None:
         raise HTTPException(422, "Use Edit Space for an existing bot.")
-    bot, jobs = await provision(db, owner, data.kind, data.handle)
+    if data.kind == "custom":
+        bot, jobs = await provision_custom(db, owner, data)
+    else:
+        bot, jobs = await provision(db, owner, data.kind, data.handle)
     return await finish_form(db, bot, data, file, background, jobs)
 
 
@@ -228,6 +292,8 @@ async def complete_profile(
     data: Approval, background: BackgroundTasks, bot=Depends(target), db=Depends(get_db)
 ):
     await lock(db, bot, data)
+    if bot.kind == "custom":
+        raise HTTPException(409, "Use Edit Space to update this profile.")
     if bot.kind == "travel":
         raise HTTPException(
             409, "The travel guide is already set up. Open Appearance to preview it."
@@ -311,11 +377,14 @@ async def add_source(data: AddSource, bot=Depends(target), db=Depends(get_db)):
 
 
 @router.post("/bots/{bot_id}/sources/test")
-async def probe(bot=Depends(target)):
+async def probe(bot=Depends(target), db=Depends(get_db)):
     await enforce_rate_limit("managed_probe", str(bot.owner_id), 20, 3600)
     try:
         async with asyncio.timeout(30):
-            found = await discover(bot.kind, bot.config["sources"], set())
+            if bot.kind == "custom":
+                found = description_source(await get_identity(db, bot.id, bot.owner_id), set())
+            else:
+                found = await discover(bot.kind, bot.config["sources"], set())
     except Exception:
         raise HTTPException(502, "Source unavailable.") from None
     if not found:
@@ -348,6 +417,10 @@ async def pause(data: Revision, bot=Depends(target), db=Depends(get_db)):
 @router.post("/bots/{bot_id}/resume")
 async def resume(data: Revision, bot=Depends(target), db=Depends(get_db)):
     await lock(db, bot, data)
+    if bot.kind == "custom" and not description_source(
+        await get_identity(db, bot.id, bot.owner_id), set()
+    ):
+        raise HTTPException(422, "Add a Space description before starting the schedule.")
     bot.active = True
     bot.revision += 1
     return {"revision": bot.revision}
@@ -390,7 +463,7 @@ async def history(bot=Depends(target), db=Depends(get_db)):
 
 
 @router.get("/usage")
-async def usage(owner=Depends(operator), db=Depends(get_db)):
+async def usage(owner=Depends(panel_owner), db=Depends(get_db)):
     rows = await db.execute(
         select(
             Run.bot_id,
@@ -422,14 +495,14 @@ async def review(db, owner, run_id, data):
 
 
 @router.patch("/content/{run_id}")
-async def edit(run_id: UUID, data: Edit, owner=Depends(operator), db=Depends(get_db)):
+async def edit(run_id: UUID, data: Edit, owner=Depends(panel_owner), db=Depends(get_db)):
     _, run = await review(db, owner, run_id, data)
     run.draft = data.draft.model_dump()
     return {"revision": run.revision}
 
 
 @router.post("/content/{run_id}/reject")
-async def reject(run_id: UUID, data: Revision, owner=Depends(operator), db=Depends(get_db)):
+async def reject(run_id: UUID, data: Revision, owner=Depends(panel_owner), db=Depends(get_db)):
     _, run = await review(db, owner, run_id, data)
     run.state = "rejected"
     return {"state": run.state}
@@ -440,7 +513,7 @@ async def approve(
     run_id: UUID,
     data: Approval,
     background: BackgroundTasks,
-    owner=Depends(operator),
+    owner=Depends(panel_owner),
     db=Depends(get_db),
 ):
     await enforce_rate_limit("managed_publish", str(owner), 20, 3600)

@@ -1,5 +1,5 @@
 import {
-  faFacebookF, faGithub, faInstagram, faLinkedinIn, faPinterestP, faRedditAlien,
+  faAmazon, faSpotify, faStripe, faFacebookF, faGithub, faInstagram, faLinkedinIn, faPinterestP, faRedditAlien,
   faSnapchat, faTelegram, faThreads, faTiktok, faWhatsapp, faXTwitter, faYoutube,
 } from '@fortawesome/free-brands-svg-icons'
 import { Globe } from 'lucide-react'
@@ -19,6 +19,9 @@ const networks = [
   ['Snapchat', faSnapchat, ['snapchat.com']],
   ['Reddit', faRedditAlien, ['reddit.com']],
   ['GitHub', faGithub, ['github.com']],
+  ['Spotify', faSpotify, ['spotify.com']],
+  ['Amazon', faAmazon, ['amazon.com', 'amazon.in']],
+  ['Stripe', faStripe, ['stripe.com']],
 ] as const
 
 // Studio's sandboxed frame cannot open new tabs. Keep navigation in the host.
@@ -31,7 +34,7 @@ export function openPreviewLink(event: MouseEvent<HTMLAnchorElement>) {
 
 export function ProfileLinks({ links }: { links: string[] }) {
   return (
-    <nav aria-label="Profile links" className="my-3 flex max-w-full flex-wrap gap-2">
+    <nav aria-label="Profile links" className="mb-4 flex max-w-full flex-wrap justify-center gap-1 sm:gap-2">
       {links.map(href => {
         let url: URL
         try { url = new URL(href) } catch { return null }

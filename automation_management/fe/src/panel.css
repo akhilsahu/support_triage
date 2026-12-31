@@ -38,3 +38,12 @@
 .action:hover { box-shadow: inset 0 0 0 1px currentColor; }
 button:disabled { opacity: .55; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.space-editor .action { @apply min-h-9 rounded-lg px-3 py-1.5 text-[13px] }
+.space-editor .profile-choice {
+  @apply flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs font-medium;
+  border-color: var(--border);
+}
+.space-editor .profile-choice[data-selected=true] { background:var(--accent-soft); border-color:var(--focus) }
+.space-editor .profile-choice:focus-within { outline:2px solid var(--focus); outline-offset:2px }
+.space-editor input[type=checkbox] { accent-color:var(--accent) }
+.space-editor input:not([type=radio]):not([type=checkbox]), .space-editor select { min-height:36px }

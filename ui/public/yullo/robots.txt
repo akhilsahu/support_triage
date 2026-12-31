@@ -1,6 +1,11 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+# Allow the public data needed to render profile pages and Explore.
+Allow: /api/v1/yullo/public/directory
+Allow: /api/v1/yullo/public/paths/
+Allow: /api/v1/yullo/public/spaces/
+Disallow: /api/v1/yullo/public/spaces/*/
 Disallow: /yullo/auth
 Disallow: /yullo/account
 Disallow: /yullo/home

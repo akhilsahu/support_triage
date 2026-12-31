@@ -1,3 +1,4 @@
+import { RatingStars } from './RatingStars'
 import './space-reviews.css'
 import { createPortal } from 'react-dom'
 import * as Switch from '@radix-ui/react-switch'
@@ -42,15 +43,6 @@ const field =
 const panel = 'rounded-xl border border-[var(--review-line)] bg-[var(--review-bg)] p-3'
 const control = action + ' border border-[var(--review-line)] hover:bg-[var(--surface-soft)]'
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
-
-function Stars({ rating }: { rating: number }) {
-  return <span className="inline-flex shrink-0 gap-0.5" aria-label={rating + ' out of 5'} role="img">
-    {[1, 2, 3, 4, 5].map(n => (
-      <Star size={13} key={n} aria-hidden className={n <= rating ? 'review-star' : 'opacity-50'}
-        fill={n <= rating ? 'currentColor' : 'none'} />
-    ))}
-  </span>
-}
 
 export function SpaceReviews({ spaceId, view, signInHref, reviewSlot }: Props) {
   const account = useYulloAppStore((state) => state.user?.id)
@@ -208,7 +200,7 @@ export function SpaceReviews({ spaceId, view, signInHref, reviewSlot }: Props) {
             data-selected={selected === item.id || undefined} className={manage ? 'space-y-2 break-words border-t border-[var(--border)] pt-3' : panel + ' space-y-2 break-words'}>
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <strong>{item.firstName || 'Reviewer'}</strong>
-              <Stars rating={item.rating} />
+              <RatingStars rating={item.rating} />
               <time className="ml-auto text-xs opacity-80" dateTime={item.created}>
                 {date.format(new Date(item.created))}
               </time>
@@ -368,11 +360,11 @@ export function SpaceReviews({ spaceId, view, signInHref, reviewSlot }: Props) {
                 <div>
                   <h2 className="text-sm font-semibold tracking-tight">Visitor reviews</h2>
                   <p className={manage ? 'text-xs text-[var(--text-secondary)]' : 'text-xs'}>
-                    {data.count > 0 ? (
-                      <span className="flex items-center gap-1">
-                        <Star aria-hidden size={12} fill="currentColor" />
-                        <strong>{data.average?.toFixed(1)}</strong> · {data.count} public{' '}
-                        {data.count === 1 ? 'review' : 'reviews'}
+                    {data.count > 0 && data.average != null ? (
+                      <span className="review-summary flex flex-wrap items-center gap-1">
+                        <RatingStars rating={data.average} />
+                        <strong>{data.average.toFixed(1)}</strong>
+                        <span>· {data.count} public {data.count === 1 ? 'review' : 'reviews'}</span>
                       </span>
                     ) : 'No public reviews yet'}
                   </p>
@@ -531,7 +523,7 @@ export function SpaceReviews({ spaceId, view, signInHref, reviewSlot }: Props) {
                   onClick={() => openAll(item.id)}>
                   <span className="flex items-center justify-between gap-2">
                     <strong className="truncate">{item.firstName || 'Reviewer'}</strong>
-                    <Stars rating={item.rating} />
+                    <RatingStars rating={item.rating} />
                   </span>
                   {item.comment && <span className="line-clamp-2 break-words">{item.comment}</span>}
                   <span className="mt-auto flex items-center justify-between gap-2 text-xs opacity-75">
