@@ -82,6 +82,8 @@ async def get_yullo_home(db: AsyncSession, user: User, now: datetime) -> YulloHo
             slug=space.slug, 
             description=space.description,
             logoUrl=space.logo_url,
+            category=space.category,
+            purpose=space.purpose,
             lifecycle=space.status,
             auraStatus=status,
             conversationCount7d=sm.last_7d_count if sm else 0,

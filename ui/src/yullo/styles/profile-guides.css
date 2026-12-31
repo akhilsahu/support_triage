@@ -1,0 +1,107 @@
+.yullo-marketing.yg { min-height: 100svh; background: #f6f6f2; }
+.yg-nav, .yg-content { width: min(92%, 68rem); margin-inline: auto; }
+.yg-nav { display: flex; align-items: center; gap: 2rem; padding: 1.25rem 0; }
+.yg-nav a:first-child { margin-right: auto; }
+.yg-content { padding: 2rem 0; }
+.yg-content > p { margin: 1rem 0 1.75rem; font-size: 1.15rem; }
+.yg-options { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.yg-options button {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  border: 1px solid #ddd;
+  border-radius: 2rem;
+  min-height: 3rem;
+  background: white;
+  padding: .45rem .75rem;
+  font-weight: 750;
+}
+.yg-options button:hover { border-color: var(--ink); }
+.yg-options button[aria-pressed=true] {
+  color: var(--accent-on-solid);
+  background: var(--accent);
+  border-color: var(--ink);
+}
+.yg-options button span { width: 2rem; border-radius: 50%; aspect-ratio: 1; }
+.yg-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border-radius: 2.25rem;
+  background: white;
+}
+.yg-panel .y2-aura { border: 0; box-shadow: none; }
+.yg-panel h2 { margin-top: 1.5rem; font-weight: 900; letter-spacing: -.045em; font-size: clamp(1.8rem, 3.2vw, 2.8rem); line-height: 1.1; }
+.yg-panel h2 + p { margin: .6rem 0 1.25rem; font-size: 1.05rem; }
+.yg-panel form { margin-top: 1.5rem; }
+.yg-photo {
+  position: relative;
+  display: grid;
+  align-items: end;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 1.5rem;
+  color: white;
+  background: #252525;
+  font-weight: 700;
+}
+.yg-photo > div { padding: 30% 6% 7%; background: linear-gradient(transparent, #000c); }
+.yg-photo strong { display: block; font-size: clamp(1.6rem, 2.75vw, 2.5rem); letter-spacing: -.04em; line-height: 1.15; }
+.yg-photo > svg { position: absolute; width: 50%; height: 50%; inset: 20% 25%; color: var(--accent); stroke-width: 1.3; }
+/* The four portraits occupy equal 2:3 quadrants. Keep the same crop for the smaller round selectors. */
+.yg [data-profile] {
+  background-image: url('../assets/landing/profiles.webp');
+  background-size: 201% auto;
+  background-position: var(--x, left) var(--y, top);
+}
+.yg [data-profile=restaurant] { --x: right; }
+.yg [data-profile=student] { --y: bottom; }
+.yg [data-profile=designer] { --x: right; --y: bottom; }
+.yg button [data-profile=student], .yg button [data-profile=designer] { --y: 69%; }
+.yg [data-profile=creator] { background: url('../assets/landing/nia.webp') center 25% / cover; }
+.yg [data-profile=traveller] { background: url('../assets/landing/traveller.webp') center 18% / cover; }
+.yg .yg-photo:has(> svg) { background: var(--ink); }
+.yg-feature, .yg-external, .yg-more a { display: flex; gap: .65rem; align-items: center; font-weight: 700; min-height: 44px; }
+.yg-feature { width: 100%; margin-top: 1.5rem; padding: .6rem .95rem .6rem .6rem; background: #f6f6f2; border-radius: 1rem; text-align: left; }
+.yg-feature img { height: 3.5rem; width: 3.5rem; object-fit: cover; border-radius: .75rem; }
+.yg-feature span { font-size: .8rem; font-weight: 500; }
+.yg-feature strong { display: block; font-size: 1rem; font-weight: 800; }
+.yg-feature svg { margin-left: auto; }
+.yg-external { width: fit-content; margin-top: .35rem; }
+.yg a:hover, .yg-feature:hover { text-decoration: underline; text-underline-offset: .2em; }
+.yg-dialog { width: min(92vw, 25rem); margin: auto; border-radius: 1.8rem; overscroll-behavior: contain; }
+.yg-dialog::backdrop { background: #080808aa; }
+.yg-dialog > button { position: absolute; top: 1rem; right: 1rem; border-radius: 50%; padding: .75rem; background: white; }
+.yg-dialog > img { height: min(37svh, 20rem); object-fit: contain; background: #f3f2f0; }
+.yg-topics { margin: 2rem auto; }
+.yg-topics strong { margin-right: 1rem; }
+.yg-more { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; border-top: 1px solid #ddd; padding: 1rem 0; }
+@media (max-width: 980px) {
+  .yg-options:not(.yg-topics) { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .yg-panel { padding: .65rem; }
+}
+@media (max-width: 760px) {
+  .yg-content { padding-top: .75rem; }
+  .yg-content > p { font-size: 1rem; margin: .65rem 0 1.2rem; }
+  .yg-panel { display: flex; flex-direction: column; margin-top: 1rem; border-radius: 1.6rem; }
+  .yg-panel .y2-aura { width: 100%; padding: 1rem .45rem .4rem; }
+  .yg .yg-photo { width: 100%; aspect-ratio: 2.3; border-radius: 1rem; --y: 7.5%; }
+  .yg .yg-photo[data-profile=student], .yg .yg-photo[data-profile=designer] { --y: 64%; }
+  .yg .yg-photo[data-profile=restaurant] { --y: 30%; }
+  .yg .yg-photo[data-profile=creator] { background-position: center 12%; }
+  .yg .yg-photo[data-profile=traveller] { background-position: center 15%; }
+  .yg-photo > div { padding: 2.5rem 1rem .8rem; }
+  .yg-photo strong { display: none; }
+  .yg-panel h2 { margin-top: .9rem; }
+  .yg-topics strong { width: 100%; }
+}
+@media (max-width: 530px) {
+  .yg-options:not(.yg-topics) button { flex-direction: column; gap: .25rem; font-size: .8rem; padding-inline: .1rem; border-radius: 1rem; }
+  .yg-options { gap: .35rem; }
+  .yg-options button { font-size: .9rem; }
+}

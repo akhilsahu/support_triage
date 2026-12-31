@@ -15,12 +15,16 @@ import { SectionComponents } from '../home/sectionRegistry';
 
 import { mapYulloHomeResponse } from '../home/apiAdapter';
 import { useYulloHome } from '../api/queries';
+import { useHomeLayout, type HomeLayout } from '../hooks/useHomeLayout';
+import { YulloHome2 } from './YulloHome2';
 // ─── Theme Management (Moved to YulloAppProviders) ───
 
 
 const activityDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-export const YulloHome = () => {
+export const YulloHome = ({ layout: preview }: { layout?: HomeLayout }) => {
+  const { layout: preference } = useHomeLayout();
+  const layout = preview ?? preference;
   const accountName = useYulloAppStore(state => state.user?.full_name?.trim() || 'You');
   const [showAllAttention, setShowAllAttention] = useState(false);
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(null);
@@ -77,16 +81,16 @@ export const YulloHome = () => {
         <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)]">
            <div className="mt-12 space-y-6 max-w-2xl opacity-40">
              <div className="h-8 w-48 bg-[var(--border)] rounded animate-pulse" />
-             <div className="h-6 w-96 bg-[var(--border)] rounded animate-pulse mt-16" />
+             <div className="h-6 w-96 max-w-full bg-[var(--border)] rounded animate-pulse mt-16" />
            </div>
         </div>
       </div>
     );
   }
 
+  const activity = data.happening.filter(item =>
+    item.title !== 'Activity occurred' && Number.isFinite(Date.parse(item.timestamp)));
   if (activityView) {
-    const activity = data.happening.filter(item =>
-      item.title !== 'Activity occurred' && Number.isFinite(Date.parse(item.timestamp)));
     return (
       <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)]">
         <YulloAppHeader homeView="activity" />
@@ -146,9 +150,9 @@ export const YulloHome = () => {
   return (
     <div className="yullo-app min-h-screen bg-[var(--canvas)] text-[var(--text-primary)] transition-colors duration-200 font-[Instrument_Sans] selection:bg-[var(--accent-soft)] selection:text-[var(--text-primary)]">
       
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-40">
+      {layout === 'home' && <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-40">
         <YulloCanvasNetwork />
-      </div>
+      </div>}
 
       <div className="relative z-10 w-full">
         <YulloAppHeader homeView="home" />
@@ -162,10 +166,13 @@ export const YulloHome = () => {
               <CopyProfileLink key={publishedUrl} spaceId={published.id} url={publishedUrl} />
               <Link to={`/yullo/spaces/${published.id}/aura-knowledge`} state={{ addPhotos: true }}
                 className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Add portfolio photos</Link>
-              <button type="button" onClick={() => navigate('/yullo/home', { replace: true })} className="min-h-11 text-sm underline">Dismiss</button>
+              <button type="button" onClick={() => navigate(location.pathname, { replace: true })} className="min-h-11 text-sm underline">Dismiss</button>
             </div>
           </section>}
-          {!hasSpaces ? (
+          {layout === 'home_playful' ? (
+            <YulloHome2 key={rawData?.account.id} accountName={accountName} sections={visibleSections}
+              data={{ ...data, attention: attentionItems, happening: activity }} />
+          ) : !hasSpaces ? (
             <div className="max-w-[1080px] mx-auto px-[clamp(24px,5vw,72px)] pb-[120px]">
               <motion.div 
                 initial={{ opacity: 0, y: 10 }}

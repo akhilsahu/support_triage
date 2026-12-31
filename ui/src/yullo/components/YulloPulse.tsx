@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { UserRound } from 'lucide-react';
+import { initials, nodeColor } from '../home/spaceAvatar';
 
 export type PulseSpace = {
   id: string;
@@ -28,25 +29,6 @@ const W = 600;
 const H = 440;
 const CX = W / 2;
 const CY = H / 2;
-
-const NODE_COLORS = [
-  { background: '#2563EB', foreground: '#FFFFFF' },
-  { background: '#7C3AED', foreground: '#FFFFFF' },
-  { background: '#06B6D4', foreground: '#000000' },
-  { background: '#10B981', foreground: '#000000' },
-  { background: '#F97316', foreground: '#000000' },
-  { background: '#EC4899', foreground: '#000000' },
-];
-
-function nodeColor(id: string) {
-  const hash = Array.from(id).reduce((value, character) => Math.imul(value, 31) + character.charCodeAt(0) | 0, 0);
-  return NODE_COLORS[(hash >>> 0) % NODE_COLORS.length];
-}
-
-function initials(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return (words.length > 1 ? words.slice(0, 2).map(word => word[0]).join('') : words[0]?.slice(0, 2) || '?').toUpperCase();
-}
 
 function statusLabel(space: PulseSpace) {
   if (space.status === 'draft') return 'Draft';

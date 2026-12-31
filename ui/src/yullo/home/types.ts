@@ -1,4 +1,5 @@
 import { PulseSpace } from '../components/YulloPulse';
+import type { ActionKind } from './actionResolver';
 
 export type SignalEvidence = {
   sourceLabel: string;
@@ -32,7 +33,12 @@ export type QuickInsight = {
   metric?: { value: string; label: string; trend?: 'up' | 'down' | 'neutral' };
 };
 
-export type HomeSpace = PulseSpace & {
+export type SpaceClassification = {
+  category?: string | null;
+  purpose?: string | null;
+};
+
+export type HomeSpace = PulseSpace & SpaceClassification & {
   handle: string;
   conversationCount7d?: number;
   description?: string;
@@ -47,11 +53,12 @@ export type AttentionItem = {
   title: string;
   description?: string;
   severity: "info" | "attention" | "critical";
+  actionKind?: ActionKind;
   actionLabel: string;
   actionHref?: string;
 };
 
-export type HappeningItem = {
+export type HappeningItem = SpaceClassification & {
   id: string;
   spaceId?: string;
   spaceName?: string;

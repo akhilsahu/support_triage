@@ -106,6 +106,9 @@ export const guideLinks = (Object.keys(guides) as (keyof typeof guides)[]).map(k
   key, path: `/yullo/features/${key}`, label: guides[key].label,
 }))
 
+export const profileGuidePath = '/yullo/features/profile-guides'
+export const landingGuides = [{ key: 'profiles', path: profileGuidePath, label: 'Interactive profile guides' }, ...guideLinks]
+
 export const yulloPublicPages = {
   ...guides,
   about: {

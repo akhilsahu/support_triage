@@ -8,6 +8,7 @@ from sqlalchemy import String, cast, union_all, select, and_, func, case
 
 from app.models.chat import ChatSession
 from app.models.space import Space, ConversationLog
+from app.models.yullo_config import YulloConfig
 from app.models.yullo_space import YulloSpace
 from app.models.yullo_user_preference import YulloUserPreference
 from app.models.conversation_turn import ConversationTurn
@@ -27,6 +28,8 @@ class SpaceRecord(BaseModel):
     is_active: bool
     description: str | None = None
     logo_url: str | None = None
+    category: str | None = None
+    purpose: str | None = None
     status: str = "draft"
     parent_space_id: uuid.UUID | None = None
 
@@ -157,9 +160,11 @@ class HomeSnapshotRepository:
 
     @staticmethod
     def _load_owned_spaces(db: Session, user_id: uuid.UUID) -> List[SpaceRecord]:
+        identity = YulloConfig.settings["identity"]
         stmt = (
-            select(Space, YulloSpace.parent_space_id)
+            select(Space, YulloSpace.parent_space_id, YulloSpace.purpose, identity["category"], identity["subtype"])
             .outerjoin(YulloSpace, YulloSpace.space_id == Space.id)
+            .outerjoin(YulloConfig, YulloConfig.space_id == Space.id)
             .where(
                 Space.owner_user_id == user_id,
                 Space.product == 'yullo',
@@ -167,7 +172,9 @@ class HomeSnapshotRepository:
             )
         )
         records = []
-        for space, parent_space_id in db.execute(stmt).all():
+        for space, parent_space_id, purpose, category, subtype in db.execute(stmt).all():
+            # Mirror the identity editor's legacy subtype fallback without exposing the settings object.
+            label = category or subtype
             records.append(SpaceRecord(
                 id=space.id,
                 slug=space.slug,
@@ -177,6 +184,8 @@ class HomeSnapshotRepository:
                 is_active=space.active,
                 description=getattr(space, 'description', None),
                 logo_url=space.logo_url,
+                category=label.strip() if isinstance(label, str) and len(label) <= 100 else None,
+                purpose=purpose or space.purpose,
                 parent_space_id=parent_space_id,
                 status=space.status
             ))

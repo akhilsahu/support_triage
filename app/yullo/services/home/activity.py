@@ -8,10 +8,10 @@ def build_recent(snapshot: HomeSnapshot) -> List[YulloHomeActivity]:
     """
     activities = []
     
-    space_name_map = {s.id: s.name for s in snapshot.spaces}
+    spaces = {s.id: s for s in snapshot.spaces}
     
     for event in snapshot.recent_events:
-        space_name = space_name_map.get(event.space_id, "Unknown Space")
+        space = spaces.get(event.space_id)
         
         # Determine kind and label from event_type
         # e.g. aura.published -> aura_published
@@ -36,7 +36,9 @@ def build_recent(snapshot: HomeSnapshot) -> List[YulloHomeActivity]:
             YulloHomeActivity(
                 id=event.id,
                 spaceId=event.space_id,
-                spaceName=space_name,
+                spaceName=space.name if space else "Unknown Space",
+                category=space.category if space else None,
+                purpose=space.purpose if space else None,
                 kind=kind,
                 label=label,
                 occurredAt=event.occurred_at,

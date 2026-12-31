@@ -1,8 +1,8 @@
 """Single-question previews. No chat session, transcript or visitor events."""
 import asyncio
-from dataclasses import replace
 import json
 import logging
+from dataclasses import replace
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -20,6 +20,48 @@ logger = logging.getLogger(__name__)
 
 # Editorial examples. No lookup by a real owner’s handle or Space ID.
 EXAMPLES = {
+    "yullo": SpaceChatProfile(
+        name="Yullo", category="Product guide",
+        description=(
+            "Yullo gives people, businesses and communities one shareable profile at yullo.co/yourname. "
+            "Visitors can open links directly or ask Aura, the profile's AI assistant, without signing in. "
+            "Aura answers from the information the owner chooses to share. It does not reply to social DMs. "
+            "Creating and sharing a profile is currently free. Use Start free or Claim my link to sign in, "
+            "choose an available handle and add a short introduction. Keep existing social, portfolio, store "
+            "or booking links. Add notes, FAQs, website links or documents in Knowledge. Select Use as knowledge "
+            "to allow answers from a source. A file can supply answers even if downloading it is disabled. "
+            "Keep private details out of shared knowledge. Preview answers, then publish and put the link "
+            "in a bio, email signature or résumé. Anyone with a published link can visit. Discoverable "
+            "also lists a profile in Explore. Profile guides show how different people use Yullo."
+        ),
+    ),
+    "creator": SpaceChatProfile(
+        name="Nia Kapoor", category="Street style",
+        description=(
+            "Nia is a fictional street style creator. In her city reel she wears the Cherry Racer Jacket "
+            "from Rue Nine, a red leather jacket with cream racing stripes, a white T-shirt and loose blue jeans. "
+            "Nia lists the jacket under Shop my look. Watch the reel opens Yullo's Instagram video. "
+            "The shop and jacket are fictional. There is no purchase link or real stock."
+        ),
+    ),
+    "restaurant": SpaceChatProfile(
+        name="Olive Terrace", category="Restaurant",
+        description=(
+            "Olive Terrace is a fictional restaurant in Lucknow. It has open-air rooftop seating and an "
+            "indoor dining room. Dinner runs from 6 pm to 10 pm Tuesday through Sunday. It closes on Mondays. "
+            "The rooftop has tables for two and four. Vegetarian options include paneer tikka and mushroom "
+            "flatbread. Seating requests need confirmation from the restaurant."
+        ),
+    ),
+    "traveller": SpaceChatProfile(
+        name="Kai", category="Travel",
+        description=(
+            "Kai is a fictional travel photographer. His white rocky beach photo was taken at Sarakiniko "
+            "Beach on Milos, Greece. His travel guide links to the location under View map. He spent "
+            "three days on Milos, visiting Sarakiniko on the first morning, the fishing village of Klima "
+            "on day two and Plaka at sunset on day three. He took the beach photo with a 35 mm lens."
+        ),
+    ),
     # https://en.wikipedia.org/wiki/Scrooge_McDuck
     "scrooge-mcduck": SpaceChatProfile(
         name="Scrooge McDuck", category="Fictional character",
@@ -156,7 +198,9 @@ async def example_answer(example: str, question: str):
         evidence = RetrievedContext()
         prepared = prepare_response_tools([], evidence, expand=None, gallery_limit=0)
         prepared["messages"] = compose_reply_messages(profile, evidence, [], [])
-        if example == "search-guide":
+        if example == "yullo":
+            scope = "You are Aura on Yullo's product guide. Explain Yullo in plain language."
+        elif example == "search-guide":
             scope = (
                 "This is an independent Yullo guide. Never speak for Google, imply affiliation, "
                 "claim to run searches, or offer account support."

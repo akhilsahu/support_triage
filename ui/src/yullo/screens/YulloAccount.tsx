@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, Loader2, LogOut } from 'lucide-react';
 import { isAxiosError } from 'axios';
 import { YulloAppHeader } from '../components/YulloAppHeader';
+import { HomeLayoutPicker } from '../components/home/HomeLayoutPicker';
 import { useYulloAppStore } from '../store/useYulloAppStore';
 import { accountApi } from '../api/account';
 import { useYulloSignOut } from '../hooks/useYulloSignOut';
@@ -98,7 +99,9 @@ export function YulloAccount() {
           <ArrowLeft aria-hidden="true" className="h-4 w-4" />Back to Home
         </Link>
         <h1 className="font-[Satoshi] text-[32px] font-semibold leading-tight tracking-tight sm:text-[36px]">Account settings</h1>
-        <p className="mt-3 text-base text-[var(--text-secondary)]">Manage your name, sign-in details, and onboarding.</p>
+        <p className="mt-3 text-base text-[var(--text-secondary)]">Customize Home and manage your account details.</p>
+
+        <HomeLayoutPicker key={user?.id} disabled={busy || !user?.id} />
 
         {profile.isPending && <p role="status" className="mt-6 text-sm text-[var(--text-secondary)]">Loading account details…</p>}
         {profile.isError && <div role="alert" className="mt-6 text-sm">

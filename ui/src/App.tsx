@@ -21,8 +21,8 @@ import { SiteTracker } from './yullo/analytics/SiteTracker'
 import { RouteSeo } from './lib/RouteSeo'
 import { DataSourceFeatureGuard } from './features/data-sources/DataSourceFeatureGuard'
 import { YulloPrivateRoute } from './yullo/providers/YulloPrivateRoute'
-import { isYulloHostname } from './yullo/config'
-import { guideLinks } from './yullo/config/publicPages'
+import { isYulloHostname, yulloLandingPath } from './yullo/config'
+import { guideLinks, profileGuidePath } from './yullo/config/publicPages'
 
 const Dashboard = lazy(() => import('./screens/Dashboard').then(module => ({ default: module.Dashboard })))
 const Agents = lazy(() => import('./screens/Agents').then(module => ({ default: module.Agents })))
@@ -40,7 +40,8 @@ const EmbedWidget = lazy(() => import('./screens/EmbedWidget').then(module => ({
 const ChatbotProfile = lazy(() => import('./screens/ChatbotProfile').then(module => ({ default: module.ChatbotProfile })))
 const OnboardingWizard = lazy(() => import('./screens/OnboardingWizard').then(module => ({ default: module.OnboardingWizard })))
 const YulloLanding = lazy(() => import('./yullo/screens/YulloLanding').then(module => ({ default: module.YulloLanding })))
-const YulloLanding2 = lazy(() => import('./yullo/screens/YulloLanding2'))
+const YulloLandingOriginal = lazy(() => import('./yullo/screens/YulloLandingOriginal').then(module => ({ default: module.YulloLandingOriginal })))
+const YulloProfileGuides = lazy(() => import('./yullo/screens/YulloProfileGuides'))
 const YulloInfo = lazy(() => import('./yullo/screens/YulloInfo').then(module => ({ default: module.YulloInfo })))
 const YulloExplore = lazy(() => import('./yullo/screens/YulloExplore').then(module => ({ default: module.YulloExplore })))
 const YulloAuth = lazy(() => import('./yullo/screens/YulloAuth').then(module => ({ default: module.YulloAuth })))
@@ -76,6 +77,11 @@ function LegacyChatRedirect() {
   const { slug } = useParams<{ slug: string }>()
   const { search } = useLocation()
   return <Navigate to={`/${slug ?? ''}${search}`} replace />
+}
+
+function YulloPreviewRedirect({ to }: { to?: string }) {
+  const { search, hash } = useLocation()
+  return <Navigate replace to={{ pathname: to ?? yulloLandingPath(), search, hash }} />
 }
 
 export default function App() {
@@ -190,7 +196,10 @@ export default function App() {
 
           {/* ── Yullo Isolated Routes ── */}
           <Route path="/yullo" element={<YulloLanding />} />
-          <Route path="/yullo2" element={<YulloLanding2 />} />
+          <Route path="/yullo_original" element={<YulloLandingOriginal />} />
+          <Route path={profileGuidePath} element={<YulloProfileGuides />} />
+          <Route path="/yullo2" element={<YulloPreviewRedirect />} />
+          <Route path="/yullo2/guides" element={<YulloPreviewRedirect to={profileGuidePath} />} />
           <Route path="/yullo/explore" element={<YulloExplore />} />
           {guideLinks.map(({ key, path }) => <Route key={key} path={path} element={<YulloInfo page={key} />} />)}
           <Route path="/yullo/about" element={<YulloInfo page="about" />} />
@@ -202,6 +211,8 @@ export default function App() {
           <Route path="/yullo/onboarding" element={<YulloPrivateRoute><NewSpaceScreen /></YulloPrivateRoute>} />
           <Route path="/yullo/account" element={<YulloPrivateRoute><YulloAccount /></YulloPrivateRoute>} />
           <Route path="/yullo/home" element={<YulloPrivateRoute><YulloHome /></YulloPrivateRoute>} />
+          <Route path="/yullo/home_playful" element={<YulloPrivateRoute><YulloHome layout="home_playful" /></YulloPrivateRoute>} />
+          <Route path="/yullo/home2" element={<YulloPrivateRoute><YulloHome layout="home_playful" /></YulloPrivateRoute>} />
           <Route path="/yullo/spaces/new" element={<YulloPrivateRoute><NewSpaceScreen /></YulloPrivateRoute>} />
           <Route path="/yullo/spaces/:spaceId/conversations" element={<YulloPrivateRoute><SpaceRouteBoundary><SpaceConversations /></SpaceRouteBoundary></YulloPrivateRoute>} />
           <Route path="/yullo/spaces/:spaceId/appearance" element={<YulloPrivateRoute><AppearanceScreen /></YulloPrivateRoute>} />

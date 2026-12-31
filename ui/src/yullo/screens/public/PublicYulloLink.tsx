@@ -1,5 +1,6 @@
 import { setProductIcons } from '../../config/productIcons'
 import { isYulloHostname } from '../../config'
+import { yulloSocialImage } from '../../config/publicSeo'
 import { YulloLoading } from '../../components/YulloLogo'
 import { useState, useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
@@ -38,9 +39,9 @@ export function PublicYulloLink({ initialSpace = null, unavailable = false }: { 
       ['name', 'theme-color', '#FFFC00'], ['property', 'og:site_name', 'Yullo'],
       ['property', 'og:title', title], ['property', 'og:description', description],
       ['property', 'og:url', window.location.origin + window.location.pathname],
-      ['property', 'og:image', 'https://yullo.co/yullo/share.png'],
+      ['property', 'og:image', yulloSocialImage],
       ['name', 'twitter:card', 'summary_large_image'], ['name', 'twitter:title', title],
-      ['name', 'twitter:description', description], ['name', 'twitter:image', 'https://yullo.co/yullo/share.png'],
+      ['name', 'twitter:description', description], ['name', 'twitter:image', yulloSocialImage],
     ]
     for (const [attribute, key, content] of tags) {
       let tag = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`)

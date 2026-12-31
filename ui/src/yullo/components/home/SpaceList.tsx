@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Archive, ArrowRight, MoreHorizontal, Trash2 } from 'lucide-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -9,8 +9,9 @@ import type { HomeSpace } from '../../home/types';
 
 const revealWidth = 88;
 
-function SpaceRow({ space, open, onReveal, onRemove }: {
+function SpaceRow({ space, open, onReveal, onRemove, children }: {
   space: HomeSpace;
+  children?: ReactNode;
   open: boolean;
   onReveal: (show: boolean) => void;
   onRemove: () => void;
@@ -23,6 +24,15 @@ function SpaceRow({ space, open, onReveal, onRemove }: {
   const suppressClick = useRef(false);
   const [drag, setDrag] = useState<number | null>(null);
   const offset = drag ?? (open ? -revealWidth : 0);
+
+  // A swipe or a click to dismiss the reveal must never open or share a profile.
+  function guardClick(event: MouseEvent) {
+    const swiped = suppressClick.current && event.detail !== 0;
+    if (!open && !swiped) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!swiped) onReveal(false);
+  }
 
   // Two-finger trackpad swipes arrive as wheel events, not pointer drags.
   useEffect(() => {
@@ -54,7 +64,7 @@ function SpaceRow({ space, open, onReveal, onRemove }: {
   }, [open, onReveal]);
 
   return (
-    <article ref={row} className="relative overflow-clip border-b border-[var(--border)] last:border-0"
+    <article ref={row} aria-label={space.name} className="relative overflow-clip border-b border-[var(--border)] last:border-0"
       onKeyDown={event => { if (event.key === 'Escape') onReveal(false); }}>
       <div className="relative flex select-none items-center gap-1 py-4 motion-safe:transition-transform motion-safe:duration-200"
         style={{ touchAction: 'pan-y pinch-zoom', transform: `translateX(${offset}px)`, transitionDuration: drag === null ? undefined : '0s' }}
@@ -83,10 +93,9 @@ function SpaceRow({ space, open, onReveal, onRemove }: {
           setDrag(null);
         }}
         onPointerCancel={() => { start.current = null; setDrag(null); }}>
-        <Link draggable={false} onClick={event => {
-            if (suppressClick.current && event.detail) event.preventDefault();
-            else if (open) { event.preventDefault(); onReveal(false); }
-          }} to={`/yullo/spaces/${space.id}`} className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-offset-[-2px]">
+        {children ? (
+          <div className="min-w-0 flex-1" onClickCapture={guardClick}>{children}</div>
+        ) : <Link draggable={false} onClick={guardClick} to={`/yullo/spaces/${space.id}`} className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-offset-[-2px]">
           <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] font-semibold">
             {space.avatarUrl ? <img draggable={false} src={space.avatarUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
               : space.monogram || space.name.charAt(0)}
@@ -105,7 +114,7 @@ function SpaceRow({ space, open, onReveal, onRemove }: {
             <span className="hidden sm:inline">{isDraft ? 'Continue setup' : 'Open Space'}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </span>
-        </Link>
+        </Link>}
         <button type="button" aria-label={`Removal options for ${space.name}`} aria-expanded={open}
           onClick={event => { if (!event.detail || !suppressClick.current) onReveal(!open); }}
           className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-soft)] focus-visible:outline-offset-[-3px]">
@@ -122,7 +131,11 @@ function SpaceRow({ space, open, onReveal, onRemove }: {
   );
 }
 
-export function SpaceList({ spaces, onRemoved }: { spaces: HomeSpace[]; onRemoved: () => void }) {
+export function SpaceList({ spaces, onRemoved, renderSpace }: {
+  spaces: HomeSpace[];
+  onRemoved?: () => void;
+  renderSpace?: (space: HomeSpace) => ReactNode;
+}) {
   const [revealed, setRevealed] = useState<string | null>(null);
   const [target, setTarget] = useState<HomeSpace | null>(null);
   const client = useQueryClient();
@@ -131,7 +144,7 @@ export function SpaceList({ spaces, onRemoved }: { spaces: HomeSpace[]; onRemove
     onSuccess: () => {
       setTarget(null);
       setRevealed(null);
-      onRemoved();
+      onRemoved?.();
       void client.invalidateQueries({ queryKey: ['yullo-home'] });
       void client.invalidateQueries({ queryKey: ['yullo-space-hierarchy'] });
       void client.invalidateQueries({ queryKey: ['yullo-public-directory'] });
@@ -143,7 +156,9 @@ export function SpaceList({ spaces, onRemoved }: { spaces: HomeSpace[]; onRemove
       {spaces.map(space => (
         <SpaceRow key={space.id} space={space} open={revealed === space.id}
           onReveal={show => setRevealed(show ? space.id : null)}
-          onRemove={() => { removal.reset(); setTarget(space); }} />
+          onRemove={() => { removal.reset(); setTarget(space); }}>
+          {renderSpace?.(space)}
+        </SpaceRow>
       ))}
       <Dialog.Root open={!!target} onOpenChange={open => {
         if (!open && !removal.isPending) { setTarget(null); setRevealed(null); }

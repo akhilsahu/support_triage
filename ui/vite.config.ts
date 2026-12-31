@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import { readFileSync } from 'node:fs'
-import { publicPages, resolveYulloPage } from './src/yullo/config/publicSeo'
+import { publicPages, resolveYulloPage, yulloSocialPath } from './src/yullo/config/publicSeo'
 import { renderYulloPage } from './src/yullo/seo/prerender'
 
 // https://vitejs.dev/config/
@@ -13,13 +13,15 @@ export default defineConfig({
       server.middlewares.use(async (req, res, next) => {
         const pathname = (req.url || '/').split('?')[0]
         const hostname = (req.headers.host || '').split(':')[0]
-        const yullo = /^\/yullo(?:2\/?$|\/|$)/.test(pathname) || hostname === 'yullo.co' || hostname.endsWith('.yullo.co')
+        const yullo = /^\/yullo(?:(?:_original|2(?:\/guides)?)\/?$|\/|$)/.test(pathname) || hostname === 'yullo.co' || hostname.endsWith('.yullo.co')
         if (req.method !== 'GET' || !req.headers.accept?.includes('text/html') || !yullo || path.extname(pathname)) return next()
         try {
           // Match the separate production HTML entry during local direct navigation.
           const template = readFileSync(path.resolve(__dirname, 'src/yullo/index.html'), 'utf8')
           const page = resolveYulloPage(pathname)
-          const html = await server.transformIndexHtml(req.url || '/', page ? renderYulloPage(template, page, ['/src/yullo/styles/public.css']) : template)
+          const styles = ['/src/yullo/styles/public.css']
+          if (page?.key === 'home') styles.push('/src/yullo/styles/landing2.css')
+          const html = await server.transformIndexHtml(req.url || '/', page ? renderYulloPage(template, page, styles) : template)
           res.setHeader('Content-Type', 'text/html; charset=utf-8')
           res.end(html)
         } catch (error) { next(error) }
@@ -29,6 +31,10 @@ export default defineConfig({
     name: 'yullo-public-pages',
     apply: 'build',
     buildStart() {
+      this.emitFile({
+        type: 'asset', fileName: yulloSocialPath,
+        source: readFileSync(path.resolve(__dirname, 'src/yullo/assets/yullo-social.png')),
+      })
       this.emitFile({
         type: 'asset', fileName: 'yullo/share.png',
         source: readFileSync(path.resolve(__dirname, 'src/assets/images/logos/yullo/yullo.png')),
@@ -45,9 +51,10 @@ export default defineConfig({
         for (const page of publicPages) {
           // Start loading this route's lazy view and layout before React mounts.
           const screen = page.key === 'home' ? 'YulloLanding' : page.key === 'explore' ? 'YulloExplore' : 'YulloInfo'
+          const preloads = page.key === 'home' ? [screen] : [screen, 'YulloPublicLayout']
           const assets = new Set<string>()
           for (const chunk of Object.values(bundle)) {
-            if (chunk.type !== 'chunk' || (chunk.name !== screen && chunk.name !== 'YulloPublicLayout')) continue
+            if (chunk.type !== 'chunk' || !preloads.includes(chunk.name)) continue
             assets.add('/' + chunk.fileName)
             chunk.viteMetadata?.importedCss.forEach(file => assets.add('/' + file))
           }

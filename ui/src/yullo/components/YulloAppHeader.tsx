@@ -30,13 +30,13 @@ export function YulloAppHeader({ spaceId, homeView }: { spaceId?: string; homeVi
         </div>
         <div className="hidden h-4 w-px bg-[var(--border)] sm:block" />
         <nav aria-label="Workspace" className={`${homeView ? 'flex' : 'hidden sm:flex'} items-center gap-2 text-xs sm:gap-3 sm:text-sm font-[Instrument_Sans] font-medium`}>
-          <Link to="/yullo/home" aria-current={homeView === 'home' ? 'page' : undefined}
+          <Link to={homeView ? '.' : '/yullo/home'} aria-current={homeView === 'home' ? 'page' : undefined}
             className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-[current=page]:text-[var(--text-primary)]">
             Home
           </Link>
-          {homeView && <Link to="/yullo/home?view=activity" aria-current={homeView === 'activity' ? 'page' : undefined}
+          {homeView && <Link to="?view=activity" aria-current={homeView === 'activity' ? 'page' : undefined}
             className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-[current=page]:text-[var(--text-primary)]">Activity</Link>}
-          {homeView && <Link to="/yullo/home?nearby=open" aria-current={homeView === 'nearby' ? 'page' : undefined}
+          {homeView && <Link to="?nearby=open" aria-current={homeView === 'nearby' ? 'page' : undefined}
             className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] aria-[current=page]:text-[var(--text-primary)]">Nearby</Link>}
           {ancestors.map(parent => <React.Fragment key={parent.id}>
             <span className="text-[var(--text-muted)]">/</span>

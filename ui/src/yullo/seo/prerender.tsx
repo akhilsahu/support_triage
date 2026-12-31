@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { YulloHero, YulloHomeSteps } from '../components/YulloHero'
+import { StaticRouter } from 'react-router-dom/server.js'
+import { YulloLandingContent } from '../components/YulloLandingContent'
 import { YulloInfoContent } from '../components/YulloInfoContent'
 import { yulloExplore, yulloPublicPages } from '../config/publicPages'
 import { publicPages, type PublicPage } from '../config/publicSeo'
@@ -24,17 +25,14 @@ function pageHead({ title, description, canonical, structuredData }: PublicPage,
 // Only editorial copy belongs here. The app loads live profiles through the public API.
 function pageBody({ key }: PublicPage) {
   return <div id="root">
-    <div className="yullo-marketing min-h-screen shrink-0 bg-[#F9FBFF] font-instrument text-[#101828]">
-      <header className="mx-auto flex max-w-7xl items-center justify-between px-3 py-4 sm:px-6 lg:px-12">
+    <div className={key === 'home' ? 'yullo-marketing y2' : 'yullo-marketing min-h-screen shrink-0 bg-[#F9FBFF] font-instrument text-[#101828]'}>
+      <header className={key === 'home' ? 'y2-header justify-between' : 'mx-auto flex max-w-7xl items-center justify-between px-3 py-4 sm:px-6 lg:px-12'}>
         <a href="/" className="inline-flex min-h-11 items-center gap-2 text-2xl font-bold"><img src="/yullo/apple-touch-icon.png" alt="" width="32" height="32" />Yullo</a>
         <a href="/yullo/explore">Explore profiles</a>
       </header>
-      {key === 'home' ? <main id="main-content">
-        <YulloHero actions={<a className="yullo-cta inline-flex min-h-12 items-center rounded-xl px-5 font-bold" href="/yullo/auth?intent=claim">Create my free profile</a>}>
-          <div className="hidden min-h-[27rem] lg:block" aria-hidden="true" />
-        </YulloHero>
-        <YulloHomeSteps />
-      </main> : key === 'explore' ? <main id="main-content" className="mx-auto min-h-[70dvh] max-w-2xl px-5 py-12 text-center sm:py-20">
+      {key === 'home' ? <StaticRouter location="/">
+        <YulloLandingContent />
+      </StaticRouter> : key === 'explore' ? <main id="main-content" className="mx-auto min-h-[70dvh] max-w-2xl px-5 py-12 text-center sm:py-20">
         <p className="text-xs font-semibold uppercase tracking-widest">The Yullo network</p>
         <h1 className="mt-4 font-satoshi text-4xl font-bold leading-tight tracking-tight sm:text-5xl">{yulloExplore.title}</h1>
         <p className="mt-6 text-lg leading-relaxed text-slate-600">{yulloExplore.description}</p>

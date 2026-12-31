@@ -35,6 +35,8 @@ export function mapYulloHomeResponse(dto: any): HomeData {
     return {
       id: s.id,
       name: s.name,
+      category: s.category,
+      purpose: s.purpose,
       slug: s.slug,
       description: s.description,
       handle: `@${s.slug}`,
@@ -80,6 +82,7 @@ export function mapYulloHomeResponse(dto: any): HomeData {
       title: a.title,
       description: a.detail,
       severity,
+      actionKind: a.action.kind,
       actionLabel: a.action.label,
       actionHref: href || '#'
     };
@@ -89,6 +92,8 @@ export function mapYulloHomeResponse(dto: any): HomeData {
     id: r.id,
     spaceId: r.spaceId,
     spaceName: r.spaceName,
+    category: r.category,
+    purpose: r.purpose,
     title: r.label,
     description: '',
     timestamp: r.occurredAt

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isAxiosError } from 'axios'
 import { ArrowUp, Loader2 } from 'lucide-react'
 import { yulloApiClient } from '../api/client'
@@ -10,13 +10,14 @@ type Reference = { id?: string; label: string; snippet?: string; sourceUrl?: str
 type Props = {
   endpoint: string
   prompts: string[]
+  promptIcon?: ReactNode
   label: string
   disabled?: boolean
   onBusy?: (busy: boolean) => void
   beforeAsk?: () => Promise<unknown>
 }
 
-export function AuraQuestion({ endpoint, prompts, label, disabled, beforeAsk, onBusy }: Props) {
+export function AuraQuestion({ endpoint, prompts, promptIcon, label, disabled, beforeAsk, onBusy }: Props) {
   const [question, setQuestion] = useState('')
   const [reply, setReply] = useState<{ question: string; answer: string; has_cards: boolean; citations: Reference[] }>()
   const [error, setError] = useState('')
@@ -57,11 +58,11 @@ export function AuraQuestion({ endpoint, prompts, label, disabled, beforeAsk, on
   }
 
   return <form onSubmit={event => { event.preventDefault(); void ask(question) }} className="space-y-4">
-    <div className="flex flex-wrap gap-2">
+    <div className="aura-prompts flex flex-wrap gap-2">
       {prompts.map(prompt => <button key={prompt} type="button" disabled={loading || disabled}
         onClick={() => void ask(prompt)}
         className="min-h-11 rounded-xl border border-[var(--border)] px-3 py-2 text-left text-sm font-medium hover:border-current disabled:opacity-50">
-        {prompt}
+        {prompt}{promptIcon}
       </button>)}
     </div>
     <div aria-live="polite" className="text-sm leading-relaxed">
@@ -87,7 +88,7 @@ export function AuraQuestion({ endpoint, prompts, label, disabled, beforeAsk, on
       {loading && <p>Aura is answering…</p>}
       {error && <p role="alert">{error}</p>}
     </div>
-    <div className="flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-current">
+    <div className="aura-composer flex items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5 focus-within:border-[var(--accent)] focus-within:ring-1 focus-within:ring-current">
       <input aria-label={label} placeholder={label} maxLength={500} required value={question}
         onChange={event => setQuestion(event.target.value)} disabled={loading || disabled}
         className="min-w-0 flex-1 bg-transparent px-2 text-base outline-none focus-visible:!outline-none placeholder:text-[var(--text-muted)]" />

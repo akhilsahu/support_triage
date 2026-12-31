@@ -2,6 +2,9 @@ import { guideLinks, yulloExplore, yulloOrigin, yulloPublicPages, type YulloPubl
 
 type PageKey = 'home' | 'explore' | YulloPublicPage
 
+export const yulloSocialPath = 'yullo/yullo-social.png'
+export const yulloSocialImage = `${yulloOrigin}/${yulloSocialPath}`
+
 const titles: Record<PageKey, string> = {
   home: 'Yullo | AI Link in Bio for Creators and Professionals',
   explore: 'Explore Public Profiles | Yullo',

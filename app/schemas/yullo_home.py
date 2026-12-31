@@ -42,6 +42,8 @@ class YulloHomeSpace(BaseModel):
     id: UUID
     name: str
     slug: str
+    category: str | None = None
+    purpose: str | None = None
     description: Optional[str] = None
     logoUrl: Optional[str] = Field(None, alias="logoUrl")
     lifecycle: str
@@ -77,6 +79,8 @@ class YulloHomeActivity(BaseModel):
     id: str
     spaceId: UUID = Field(alias="spaceId")
     spaceName: str = Field(alias="spaceName")
+    category: str | None = None
+    purpose: str | None = None
     kind: Literal["conversation_started", "enquiry_received", "source_updated", "aura_published", "space_explored"]
     label: str
     occurredAt: datetime = Field(alias="occurredAt")

@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useYulloAppStore } from '../store/useYulloAppStore';
 import { yulloApiClient } from './client';
-import { HomeSectionConfig } from '../home/types';
+import type { HomeSectionConfig, SpaceClassification } from '../home/types';
 
 // ── Types matching backend YulloHomeResponse schema ─────────────────────────
 
@@ -15,7 +15,7 @@ export interface YulloPreference {
   appTheme: string;
 }
 
-export interface YulloHomeSpace {
+export interface YulloHomeSpace extends SpaceClassification {
   id: string;
   name: string;
   slug: string;
@@ -47,7 +47,7 @@ export interface YulloAttentionItem {
   occurredAt: string;
 }
 
-export interface YulloActivityItem {
+export interface YulloActivityItem extends SpaceClassification {
   id: string;
   spaceId: string;
   spaceName: string;

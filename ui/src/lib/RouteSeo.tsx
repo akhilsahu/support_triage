@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { useHomepageVariant } from '../screens/home/useHomepageVariant'
 import { plans } from '../screens/home/home5/content'
 import { isYulloHostname } from '../yullo/config'
-import { resolveYulloPage } from '../yullo/config/publicSeo'
+import { resolveYulloPage, yulloSocialImage } from '../yullo/config/publicSeo'
 
 /**
  * RouteSeo — lightweight per-route meta manager (no external deps).
@@ -159,7 +159,7 @@ export function RouteSeo() {
   const { pathname } = useLocation()
   const variant = useHomepageVariant()
   // A late Support247 homepage response must not reset a profile's noindex tag.
-  const alternate = /^\/yullo2\/?$/.test(pathname)
+  const alternate = /^\/yullo(?:_original|2(?:\/guides)?|\/features\/profile-guides)\/?$/.test(pathname)
   const homepage = isYulloHostname() || alternate || /^\/yullo(?:\/|$)/.test(pathname) ? 'yullo' : variant
 
   useEffect(() => {
@@ -167,9 +167,10 @@ export function RouteSeo() {
     setProductIcons(isYullo)
     upsertMeta('name', 'theme-color', isYullo ? '#FFFC00' : '#6366f1')
     if (isYullo) {
-      const page = resolveYulloPage(alternate ? '/' : pathname)
-      const title = page?.title ?? 'Yullo'
-      const description = page?.description ?? 'Ask questions about this profile on Yullo.'
+      const guides = /^\/yullo(?:2\/guides|\/features\/profile-guides)\/?$/.test(pathname)
+      const page = resolveYulloPage(alternate && !guides ? '/' : pathname)
+      const title = guides ? 'Interactive profile guides | Yullo' : page?.title ?? 'Yullo'
+      const description = guides ? 'Try asking Aura about different Yullo profiles.' : page?.description ?? 'Ask questions about this profile on Yullo.'
       const canonical = page?.canonical ?? `${window.location.origin}${pathname}`
       document.title = title
       upsertMeta('name', 'description', description)
@@ -178,12 +179,12 @@ export function RouteSeo() {
       upsertMeta('property', 'og:title', title)
       upsertMeta('property', 'og:description', description)
       upsertMeta('property', 'og:url', canonical)
-      upsertMeta('property', 'og:image', 'https://yullo.co/yullo/share.png')
+      upsertMeta('property', 'og:image', yulloSocialImage)
       upsertMeta('name', 'twitter:card', 'summary_large_image')
       upsertMeta('name', 'twitter:title', title)
       upsertMeta('name', 'twitter:description', description)
-      upsertMeta('name', 'twitter:image', 'https://yullo.co/yullo/share.png')
-      const privatePage = /^\/yullo\/(?:home|account|spaces|onboarding|auth)(?:\/|$)/.test(pathname)
+      upsertMeta('name', 'twitter:image', yulloSocialImage)
+      const privatePage = /^\/yullo\/(?:home(?:2|_playful)?|account|spaces|onboarding|auth)(?:\/|$)/.test(pathname)
       upsertMeta('name', 'robots', privatePage ? 'noindex, nofollow' : alternate ? 'noindex, follow' : 'index, follow')
       writeStructuredData(page?.structuredData)
       upsertCanonical(canonical)

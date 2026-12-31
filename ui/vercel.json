@@ -17,7 +17,7 @@
     { "src": "^/api/(.*)$", "dest": "https://api.support247.chat/api/$1" },
     { "src": "^/space/(.*)$", "dest": "https://api.support247.chat/space/$1" },
     { "src": "^/org/(.*)$", "dest": "https://api.support247.chat/org/$1" },
-    { "src": "^/yullo2/?$", "dest": "/src/yullo/index.html", "headers": { "X-Robots-Tag": "noindex, follow" } },
+    { "src": "^/yullo(?:_original|2(?:/guides)?|/features/profile-guides)/?$", "dest": "/src/yullo/index.html", "headers": { "X-Robots-Tag": "noindex, follow" } },
     { "src": "^/yullo(?:/.*)?$", "dest": "/src/yullo/index.html" },
     { "src": "^/(.*)$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/src/yullo/index.html" },
     { "src": "^/(.*)$", "dest": "/index.html" }

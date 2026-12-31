@@ -73,6 +73,7 @@ export function isYulloHostname(): boolean {
 }
 
 export function yulloLandingPath(): string {
+  if (/^\/yullo_original\/?$/.test(window.location.pathname)) return '/yullo_original'
   return isYulloHostname() ? '/' : '/yullo'
 }
 

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 240" fill="none" stroke="#101014" stroke-linecap="round" stroke-linejoin="round" stroke-width="4">
+  <defs>
+    <clipPath id="photo"><rect x="-58" y="-61" width="116" height="107" rx="5"/></clipPath>
+  </defs>
+
+  <!-- A print from the travel Space. -->
+  <g transform="translate(117 128) rotate(-17)">
+    <rect x="-67" y="-65" width="138" height="142" rx="12" fill="#101014"/>
+    <rect x="-69" y="-71" width="138" height="142" rx="12" fill="white"/>
+    <g clip-path="url(#photo)" stroke-width="3.2">
+      <rect x="-58" y="-61" width="116" height="107" fill="#86ddff"/>
+      <circle cx="-29" cy="-33" r="15" fill="#ff955f"/>
+      <path d="M-73 30-41-9-6 33v21h-67Z" fill="#9792fe"/>
+      <path d="m-50 47 57-81 56 72v19h-113Z" fill="#5355ee"/>
+      <path d="m-16-1 23-33L32 1 12-8 5 5l-6-13Z" fill="white"/>
+      <path d="M-71 12Q-30 10 2 43l2 16h-75Z" fill="#72e2ac"/>
+      <path d="M-47 52Q-2 16 63 24v30Z" fill="#4dc898"/>
+    </g>
+    <rect x="-58" y="-61" width="116" height="107" rx="5" stroke-width="3.2"/>
+  </g>
+  <path d="m19 79 10 4M23 53l16 12m3-28 7 15" stroke-width="5.5"/>
+
+  <!-- A record and its sleeve. -->
+  <g transform="translate(308 124) rotate(16)">
+    <rect x="-65" y="-65" width="142" height="142" rx="14" fill="#101014"/>
+    <rect x="-71" y="-71" width="142" height="142" rx="14" fill="#c0baff"/>
+    <circle r="57" fill="#101014"/>
+    <path d="M-5-47A47 47 0 0 1 39-26M-4-38a38 38 0 0 1 35 16M44 16a47 47 0 0 1-22 25m13-28a38 38 0 0 1-18 21" stroke="#8c89a6" stroke-width="3"/>
+    <circle r="23" fill="#ff906a"/>
+    <circle r="4" fill="white"/>
+  </g>
+  <g transform="translate(382 22) rotate(9)" fill="#101014" stroke-width="3">
+    <path d="M0 32V7l25-10v28" fill="none"/>
+    <path d="M0 15l25-10V-3L0 7Z"/>
+    <ellipse cx="-7" cy="34" rx="8" ry="6" transform="rotate(-24 -7 34)"/>
+    <ellipse cx="18" cy="26" rx="8" ry="6" transform="rotate(-24 18 26)"/>
+  </g>
+
+  <!-- The profile brings the collection together under one link. -->
+  <g transform="translate(211 116) rotate(-5)">
+    <rect x="-65" y="-89" width="142" height="190" rx="21" fill="#101014"/>
+    <rect x="-71" y="-95" width="142" height="190" rx="21" fill="#302bec"/>
+    <g transform="translate(0 -32) rotate(12)">
+      <circle cx="1" cy="3" r="43" fill="#101014"/>
+      <circle r="43" fill="#fffc32" stroke="white" stroke-width="9"/>
+      <circle r="43"/>
+      <path d="M-39-13h78M-35-13h30q0 20-15 20t-15-20Zm40 0h30Q35 7 20 7T5-13Z" fill="#101014"/>
+      <path d="m-27-7 5-5M13-7l5-5" stroke="white" stroke-width="3"/>
+      <path d="M-15 17q15 19 31-1m-34 3 5-4m27-1 5 4"/>
+    </g>
+    <path d="M-28 33h56" stroke="white" stroke-width="7"/>
+    <rect x="-52" y="49" width="104" height="30" rx="15" fill="white" stroke-width="3"/>
+    <g transform="translate(0 64) rotate(-32)" stroke-width="3.4">
+      <path d="M-4-6h-6a6 6 0 0 0 0 12h6M4 6h6a6 6 0 0 0 0-12H4M-6 0H6"/>
+    </g>
+  </g>
+  <path d="m259 169 59 24-22 6 14 21-14 9-14-21-12 16Z" fill="#101014"/>
+  <path d="m255 165 59 24-22 6 14 21-14 9-14-21-12 16Z" fill="white"/>
+  <path d="m248 143 4 9m-19 5 9 3m-8 19 9-4" stroke="white" stroke-width="4"/>
+</svg>
