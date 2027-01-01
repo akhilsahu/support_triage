@@ -1,6 +1,7 @@
 import { publishedPhoto } from './PhotoQuestion'
 import { AuraMessage as AuraMessageType, PublicSpace } from '../../../services/aura/types'
 
+import { GalleryViewer } from './GalleryViewer'
 import { ReaderBook } from './CollectionReader'
 
 export function UserMessage({ message, space }: { message: AuraMessageType; space: PublicSpace }) {
@@ -12,7 +13,10 @@ export function UserMessage({ message, space }: { message: AuraMessageType; spac
   return (
     <div className="chat-question flex justify-end w-full py-4">
       <div className="chat-bubble bg-[var(--presentation-accent-soft)] text-[var(--presentation-text)] px-5 py-3 rounded-2xl rounded-tr-sm max-w-[85%] shadow-sm">
-        {photo ? <img src={photo} alt="Selected photo" className="mb-2 h-20 w-20 rounded-lg object-cover" /> : key?.startsWith('image:') ? <p className="mb-1 text-xs">Selected photo</p> : selection && (available
+        {photo ? <div className="relative mb-2 h-20 w-20">
+          <img src={photo} alt="Selected photo" className="h-full w-full rounded-lg object-cover" />
+          <GalleryViewer src={photo} title={selection?.title || 'Selected photo'} />
+        </div> : key?.startsWith('image:') ? <p className="mb-1 text-xs">Selected photo</p> : selection && (available
           ? <ReaderBook files={[source]} owner={space.ownerPreview} attachmentPage={selection.page}
               label={`Open ${source.kind === 'pdf' ? 'PDF' : 'image'}, page ${selection.page}`} />
           : <p className="mb-2 text-xs">Attachment unavailable</p>)}

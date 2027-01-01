@@ -1,13 +1,15 @@
 import { useState } from 'react'
+import { GalleryViewer } from './GalleryViewer'
 import { ImagePlus } from 'lucide-react'
 import { useSectionEditor } from '../../appearance/preview/SectionEditorContext'
 import type { AppearancePreviewItem, PreviewSectionType } from '../../appearance/preview/types'
 
-export function SectionItemImage({ item, sectionType, compact = false, imageFrame }: {
+export function SectionItemImage({ item, sectionType, compact = false, imageFrame, linked = false }: {
   item: AppearancePreviewItem
   sectionType: PreviewSectionType
   imageFrame?: string
   compact?: boolean
+  linked?: boolean
 }) {
   const sectionEditor = useSectionEditor()
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
@@ -22,6 +24,7 @@ export function SectionItemImage({ item, sectionType, compact = false, imageFram
           onError={() => setFailedUrl(item.imageUrl || null)}
           className={`h-full w-full ${sectionType === 'products' ? 'object-contain' : 'object-cover'}`} />
       )}
+      {!sectionEditor && !linked && <GalleryViewer src={item.imageUrl} title={item.title} />}
       {sectionEditor?.openImagePicker && (
         <button type="button" aria-label={`Change image for ${item.title}`}
           onClick={() => sectionEditor.openImagePicker?.({ sectionType, itemKey: item.key, itemTitle: item.title, currentImageUrl: item.imageUrl })}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import Enum
 from typing import Annotated, Literal
@@ -173,6 +174,30 @@ class SectionGrid(StrictModel):
         return data
 
 
+class ProfileReel(StrictModel):
+    url: HttpUrl
+    caption: str = Field(min_length=1, max_length=140)
+
+    @field_validator("caption")
+    @classmethod
+    def check_caption(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Add a caption")
+        return value.strip()
+
+    @field_validator("url")
+    @classmethod
+    def check_reel(cls, url: HttpUrl) -> HttpUrl:
+        if url.scheme != "https" or url.username or url.password or url.port != 443:
+            raise ValueError("Use a secure video link")
+        if url.host in {"instagram.com", "www.instagram.com"}:
+            if re.fullmatch(r"/(?:reel|p)/[\w-]+/?", url.path or ""):
+                return url
+        elif (url.path or "").lower().endswith((".mp4", ".webm", ".m4v", ".ogv")):
+            return url
+        raise ValueError("Use an Instagram post or direct video link")
+
+
 class ProfilePin(StrictModel):
     question: str = Field(max_length=100)
     x: int = Field(default=22, ge=0, le=100)
@@ -225,7 +250,8 @@ class SpacePresentationConfig(StrictModel):
     reviews_enabled: bool = Field(default=False, alias="reviewsEnabled")
     chat_style: Literal["classic", "bubbles", "showcase", "profile", "profile2"] = Field(default="classic", alias="chatStyle")
     profile_cover_mode: Literal["auto", "cover", "portrait", "graphic"] = Field(default="auto", alias="profileCoverMode")
-    profile_action: Literal["auto", "link", "booking", "ask"] = Field(default="auto", alias="profileAction")
+    profile_action: Literal["auto", "link", "booking", "ask", "reel"] = Field(default="auto", alias="profileAction")
+    profile_reel: ProfileReel | None = Field(default=None, alias="profileReel")
     profile_image_position: int = Field(default=21, alias="profileImagePosition", ge=0, le=100)
     canvas_pattern: Literal["plain", "dots", "grid", "lines"] = Field(default="plain", alias="canvasPattern")
     show_subspaces: bool = Field(default=False, alias="showSubspaces")
@@ -370,6 +396,7 @@ class AppearanceSpaceSummary(StrictModel):
     subspace_cards: list[SubspaceCard] = Field(default_factory=list, alias="subspaceCards")
     recent_posts: list[RecentPost] = Field(default_factory=list, alias="recentPosts")
     social_links: list[str] = Field(default_factory=list, alias="socialLinks")
+    profile_link_labels: dict[str, str] = Field(default_factory=dict, alias="profileLinkLabels")
     upcoming_events: list[UpcomingEvent] = Field(default_factory=list, alias="upcomingEvents")
     preview_booking_links: list[PreviewPageAction] = Field(default_factory=list, alias="previewBookingLinks")
     prompt_starters: list[str] = Field(default_factory=list, alias="promptStarters")

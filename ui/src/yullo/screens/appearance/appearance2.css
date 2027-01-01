@@ -295,6 +295,7 @@
   .studio-chat-options:has([data-style=profile2]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 .yp-cover-picker { width: 100%; display: flex; flex-wrap: wrap; gap: 5px; }
+.yp-action-heading { flex-basis: 100%; font-size: 14px; }
 .yp-cover-picker button {
   flex: 1; text-transform: capitalize; border-radius: 12px; padding: 8px 7px;
   font-size: 13px; font-weight: 650; border: var(--studio-line); min-height: 38px;

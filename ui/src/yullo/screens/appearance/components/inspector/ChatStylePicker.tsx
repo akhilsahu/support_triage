@@ -79,17 +79,17 @@ export function ChatStylePicker({ config, onChange, onPreview, onCover, isSubspa
             onChange={event => onChange({ ...config, profileImagePosition: event.currentTarget.valueAsNumber })} />
         </label>}
         {value === 'profile2' && <>
-          <strong>Main button</strong>
-          <div className="yp-cover-picker" role="group" aria-label="Main button">
-            {([['auto', 'Auto'], ['link', 'First link'], ['booking', 'Booking'], ['ask', 'Ask Aura']] as const).map(([action, label]) =>
+          <strong className="yp-action-heading">Featured action</strong>
+          <div className="yp-cover-picker" role="group" aria-label="Featured action">
+            {([['auto', 'Auto'], ['link', 'First link'], ['booking', 'Booking'], ['ask', 'Ask Aura'], ['reel', 'Reel']] as const).map(([action, label]) =>
               <button key={action} type="button" aria-pressed={(config.profileAction ?? 'auto') === action}
-                disabled={(action === 'booking' && !hasBooking) || (action === 'link' && !hasLink)}
+                disabled={(action === 'booking' && !hasBooking) || (action === 'link' && !hasLink) || (action === 'reel' && !config.profileReel)}
                 onClick={() => onChange({ ...config, profileAction: action })}>{label}</button>)}
           </div>
-          <p>Auto opens your first featured section. Add a link to a collection or show a booking link to use it here.</p>
+          <p>Use Edit profile on the preview to add a reel and caption or pin a question.</p>
         </>}
         <p>{config.sections.some(section => section.type === 'identity' && section.visible)
-          ? value === 'profile2' ? 'Add a question to any section under Content. The first pinned section appears on your cover.' : 'Your opening image doubles as the chat cover.'
+          ? value === 'profile2' ? 'Move questions and change their order under Content.' : 'Your opening image doubles as the chat cover.'
           : 'Show Identity under Content to display your cover.'}</p>
       </div>}
       {value === 'showcase' && <div className="mt-3">

@@ -44,6 +44,7 @@ export interface PublicSpace {
   subspaceCards?: { title: string; url: string; label: string; imageUrl: string | null }[]
   recentPosts?: { id: string; title: string; url: string; excerpt: string; imageUrl: string | null; publishedAt: string | null }[]
   socialLinks?: string[]
+  profileLinkLabels?: Record<string, string>
   upcomingEvents?: UpcomingEvent[]
   pageDetails?: { spaceType: string; typeLabel?: string | null; startsAt?: string | null; endsAt?: string | null; locationLabel?: string | null; locationUrl?: string | null; latitude?: number | null; longitude?: number | null; isRemote?: boolean } | null
   subspaceFields?: import('../../api/spaces').SubspaceFields | null

@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.yullo.services.entities.presentation import public_profile_links
+from app.yullo.services.entities.presentation import public_link_labels, public_profile_links
 from app.yullo.services.sources.resources import gallery_videos, has_pending_sources, only_unreadable_links, reader_resources
 from app.yullo.services.spaces.appearance_sections import resolve_section_items
 from app.yullo.services.spaces.hierarchy import public_subspace_cards, recent_public_posts, upcoming_public_child_events
@@ -190,7 +190,9 @@ async def get_appearance(
                              [row for row in public_records if str(row.id) not in overridden],
                              [row for row in owner_entities if str(row.id) not in overridden])
     from app.yullo.services.sources.providers.socials.avatar import space_logo
-    summary.social_links = await public_profile_links(db, space_id, ((yullo_config.settings or {}).get("identity") or {}) if yullo_config else {})
+    identity = ((yullo_config.settings or {}).get("identity") or {}) if yullo_config else {}
+    summary.social_links = await public_profile_links(db, space_id, identity)
+    summary.profile_link_labels = public_link_labels(identity, summary.social_links)
     summary.logo_url = await space_logo(db, space, summary.purpose)
     if summary.purpose == "creator" and not summary.description:
         from .renderengine.creator import creator_bio

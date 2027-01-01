@@ -66,3 +66,20 @@
 .ys-table-cell .ys-photo figcaption { padding: 8px; }
 .ys-table-cell .ys-page { flex-direction: column; align-items: start; gap: 6px; padding: 10px; font-size: 14px; }
 .ys-table-cell .ys-page:hover { background: color-mix(in srgb,var(--presentation-accent-ink) 8%,transparent); }
+
+.ys-story {
+  position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: end;
+  border-radius: min(24px,var(--presentation-radius)); background: #17171a; color: white;
+}
+.ys-story > img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 32%; z-index: -1;
+}
+.ys-story-copy {
+  width: 100%; padding: clamp(132px, 27cqi, 295px) clamp(18px, 4cqi, 34px) clamp(18px, 4cqi, 34px);
+  background: linear-gradient(transparent 4%, #060608b8 54%, #060608f5);
+  text-shadow: 0 1px 6px #0008;
+}
+.ys-story-copy small { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.ys-story-copy h2 { color: white; font-size: clamp(26px, 5cqi, 44px); line-height: 1.04; font-weight: 900; letter-spacing: -.045em; }
+.ys-story-copy p { margin-top: 8px; font-size: clamp(14px, 2.2cqi, 17px); max-width: 52ch; line-height: 1.45; white-space: pre-wrap; }
+.ys-story > span { display: grid; place-items: center; position: absolute; top: 10px; left: 10px; background: #101014cd; color: white; width: 34px; height: 34px; border-radius: 50%; }

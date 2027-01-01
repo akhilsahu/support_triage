@@ -1,5 +1,6 @@
-import { useContext, useRef, useState, type ReactNode } from 'react'
-import { MessageCircle, X } from 'lucide-react'
+import { useContext, useState, type ReactNode } from 'react'
+import { MediaViewer } from './MediaViewer'
+import { MessageCircle } from 'lucide-react'
 import type { AuraMessage, PublicSpace, ReaderSelection } from '../../../services/aura/types'
 import { ReaderChat } from './ReaderPage'
 
@@ -34,8 +35,7 @@ export function PhotoQuestion({ photoKey, src, title, children }: {
   photoKey: string; src: string; title: string; children?: ReactNode
 }) {
   const chat = useContext(ReaderChat)
-  const dialog = useRef<HTMLDialogElement>(null)
-  const input = useRef<HTMLInputElement>(null)
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
   const [question, setQuestion] = useState('')
   if (!chat || chat.preview || !src.startsWith('https://')) return <>{children}</>
   const poster = photoKey.startsWith('film:')
@@ -43,29 +43,25 @@ export function PhotoQuestion({ photoKey, src, title, children }: {
   return <>
     <button type="button" aria-label={label + ' · ' + title} aria-haspopup="dialog"
       className={children ? 'relative block w-full self-start cursor-pointer overflow-hidden rounded-lg' : 'inline-flex min-h-10 items-center gap-1 rounded-full bg-black/70 px-3 text-xs font-medium text-white'}
-      onClick={() => { dialog.current?.showModal(); input.current?.focus() }}>
+      onClick={e => setTrigger(e.currentTarget)}>
       {children}
       <span className={children ? 'absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-3 py-2 text-xs font-medium text-white' : 'inline-flex items-center gap-1'}>
         <MessageCircle size={15} />{poster ? 'Ask about cover' : 'Ask Aura'}
       </span>
     </button>
-    <dialog ref={dialog} aria-label={label} className="m-auto w-[min(92vw,30rem)] max-h-[90dvh] rounded-2xl border border-[var(--presentation-border)] bg-[var(--presentation-surface)] p-4 text-[var(--presentation-text)] backdrop:bg-black/60">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <strong>{label}</strong>
-        <button type="button" className="p-2" aria-label="Close photo" onClick={() => dialog.current?.close()}><X size={20}/></button>
-      </div>
-      <img src={src} alt={title} loading="lazy" className="mx-auto max-h-[48dvh] max-w-full rounded-xl object-contain"/>
-      <form className="mt-4 flex gap-2" onSubmit={e => {
+    {trigger && <MediaViewer trigger={trigger} label={label} closeLabel="Close photo" title={title} image={src}
+      onClose={() => setTrigger(null)} footer={<form className="yp-player-ask" onSubmit={e => {
         e.preventDefault()
         if (!question.trim() || chat.busy) return
-        dialog.current?.close()
+        e.currentTarget.closest('dialog')?.close()
         chat.send(question.trim(), photoSelection(photoKey))
         setQuestion('')
       }}>
-        <input ref={input} aria-label="Question about photo" placeholder="What’s happening here?" maxLength={500} value={question}
-          onChange={e => setQuestion(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-[var(--presentation-border)] bg-[var(--presentation-canvas)] px-3 py-3 text-base focus:outline-[var(--presentation-accent)]"/>
-        <button disabled={chat.busy || !question.trim()} className="rounded-xl bg-[var(--presentation-accent)] px-4 font-semibold text-[var(--presentation-accent-contrast)] disabled:opacity-50">Send</button>
-      </form>
-    </dialog>
+        <label>{label}
+          <input aria-label="Question about photo" placeholder="What’s happening here?" maxLength={500}
+            value={question} onChange={e => setQuestion(e.target.value)} />
+        </label>
+        <button disabled={chat.busy || !question.trim()}>Send</button>
+      </form>} />}
   </>
 }

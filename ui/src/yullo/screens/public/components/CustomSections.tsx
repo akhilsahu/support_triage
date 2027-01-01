@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useSectionEditor } from '../../appearance/preview/SectionEditorContext'
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Layers, LayoutGrid } from 'lucide-react'
+import { Maximize2, ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Layers, LayoutGrid } from 'lucide-react'
 import { safeUrl } from '../../../components/generative-ui/shared/safeUrl'
 import type { PublicSpace } from '../../../services/aura/types'
 import type { CustomSection, SectionItem } from '../../appearance/presentation/schema'
+import { ProfileEditButton } from './ProfileEditButton'
 import { GalleryViewer } from './GalleryViewer'
 import { openPreviewLink } from './ProfileLinks'
 import './custom-sections.css'
@@ -51,6 +52,7 @@ function renderItem(item: SectionItem, space: PublicSpace, sections: CustomSecti
 }
 
 function PageSection({ section, space, sections }: { section: CustomSection; space: PublicSpace; sections: CustomSection[] }) {
+  const [broken, setBroken] = useState<string>()
   const track = useRef<HTMLDivElement>(null)
   const editor = useSectionEditor()
   const [overflow, setOverflow] = useState(false)
@@ -81,6 +83,29 @@ function PageSection({ section, space, sections }: { section: CustomSection; spa
     return () => observer.disconnect()
   }, [section.layout, cards.length])
   if (!cards.length && !editor) return null
+  const edit = <ProfileEditButton mode="section" sectionId={section.id} label={'Edit ' + (section.title || 'section')} />
+  // A short, single-photo story can share one surface. Keep grids, links and long copy intact.
+  const photo = section.items.find(item => item.type === 'image')
+  const copy = section.items.flatMap(item => item.type === 'text' && item.text.trim() ? [item.text] : [])
+  const image = photo && space.sectionImages?.find(asset => asset.id === photo.assetId)
+  if (space.presentationConfig?.chatStyle === 'profile2' && !space.isSubspace && !grid && photo && image &&
+    image.url !== broken && section.items.every(item => item.type === 'text' || item.id === photo.id) &&
+    copy.length <= 1 && [section.title, section.description, photo.caption, ...copy].join('').length <= 290) {
+    const caption = photo.caption || image.altText || section.title || 'Photo'
+    return <section className="ys-section ys-story" data-custom-section={section.id} tabIndex={-1} aria-label={section.title || section.kind}>
+      <img src={image.url} alt={image.altText || caption} loading="lazy" onError={() => setBroken(image.url)}
+        onLoad={e => { if (Math.min(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight) < 180) setBroken(image.url) }} />
+      <div className="ys-story-copy">
+        {photo.caption && <small>{photo.caption}</small>}
+        {section.title && <h2>{section.title}</h2>}
+        {section.description && <p>{section.description}</p>}
+        {copy.map(text => <p key={text}>{text}</p>)}
+      </div>
+      <span aria-hidden="true"><Maximize2 size={16} /></span>
+      <GalleryViewer src={image.url} title={caption} />
+      {edit}
+    </section>
+  }
   const scroll = (direction: number) => {
     const el = track.current
     if (el) el.scrollBy({ left: direction * ((el.firstElementChild?.clientWidth || 0) + 12) })
@@ -89,6 +114,7 @@ function PageSection({ section, space, sections }: { section: CustomSection; spa
     <section className="ys-section" data-custom-section={section.id} tabIndex={-1} aria-label={section.title || section.kind}>
       <div className="ys-heading">
         <h2>{section.title}</h2>
+        {edit}
         {section.layout === 'carousel' && overflow && <div>
           <button type="button" aria-label="Previous item" onClick={() => scroll(-1)}><ChevronLeft size={17} /></button>
           <button type="button" aria-label="Next item" onClick={() => scroll(1)}><ChevronRight size={17} /></button>

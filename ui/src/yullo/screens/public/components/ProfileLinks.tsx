@@ -1,30 +1,12 @@
-import {
-  faAmazon, faSpotify, faStripe, faFacebookF, faGithub, faInstagram, faLinkedinIn, faPinterestP, faRedditAlien,
-  faSnapchat, faTelegram, faThreads, faTiktok, faWhatsapp, faXTwitter, faYoutube,
-} from '@fortawesome/free-brands-svg-icons'
-import { Bot, Globe, X } from 'lucide-react'
+import { faWhatsapp } from '@fortawesome/free-brands-svg-icons'
+import { ArrowUpRight, Bot, ChevronDown, Compass, Globe, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { phoneLink, whatsappLink, whatsappNumber } from '../../../services/whatsapp'
 import type { MouseEvent } from 'react'
 
-const networks = [
-  ['Instagram', faInstagram, ['instagram.com']],
-  ['LinkedIn', faLinkedinIn, ['linkedin.com']],
-  ['YouTube', faYoutube, ['youtube.com', 'youtu.be']],
-  ['X', faXTwitter, ['x.com', 'twitter.com']],
-  ['Facebook', faFacebookF, ['facebook.com', 'fb.com']],
-  ['TikTok', faTiktok, ['tiktok.com']],
-  ['Threads', faThreads, ['threads.net', 'threads.com']],
-  ['WhatsApp', faWhatsapp, ['whatsapp.com', 'wa.me']],
-  ['Telegram', faTelegram, ['t.me', 'telegram.me']],
-  ['Pinterest', faPinterestP, ['pinterest.com']],
-  ['Snapchat', faSnapchat, ['snapchat.com']],
-  ['Reddit', faRedditAlien, ['reddit.com']],
-  ['GitHub', faGithub, ['github.com']],
-  ['Spotify', faSpotify, ['spotify.com']],
-  ['Amazon', faAmazon, ['amazon.com', 'amazon.in']],
-  ['Stripe', faStripe, ['stripe.com']],
-] as const
+import { YulloMark } from '../../../components/YulloLogo'
+import { ProfileEditButton } from './ProfileEditButton'
+import { linkInfo } from './profileLinkInfo'
 
 // Studio's sandboxed frame cannot open new tabs. Keep navigation in the host.
 export function openPreviewLink(event: MouseEvent<HTMLAnchorElement>) {
@@ -36,27 +18,49 @@ export function openPreviewLink(event: MouseEvent<HTMLAnchorElement>) {
 
 type Enquiry = (signal: AbortSignal) => Promise<string>
 
-export function ProfileLinks({ links, enquiry }: { links: string[]; enquiry?: Enquiry }) {
+export function ProfileLinks({ links, labels, enquiry, compact }: {
+  links: string[]; labels?: Record<string, string>; enquiry?: Enquiry; compact?: boolean
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const entries = links.flatMap(href => {
+    const info = linkInfo(href)
+    return info ? [{ href, ...info }] : []
+  })
+  if (!entries.length) return null
+  const visible = compact && !expanded ? entries.slice(0, 2) : entries
   return (
-    <nav aria-label="Profile links" className="mb-4 flex max-w-full flex-wrap justify-center gap-1 sm:gap-2">
-      {links.map(href => {
-        let url: URL
-        try { url = new URL(href) } catch { return null }
-        if (!/^https?:$/.test(url.protocol) || url.username || url.password) return null
-        const host = url.hostname.replace(/^www\./, '')
-        const network = networks.find(([, , domains]) => domains.some(domain => host === domain || host.endsWith('.' + domain)))
-        const icon = network?.[1].icon
+    <nav aria-label="Profile links" data-expanded={expanded || undefined}
+      className={compact ? 'yp-links' : 'mb-4 flex max-w-full flex-wrap justify-center gap-1 sm:gap-2'}>
+      {compact && <div className="yp-links-head">
+        <strong>Links</strong>
+        <ProfileEditButton mode="links" label="Edit link names" />
+        {entries.length > 2 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Show less' : 'View all (' + entries.length + ')'} <ChevronDown size={15}/>
+        </button>}
+      </div>}
+      {visible.map(({ href, host, path, name, brand, detail, icon, home, explore }) => {
         const contact = phoneLink(href)
+        const custom = compact && labels?.[href]?.trim()
         if (contact && whatsappNumber.test(contact.phone)) {
-          return <WhatsAppContact key={href} {...contact} enquiry={enquiry}
-            showNumber={links.filter(link => phoneLink(link)?.phone).length > 1} />
+          return <WhatsAppContact key={href} {...contact} enquiry={enquiry} compact={compact && !expanded}
+            label={custom || undefined} showNumber={links.filter(link => phoneLink(link)?.phone).length > 1} />
         }
-        const label = (network?.[0] ?? host) + (url.pathname === '/' ? '' : ' · ' + url.pathname.slice(1).replace(/\/$/, ''))
+        const heading = custom || name
+        const description = custom ? host + path : detail
+        const label = heading + (description !== heading ? ' · ' + description : '')
+        const glyph = icon ? <svg aria-hidden="true" width="20" height="20" fill="currentColor" viewBox={`0 0 ${icon[0]} ${icon[1]}`}><path d={String(icon[4])} /></svg>
+          : <Globe aria-hidden="true" size={20} />
         return (
           <a key={href} href={href} target="_blank" rel="noopener noreferrer" onClick={openPreviewLink}
             aria-label={label} title={label}
-            className="grid h-11 w-11 place-items-center rounded-full border border-[var(--presentation-border)] bg-[var(--presentation-surface)] text-[var(--presentation-text)] hover:border-[var(--presentation-accent-ink)] focus-visible:outline-offset-2">
-            {icon ? <svg aria-hidden="true" width="20" height="20" fill="currentColor" viewBox={`0 0 ${icon[0]} ${icon[1]}`}><path d={String(icon[4])} /></svg> : <Globe aria-hidden="true" size={20} />}
+            className={compact ? 'yp-destination' : 'grid h-11 w-11 place-items-center rounded-full border border-[var(--presentation-border)] bg-[var(--presentation-surface)] text-[var(--presentation-text)] hover:border-[var(--presentation-accent-ink)] focus-visible:outline-offset-2'}>
+            {compact ? <>
+              <span className="yp-link-icon" data-brand={brand || (explore ? 'Explore' : home ? 'Yullo' : undefined)}>
+                {home ? <YulloMark className="w-full" alt="" /> : explore ? <Compass size={20} /> : glyph}
+              </span>
+              <span className="yp-link-label"><strong>{heading}</strong>{description !== heading && <small>{description}</small>}</span>
+              <ArrowUpRight size={17} aria-hidden="true" />
+            </> : glyph}
           </a>
         )
       })}
@@ -64,8 +68,9 @@ export function ProfileLinks({ links, enquiry }: { links: string[]; enquiry?: En
   )
 }
 
-function WhatsAppContact({ phone, message, enquiry, showNumber }: {
-  phone: string; message: string; enquiry?: Enquiry; showNumber: boolean
+function WhatsAppContact({ phone, message, enquiry, showNumber, compact, label }: {
+  label?: string
+  phone: string; message: string; enquiry?: Enquiry; showNumber: boolean; compact?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const pending = useRef<AbortController | null>(null)
@@ -99,7 +104,7 @@ function WhatsAppContact({ phone, message, enquiry, showNumber }: {
       dialog.current?.showModal()
     }} className="inline-flex min-h-11 max-w-full flex-wrap items-center justify-center gap-2 rounded-full border border-[var(--presentation-border)] bg-[var(--presentation-surface)] px-4 py-2 text-sm font-semibold text-[var(--presentation-text)] hover:border-[var(--presentation-accent-ink)]">
       <svg aria-hidden="true" width="19" height="19" fill="currentColor" viewBox={`0 0 ${icon[0]} ${icon[1]}`}><path d={String(icon[4])} /></svg>
-      Continue on WhatsApp {showNumber && <span className="text-xs">+{phone}</span>}
+      {label || (compact ? 'WhatsApp' : 'Continue on WhatsApp')} {showNumber && <span className="text-xs">+{phone}</span>}
     </button>
     <dialog ref={dialog} aria-label="WhatsApp enquiry" onClose={() => pending.current?.abort()}
       className="m-auto max-h-[90dvh] w-[min(92vw,24rem)] space-y-3 overflow-auto rounded-2xl border border-[var(--presentation-border)] bg-[var(--presentation-surface)] p-4 text-left text-sm text-[var(--presentation-text)] shadow-xl backdrop:bg-black/50 backdrop:backdrop-blur-sm">

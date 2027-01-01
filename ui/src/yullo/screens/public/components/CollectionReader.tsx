@@ -1,3 +1,4 @@
+import { MediaViewer } from './MediaViewer'
 import { ReaderPage } from './ReaderPage'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronLeft, ChevronRight, Minus, Plus, RotateCw, X } from 'lucide-react'
@@ -79,7 +80,8 @@ export function ReaderBook({ files, label, owner, featured, compact, attachmentP
   compact?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [open, setOpen] = useState(false)
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
+  const open = !!trigger
   const [page, setPage] = useState(1)
   const [count, setCount] = useState(files.length)
   const [rotation, setRotation] = useState(0)
@@ -118,18 +120,30 @@ export function ReaderBook({ files, label, owner, featured, compact, attachmentP
     load().catch(() => { if (!controller.signal.aborted) setError(true) })
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [href, open, ownerSource, pdf])
-  function openPage(number: number) {
-    setPage(number); setZoom(100); setRotation(0); setOpen(true); dialog.current?.showModal()
+  function openPage(number: number, button: HTMLButtonElement) {
+    setPage(number); setZoom(100); setRotation(0); setTrigger(button); dialog.current?.showModal()
   }
   const samplePages = featured && pdf && visualPublication.test(file.title + ' ' + label)
     ? [2, 3, 4].filter(number => number <= (file.pageCount || 1)) : []
   const readerTitle = thumbnail ? `Photo ${page}` : label === 'View full menu' ? 'Full menu' : label
   const button = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--presentation-border)] disabled:opacity-35'
+  const rotate = <button type="button" className={button + ' ml-auto shrink-0'} aria-label="Rotate page clockwise" title="Rotate 90° clockwise" onClick={() => setRotation(angle => (angle + 90) % 360)}><RotateCw size={18}/></button>
+  const content = error ? <p role="alert" className="flex-1 p-4">This page could not load.</p> : open && image ?
+    <ReaderPage key={href + rotation} rotation={rotation} href={href} image={image} page={page} pdf={pdf} title={file.title + ', page ' + page} zoom={zoom} onError={() => setError(true)} /> :
+    <p role="status" className="flex-1 p-4">Loading page…</p>
+  const tools = <footer className={pdf ? "flex flex-wrap items-center justify-between gap-2 p-2" : "yp-reader-tools"}>
+    {(pdf || count > 1) && <div className="flex items-center gap-1"><button className={button} disabled={page === 1} aria-label="Previous page" onClick={() => setPage(page - 1)}><ChevronLeft size={18}/></button>
+      <span aria-live="polite">{page} / {count}</span>
+      <button className={button} disabled={page >= count} aria-label="Next page" onClick={() => setPage(page + 1)}><ChevronRight size={18}/></button></div>}
+    {!pdf && rotate}
+    <div className="flex items-center gap-1"><button className={button} disabled={zoom <= 100} aria-label="Zoom out" onClick={() => setZoom(zoom - 50)}><Minus size={16}/></button>
+      <span>{zoom}%</span><button className={button} disabled={zoom >= 300} aria-label="Zoom in" onClick={() => setZoom(zoom + 50)}><Plus size={16}/></button></div>
+  </footer>
   return <div className={menuTitle ? 'dining-menu-card' : thumbnail ? 'dining-thumb' : attachmentPage ? 'mb-2 w-fit' : compact ? 'min-w-0 flex-1' : 'my-3 w-full max-w-[var(--presentation-content-width)]'}>
     <button type="button" aria-label={attachmentPage || thumbnail || menuTitle ? label : undefined} className={button + (attachmentPage
       ? ' relative h-16 w-16 overflow-hidden bg-[var(--presentation-surface)] focus-visible:outline focus-visible:outline-2' : featured
       ? ' group relative w-full overflow-hidden bg-[var(--presentation-surface)]'
-      : ' max-w-full gap-2 px-3 py-2 text-left')} onClick={() => openPage(attachmentPage || openingPage)}>
+      : ' max-w-full gap-2 px-3 py-2 text-left')} onClick={e => openPage(attachmentPage || openingPage, e.currentTarget)}>
       {menuTitle && <>
         <img alt="" loading="lazy" src={pageUrl(files[0], 1)} />
         <strong>{menuTitle}</strong><small>{files.length} {files.length === 1 ? 'page' : 'pages'}</small>
@@ -146,29 +160,25 @@ export function ReaderBook({ files, label, owner, featured, compact, attachmentP
       </span>}
     </button>
     {samplePages.length > 0 && <div className="mt-2 flex gap-2">
-      {samplePages.map(number => <button key={number} type="button" onClick={() => openPage(number)}
+      {samplePages.map(number => <button key={number} type="button" onClick={e => openPage(number, e.currentTarget)}
         aria-label={`Open ${label}, page ${number}`} className={button + ' min-w-0 flex-1 flex-col overflow-hidden'}>
         <img src={pageUrl(file, number)} alt="" loading="lazy" className="h-24 w-full object-cover" />
         <span className="py-1 text-xs">Page {number}</span>
       </button>)}
     </div>}
-    <dialog ref={dialog} aria-label={readerTitle} onClose={() => setOpen(false)}
+    {pdf ? <dialog ref={dialog} aria-label={readerTitle} onClose={() => setTrigger(null)}
       className="m-auto h-[90dvh] max-h-[96dvh] w-[min(92vw,900px)] max-w-[96vw] rounded-xl border border-[var(--presentation-border)] bg-[var(--presentation-surface)] p-0 text-[var(--presentation-text)] backdrop:bg-black/70">
       <div className="flex h-full flex-col">
         <header className="flex items-center justify-between gap-3 px-3 py-2"><strong className="min-w-0 break-words">{readerTitle}</strong>
-          <button type="button" className={button + ' ml-auto shrink-0'} aria-label="Rotate page clockwise" title="Rotate 90° clockwise" onClick={() => setRotation(angle => (angle + 90) % 360)}><RotateCw size={18}/></button>
+          {rotate}
           <button className={button} aria-label="Close reader" onClick={() => dialog.current?.close()}><X size={18}/></button></header>
-        {error ? <p role="alert" className="flex-1 p-4">This page could not load.</p> : open && image ?
-          <ReaderPage key={href + rotation} rotation={rotation} href={href} image={image} page={page} pdf={pdf} title={file.title + ', page ' + page} zoom={zoom} onError={() => setError(true)} /> :
-          <p role="status" className="flex-1 p-4">Loading page…</p>}
-        <footer className="flex flex-wrap items-center justify-between gap-2 p-2">
-          <div className="flex items-center gap-1"><button className={button} disabled={page === 1} aria-label="Previous page" onClick={() => setPage(page - 1)}><ChevronLeft size={18}/></button>
-            <span aria-live="polite">{page} / {count}</span>
-            <button className={button} disabled={page >= count} aria-label="Next page" onClick={() => setPage(page + 1)}><ChevronRight size={18}/></button></div>
-          <div className="flex items-center gap-1"><button className={button} disabled={zoom <= 100} aria-label="Zoom out" onClick={() => setZoom(zoom - 50)}><Minus size={16}/></button>
-            <span>{zoom}%</span><button className={button} disabled={zoom >= 300} aria-label="Zoom in" onClick={() => setZoom(zoom + 50)}><Plus size={16}/></button></div>
-        </footer>
+        {content}
+        {tools}
       </div>
-    </dialog>
+    </dialog> : trigger && <MediaViewer trigger={trigger} label={readerTitle} title={resourceTitle(file.title) || readerTitle}
+      image={error ? undefined : image} closeLabel="Close reader" onClose={() => setTrigger(null)}>
+      {content}
+      {tools}
+    </MediaViewer>}
   </div>
 }

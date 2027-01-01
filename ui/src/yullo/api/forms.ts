@@ -3,6 +3,7 @@ import type { SpaceType, QuickSpaceContext, SubspaceFields } from './spaces';
 import type { SpacePresentationConfig } from '../screens/appearance/presentation/schema';
 
 export interface IdentityFormResponse {
+  profile_link_labels?: Record<string, string>;
   explore_discovery?: boolean;
   space_type?: SpaceType;
   type_label?: string | null;
@@ -30,6 +31,7 @@ export interface IdentityFormResponse {
 }
 
 export interface IdentityFormUpdate {
+  profile_link_labels?: Record<string, string>;
   generate_missing_category?: boolean;
   category_source?: 'owner' | 'aura' | null;
   explore_discovery?: boolean;

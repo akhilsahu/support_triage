@@ -1,0 +1,89 @@
+.yp-editor {
+  --edit-gap: clamp(16px, 2.4vw, 26px);
+  --edit-line: var(--presentation-border);
+  width: min(820px, 95vw); max-width: 100%; max-height: 92dvh; margin: auto;
+  border-radius: 26px; padding: 0; border: 1px solid var(--edit-line); overflow: auto;
+  color: var(--presentation-text); background: var(--presentation-surface); text-align: start;
+  font-family: var(--font-satoshi, 'Instrument Sans', sans-serif);
+  box-shadow: 0 18px 100px #0005; overscroll-behavior: contain;
+}
+.yp-editor::backdrop { background: #06060ccc; backdrop-filter: blur(7px); }
+.yp-editor > header, .yp-editor > footer {
+  display: flex; gap: 10px; align-items: center; justify-content: space-between;
+  padding: 16px var(--edit-gap); background: var(--presentation-surface); z-index: 2;
+}
+.yp-editor > header { padding-bottom: 8px; }
+.yp-editor > header > div { min-width: 0; overflow-wrap: anywhere; }
+.yp-editor > header small { color: var(--presentation-accent-ink); font-size: 13px; font-weight: 750; }
+.yp-editor > header h2 { font-size: 29px; font-weight: 900; line-height: 1.1; letter-spacing: -.05em; }
+.yp-editor > header button, .ype-select button, .ype-tabs button, .yp-editor footer button, .yp-editor a {
+  display: inline-flex; justify-content: center; align-items: center; gap: 7px;
+  font-size: 14px; font-weight: 800; min-height: 42px; letter-spacing: -.015em;
+}
+.yp-editor > header button { flex: none; width: 42px; border-radius: 50%; border: 1px solid var(--edit-line); }
+.yp-editor > p, .yp-editor > a { padding: var(--edit-gap); }
+.yp-editor > p[role=alert] { background: var(--presentation-accent-soft); color: var(--presentation-accent-ink); }
+.ype-body {
+  padding: 12px var(--edit-gap) var(--edit-gap); display: grid; gap: var(--edit-gap);
+  grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); align-items: start;
+}
+.ype-preview {
+  overflow: hidden; position: sticky; top: 14px; width: 100%; min-width: 0;
+  background: var(--presentation-canvas); border-radius: 20px; border: 1px solid var(--edit-line);
+}
+.ype-photo { position: relative; height: clamp(185px, 33dvh, 306px); background: #272330; isolation: isolate; }
+.ype-photo img, .ype-photo::after { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
+.ype-photo::after { content: ''; background: linear-gradient(#05050959,transparent 40%,#05050977); }
+.ype-photo small {
+  position: absolute; top: 14px; left: 14px; padding: 5px 10px; font-size: 11px; font-weight: 800;
+  background: #0b0b0dcc; color: white; border: 1px solid #fff4; border-radius: 30px;
+}
+.ype-photo b {
+  position: absolute; bottom: 20px; left: 35px; max-width: calc(100% - 56px); transform: rotate(-3deg);
+  padding: 8px 12px; color: var(--presentation-accent-contrast); background: var(--presentation-accent);
+  border-radius: 12px 12px 12px 2px; box-shadow: 2px 2px #080809; font-size: 15px;
+  letter-spacing: -.03em; font-weight: 850; overflow-wrap: anywhere;
+}
+.ype-photo b::before { content: ''; position: absolute; left: -19px; top: calc(50% - 5px); width: 10px; height: 10px; border-radius: 50%; background: inherit; box-shadow: 0 0 0 4px #fff7; }
+.ype-photo i { display: grid; place-items: center; position: absolute; inset: 0; margin: auto; width: 50px; height: 50px; border-radius: 50%; color: white; border: 1px solid #fff7; background: #0008; }
+.ype-preview > div:last-child { padding: 18px; overflow-wrap: anywhere; }
+.ype-preview strong, .ype-preview p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.ype-preview strong { font-size: 24px; font-weight: 900; letter-spacing: -.045em; line-height: 1.1; }
+.ype-preview p { margin-top: 10px; color: var(--presentation-muted); font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.yp-editor fieldset, .yp-editor label { display: grid; min-width: 0; gap: 14px; }
+.yp-editor label { gap: 6px; font-size: 13px; font-weight: 750; overflow-wrap: anywhere; }
+.yp-editor fieldset small { font-size: 12px; font-weight: 500; color: var(--presentation-muted); line-height: 1.4; }
+.ype-tabs { display: grid; grid-template-columns: 1.5fr 1fr; padding: 4px; background: var(--presentation-canvas); border: 1px solid var(--edit-line); border-radius: 16px; }
+.ype-tabs button { border-radius: 12px; color: var(--presentation-muted); }
+.ype-tabs button[aria-pressed=true], .yp-editor footer button { color: var(--presentation-accent-contrast); background: var(--presentation-accent); }
+.ype-select { display: flex; gap: 8px; align-items: end; }
+.ype-select label { flex: 1; }
+.ype-select button { padding-inline: 12px; min-height: 46px; border-radius: 13px; color: var(--presentation-accent-ink); background: var(--presentation-accent-soft); }
+.yp-editor :is(input,textarea,select) {
+  min-width: 0; width: 100%; min-height: 46px; font-size: 16px; line-height: 1.4; font-weight: 500;
+  padding: 10px 13px; border-radius: 13px; border: 1px solid var(--edit-line);
+  color: var(--presentation-text); background: var(--presentation-canvas);
+}
+.yp-editor textarea { resize: vertical; }
+.yp-editor :is(input,textarea,select):focus, .yp-editor :is(button,a):focus-visible {
+  outline: 2px solid var(--presentation-accent-ink); outline-offset: 2px;
+}
+.yp-editor button:disabled { opacity: .55; cursor: not-allowed; }
+.yp-editor > footer { position: sticky; bottom: 0; border-top: 1px solid var(--edit-line); flex-wrap: wrap; }
+.yp-editor footer button { min-height: 46px; padding: 10px 20px; border-radius: 40px; margin-inline-start: auto; font-size: 15px; }
+.yp-editor a { color: var(--presentation-muted); }
+.yp-editor a:hover { color: var(--presentation-text); text-decoration: underline; }
+@media (max-width: 680px) {
+  .yp-editor { --edit-gap: 14px; border-radius: 20px; max-height: 95dvh; }
+  .yp-editor > header h2 { font-size: 24px; }
+  .ype-body { grid-template-columns: minmax(0,1fr); }
+  .ype-preview { position: static; display: grid; grid-template-columns: 32% 1fr; align-items: center; border-radius: 14px; }
+  .ype-photo { height: 100%; min-height: 84px; }
+  .ype-photo small, .ype-photo b { display: none; }
+  .ype-preview > div:last-child { padding: 10px 12px; }
+  .ype-preview strong { font-size: 17px; -webkit-line-clamp: 2; }
+  .ype-preview p { font-size: 12px; margin-top: 4px; -webkit-line-clamp: 2; }
+  .yp-editor > footer { padding-block: 9px; gap: 4px; }
+  .yp-editor footer button, .yp-editor a, .ype-tabs button { font-size: 13px; gap: 4px; }
+  .yp-editor footer button { padding-inline: 12px; }
+}

@@ -129,6 +129,7 @@ export function PublicLinkPreview({
     subspaceCards: space.subspaceCards,
     recentPosts: space.recentPosts,
     socialLinks: space.socialLinks,
+    profileLinkLabels: space.profileLinkLabels,
     upcomingEvents: space.upcomingEvents,
     pageDetails: space.pageDetails,
     subspaceFields: space.subspaceFields,

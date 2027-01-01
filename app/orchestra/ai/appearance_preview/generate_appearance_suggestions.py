@@ -242,7 +242,7 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
             # can omit newer display controls, so retain their current values too.
             current = SpacePresentationConfig.model_validate(payload["currentConfig"])
             retained = {name: getattr(current, name) for name in (
-                "custom_sections", "reply_style", "chat_style", "profile_cover_mode", "profile_action",
+                "custom_sections", "reply_style", "chat_style", "profile_cover_mode", "profile_action", "profile_reel",
                 "profile_image_position", "reviews_enabled", "dynamic_posts", "show_subspaces",
                 "canvas_pattern", "keep_design", "keep_sections", "artwork_source", "manual_section_order",
             )}
@@ -610,6 +610,7 @@ async def rebuild_space_layout(
             "chat_style": current.chat_style,
             "profile_cover_mode": current.profile_cover_mode,
             "profile_action": current.profile_action,
+            "profile_reel": current.profile_reel,
             "profile_image_position": current.profile_image_position,
             "show_subspaces": current.show_subspaces, "canvas_pattern": current.canvas_pattern,
             "keep_design": False, "keep_sections": current.keep_sections, "artwork_source": current.artwork_source,

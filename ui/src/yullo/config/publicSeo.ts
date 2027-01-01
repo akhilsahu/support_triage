@@ -1,4 +1,4 @@
-import { guideLinks, profileGuidePath, yulloExplore, yulloOrigin, yulloPublicPages, type YulloPublicPage } from './publicPages'
+import { guideLinks, profileGuidePath, yulloExplore, yulloOrigin, yulloPublicPages, yulloSocialProfiles, type YulloPublicPage } from './publicPages'
 
 type PageKey = 'home' | 'explore' | 'profile-guides' | YulloPublicPage
 
@@ -13,6 +13,9 @@ const titles: Record<PageKey, string> = {
   'service-pricing': 'How to Set Custom Prices for Service Packages | Yullo',
   'event-details': 'Event Page Setup with Fees and Custom Fields | Yullo',
   'chat-with-your-data': 'Chat with Your Own Data from PDFs, Links and FAQs | Yullo',
+  'student-portfolio': 'Student Portfolio Example for a Group Project | Yullo',
+  'photography-portfolio': 'Photography Portfolio Example with Packages and Prices | Yullo',
+  'travel-itinerary': 'How to Share an Itinerary and Trip Budget | Yullo',
   about: 'How Yullo Works | Interactive Profiles and Portfolios',
   manifesto: 'The Yullo Manifesto | Why We Built Yullo',
   contact: 'Contact Yullo | Help, Feedback and Partnerships',
@@ -35,8 +38,9 @@ function pageMeta(key: PageKey) {
   const structuredData = {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'Organization', '@id': organization, name: 'Yullo', url: `${yulloOrigin}/`, logo: `${yulloOrigin}/yullo/apple-touch-icon.png`, sameAs: ['https://www.instagram.com/yulloco/'] },
-      { '@type': 'WebSite', '@id': website, name: 'Yullo', url: `${yulloOrigin}/`, publisher: { '@id': organization } },
+      { '@type': 'Organization', '@id': organization, name: 'Yullo', url: `${yulloOrigin}/`,
+        logo: `${yulloOrigin}/yullo/apple-touch-icon.png`, sameAs: Object.values(yulloSocialProfiles) },
+      { '@type': 'WebSite', '@id': website, name: 'Yullo', alternateName: 'yullo.co', url: `${yulloOrigin}/`, publisher: { '@id': organization } },
       { '@type': type, '@id': `${canonical}#webpage`, url: canonical, name: title, description, isPartOf: { '@id': website } },
     ],
   }

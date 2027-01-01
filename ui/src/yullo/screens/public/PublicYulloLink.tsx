@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { auraProvider } from '../../services/aura'
 import { PublicSpace } from '../../services/aura/types'
+import { RefreshPublicProfile } from './components/profileEditing'
 import { PublicSpaceExperience } from './PublicSpaceExperience'
 
 export type AuraViewState = 'loading' | 'empty' | 'transitioning' | 'conversation' | 'not-found'
@@ -102,5 +103,13 @@ export function PublicYulloLink({ initialSpace = null, unavailable = false }: { 
     )
   }
 
-  return <PublicSpaceExperience key={space.id || space.handle} space={{ ...space, sharePath: space.isSubspace ? publicHandle : space.handle }} openHistory={search.get('history') === '1'} />
+  // Refresh from the public projection so a private editor response never enters the visitor view.
+  async function refreshProfile(previous: PublicSpace) {
+    const next = await auraProvider.getPublicSpace(previous.handle)
+    if (!next || next.id !== previous.id) throw new Error('Profile unavailable')
+    setSpace(current => current?.id === next.id ? next : current)
+  }
+  return <RefreshPublicProfile.Provider value={refreshProfile}>
+    <PublicSpaceExperience key={space.id || space.handle} space={{ ...space, sharePath: space.isSubspace ? publicHandle : space.handle }} openHistory={search.get('history') === '1'} />
+  </RefreshPublicProfile.Provider>
 }

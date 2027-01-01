@@ -93,6 +93,12 @@ async def public_profile_links(db, space_id, identity):
     return list(result.values())
 
 
+def public_link_labels(identity, links):
+    # A removed or private destination must not leak via its old label.
+    labels = identity.get("profile_link_labels") or {}
+    return {url: labels[url] for url in links if url in labels}
+
+
 def _action_link(entity, payload):
     label, url = payload.get("label"), payload.get("destination_url")
     if not isinstance(label, str) or not label.strip() or not isinstance(url, str):

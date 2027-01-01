@@ -1,5 +1,10 @@
 // Keep the public copy available to both React and the HTML build, without browser imports.
 export const yulloOrigin = 'https://yullo.co'
+export const yulloSocialProfiles = {
+  Instagram: 'https://www.instagram.com/yulloco/',
+  LinkedIn: 'https://www.linkedin.com/company/yullo-co/',
+  X: 'https://x.com/yulloco',
+} as const
 
 export const yulloHome = {
   heroLead: 'A world of things',
@@ -100,6 +105,68 @@ const guides = {
       { title: 'Try two questions before sharing', body: 'Wait for processing to finish and review the extracted details. Ask a question with a known answer, then ask about a detail you left out. If the answer is wrong or too confident, check for conflicting sources, correct the information and ask again.' },
     ],
   },
+  'student-portfolio': {
+    label: 'Student portfolios',
+    title: 'How to show your part of a group project in a student portfolio',
+    description: 'Use a short project summary, a decision you made and one piece of evidence to show a recruiter exactly what you contributed. Includes a worked example.',
+    demo: { id: 'student', label: 'Try “Which part did Mira build?” on a sample student profile' },
+    example: {
+      title: 'Campus lost and found · sample portfolio entry',
+      rows: [
+        ['Team project', 'Three of us built a board where students can report lost items.'],
+        ['My part', 'I designed the search screen and wrote the filters. My teammates built sign-in and the listing form.'],
+        ['One decision', 'People remembered the building but rarely the room. I made room number optional.'],
+        ['Evidence', 'A 20-second screen recording of a search with only a building selected.'],
+        ['Still to do', 'We tested with sample listings. We haven’t launched on campus yet.'],
+      ],
+    },
+    sections: [
+      { title: 'Write the two sentences a recruiter needs', body: 'Start with “Our team built ___ for ___.” Follow it with “I owned ___ and chose ___ because ___.” If you worked on the same screen as a classmate, name the part you each handled. Research, writing and testing count too.' },
+      { title: 'Pick one thing someone can check', body: 'Open More options in your Yullo Space and add a project. Pair the summary with a screenshot, a public demo or a short write-up. Point to the exact screen or section that shows your decision. Remove student IDs and get permission before sharing team materials.' },
+      { title: 'Try a practice interview', body: 'Add your project notes to Knowledge. Ask “What did you personally build?” and “Has anyone used it yet?” If the project is a prototype, say so. Check the published link while signed out before you put it on your CV.' },
+    ],
+  },
+  'photography-portfolio': {
+    label: 'Photography portfolios',
+    title: 'How to build a photography portfolio that helps clients choose a shoot',
+    description: 'Pair a photo series with a sample brief, package details and an enquiry message you can copy. See what to include before you send a client your link.',
+    demo: { id: 'studio', label: 'Ask a sample London studio what a shoot for four costs' },
+    example: {
+      title: 'Graduation portraits in Pune · fictional client brief',
+      rows: [
+        ['Client request', 'Three friends want individual portraits and a group picture in one session.'],
+        ['Portfolio sequence', 'Open with the group, show one solo portrait, then a candid frame between poses.'],
+        ['Sample quote', '₹6,000 total for three people at one location for an hour.'],
+        ['Delivery', 'Three edited portraits each plus three group photos. Twelve digital files within ten days.'],
+        ['Extra costs', 'Venue fees are separate. Confirm permission to shoot before booking.'],
+      ],
+    },
+    sections: [
+      { title: 'Build a small gallery around one request', body: 'Pick a session you have permission to publish. Show the range a client would receive from that one shoot. Caption each image with the brief and how you handled it. If the session was staged for practice, label it as a sample.' },
+      { title: 'Put the package beside the work', body: 'Add a Service to your Yullo Space. Include the session length, group limit, price unit and delivery date. Link to the matching gallery. For a quote-based shoot, explain which details affect the price and leave the fixed price blank.' },
+      { title: 'Give clients a message they can copy', body: '“We’re looking for ___ photos in ___ on ___. There will be ___ people and we need the files by ___. What would the total be, including travel?” Add your preferred contact link. Ask a friend to find the total for one extra person and clarify anything they had to guess.' },
+    ],
+  },
+  'travel-itinerary': {
+    label: 'Travel itineraries',
+    title: 'How to share a trip itinerary with photos and a day-by-day budget',
+    description: 'Turn a camera roll into a travel page friends can use. Copy a three-day Jaipur itinerary format with photo captions, shared costs and a route summary.',
+    demo: { id: 'traveller', label: 'Try “What was Kai’s itinerary?” on a sample trip to Milos' },
+    example: {
+      title: 'Three days in Jaipur · fictional trip diary for two',
+      rows: [
+        ['Day 1 · Old City', 'Morning walk near Hawa Mahal. Caption the street photo with the time of day. Shared expenses ₹1,200.'],
+        ['Day 2 · Amer', 'Fort visit, then lunch on the way back. Put the courtyard photo beside the route. Shared expenses ₹2,400.'],
+        ['Day 3 · Markets', 'A short market walk before the train. Shared expenses ₹800.'],
+        ['Per person', '₹4,400 divided by two comes to ₹2,200 each for local travel, food and entry. Hotel, train and shopping excluded.'],
+      ],
+    },
+    sections: [
+      { title: 'Start with the photo friends ask about', body: 'Pick one image per day. Use the caption “Day ___ · Place ___ · Best moment ___ · What I’d change ___.” Give the place a searchable name so a friend can find it again. Keep booking codes, room numbers and live whereabouts private.' },
+      { title: 'Explain what the trip cost', body: 'Write down the travel month, group size and currency. Add up costs paid for the group, divide by the number of travellers sharing them and add individual costs separately. Mark estimates and link to official sources for current fees or hours.' },
+      { title: 'Make the route easy to reuse', body: 'Put the diary in a project on Yullo and add your day-by-day notes to Knowledge. Ask “Which day was the fort?” and “Does the budget include trains?” Check both answers against your notes, then share the published project link with your group.' },
+    ],
+  },
 } as const
 
 export const guideLinks = (Object.keys(guides) as (keyof typeof guides)[]).map(key => ({
@@ -114,7 +181,7 @@ export const yulloPublicPages = {
   about: {
     title: 'What can you do with a Yullo profile?',
     label: 'About Yullo',
-    description: 'Yullo gives you one link for your bio, portfolio or résumé. Visitors can ask Aura, your AI assistant, about the work you choose to share.',
+    description: 'Yullo is a social network where people can ask about the stories, projects and interests you share. Give them one profile link in your bio, portfolio or résumé.',
     sections: [
       { title: 'Give followers a way back to an old post', body: 'Someone remembers the rain on your mountain ride but can’t remember the route. Add your ride notes and the original post to your profile so they can ask, “Where was that waterfall?”' },
       { title: 'Show what you did on a team project', body: 'Add a project to your portfolio and describe the part you built. Put your Yullo link on your résumé so a recruiter can ask, “Which parts did you design yourself?”' },

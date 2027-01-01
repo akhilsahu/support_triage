@@ -40,6 +40,14 @@ class OfferingPayload(PriceFields):
     description: Optional[str] = Field(None, max_length=4000)
     duration_minutes: Optional[int] = Field(None, gt=0)
 
+class ProductPayload(PriceFields):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    kind: Literal["product"]
+    name: str = Field(min_length=1, max_length=200)
+    category: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(None, max_length=4000)
+    price_amount: str | None = Field(None, pattern=r'^\d{1,10}(\.\d{1,2})?$')
+
 class LocationPayload(BaseEntityPayload):
     name: str = Field(..., min_length=1, max_length=200)
     address: str = Field("", max_length=1000)
@@ -179,6 +187,7 @@ class ActionPayload(BaseEntityPayload):
 
 PAYLOAD_SCHEMAS = {
     ('offering', 1): OfferingPayload,
+    ('offering', 2): ProductPayload,
     ('location', 1): LocationPayload,
     ('portfolio_item', 1): PortfolioItemPayload,
     ('contact_channel', 1): ContactChannelPayload,
@@ -246,6 +255,17 @@ def public_entity_summary(entity: YulloSpaceEntity) -> dict[str, Any]:
     payload = project_public_entity_payload(entity)
     description = payload.get("description") or payload.get("summary") or payload.get("bio")
     meta = payload.get("short_metadata") or payload.get("meta") or payload.get("subtitle")
+    if entity.entity_type == "offering" and payload.get("kind") == "product":
+        direct = project_public_entity_payload(entity, direct_only=True)
+        category = direct.get("category") or ""
+        price = ""
+        if direct.get("price_amount") is not None and direct.get("currency"):
+            price = f"{direct['currency']} {direct['price_amount']}"
+            # Reserve space for the complete price in the 100-character preview.
+            available = 100 - len(price) - len(" · ")
+            if len(category) > available:
+                category = category[:available - 1].rstrip() + "…"
+        meta = " · ".join(filter(None, (category, price)))
     if entity.entity_type == "location" and not description:
         description = payload.get("address")
     if entity.entity_type == "event" and not meta:

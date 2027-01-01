@@ -122,6 +122,18 @@ export default function Dashboard({load}: {load: LoadReport}) {
         <div>Avg. visible time<strong>{total ? duration(total.seconds) : '—'}</strong></div>
         <div>Active · last 5 min<strong>{number(report.active)}</strong></div>
       </section>
+      {report.channels?.length ? <section>
+        <h2>Where visitors came from<small>First 30 minutes per tab</small></h2>
+        <p>Each tab uses its first referrer in this date range. Apps can hide the referrer.</p>
+        <div className="traffic-scroll"><table aria-label="Activity by first referring site">
+          <thead><tr><th>Source</th><th>Tabs</th><th>Opened profile guides</th><th>Opened sign-in page</th><th>Signed in</th></tr></thead>
+          <tbody>{report.channels.map(row => <tr key={row.label}>
+            <td>{row.label}</td><td>{number(row.tabs)}</td><td>{number(row.guides)}</td>
+            <td>{number(row.auth_pages)}</td><td>{number(row.logins)}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <p>Each column counts tabs independently. Signed in counts tabs that started signed out and later showed a signed-in visit. This includes returning users.</p>
+      </section> : null}
       {report.sessions && <section aria-label="Visitor sessions">
         <h2>Visitor sessions<small>Start time (UTC) · Elapsed time · Page views</small></h2>
         <p>Grouped by tab within this date range. A new session starts after 30 minutes away or an account change.</p>

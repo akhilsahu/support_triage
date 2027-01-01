@@ -62,7 +62,9 @@ function PostThread({ space, selection }: { space: PublicSpace; selection: { quo
     if (content.current) content.current.scrollTop = content.current.scrollHeight
   }, [chat.messages, chat.isTyping])
   const prefix = quote ? `“${quote}”\n\n` : ''
-  return <ReaderChat.Provider value={{ preview: space.ownerPreview, busy: chat.isSending, send: chat.sendMessage }}>
+  return <ReaderChat.Provider value={{ preview: space.ownerPreview,
+    profile: { handle: space.handle, displayName: space.displayName, avatar: space.avatarUrl },
+    busy: chat.isSending, send: chat.sendMessage }}>
     <div ref={content} className="min-h-0 overflow-y-auto overscroll-contain">
       {chat.messages.length > 0 && <MessageList space={space} messages={chat.messages} isTyping={chat.isTyping} onRetry={chat.retryLastMessage} />}
     </div>

@@ -1,3 +1,4 @@
+import { GalleryViewer } from '../../../screens/public/components/GalleryViewer'
 import { PhotoQuestion } from '../../../screens/public/components/PhotoQuestion'
 import { useQuery } from '@tanstack/react-query'
 import { API_CONFIG } from '../../../../config/api'
@@ -27,8 +28,9 @@ export function ChatSourceImage({ spaceId, imageId }: { spaceId: string; imageId
   const pdfPage = query.data.pdfPage
   const label = pdfPage ? `Open PDF at page ${pdfPage}` : query.data.linkKind === 'item' ? 'View details' : host ? `Visit ${host}` : 'View source'
   return <figure className="flex h-full min-w-0 flex-col overflow-hidden rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] bg-[var(--presentation-surface)]">
-    <div className={pdfPage ? 'w-full overflow-hidden p-2' : 'aspect-[4/3] w-full overflow-hidden p-2 [&>img]:h-full [&>img]:max-h-full'}>
+    <div className={pdfPage ? 'w-full overflow-hidden p-2' : 'relative aspect-[4/3] w-full overflow-hidden p-2 [&>img]:h-full [&>img]:max-h-full'}>
       <SourceImage src={query.data.url} alt={query.data.title || query.data.caption} />
+      {!pdfPage && safeUrl(query.data.url) && <GalleryViewer src={query.data.url} title={query.data.title || query.data.caption} />}
     </div>
     <figcaption className="flex flex-1 flex-col p-3 text-sm text-[var(--presentation-muted)]">
       {query.data.title && <h4 className="mb-1 line-clamp-2 font-semibold text-[var(--presentation-text)]">{query.data.title}</h4>}

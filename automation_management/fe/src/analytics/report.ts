@@ -9,7 +9,8 @@ export type VisitSession = {
     device?: string; browser?: string; platform?: string
   }[]
 }
-export type Report = { sessions?: VisitSession[]; has_more_sessions?: boolean; active: number; total?: Page[]; pages?: Page[]; countries?: (Metric & { visitors?: number; city?: string | null })[] } & Partial<Record<
+type Channel = { label: string; tabs: number; guides: number; auth_pages: number; logins: number }
+export type Report = { channels?: Channel[]; sessions?: VisitSession[]; has_more_sessions?: boolean; active: number; total?: Page[]; pages?: Page[]; countries?: (Metric & { visitors?: number; city?: string | null })[] } & Partial<Record<
   'days' | 'cities' | 'sources' | 'devices' | 'browsers' | 'systems' | 'journeys', Metric[]
 >>
 export type LoadReport = (start: string, end: string, signal: AbortSignal, sessionPage: number) => Promise<Report>

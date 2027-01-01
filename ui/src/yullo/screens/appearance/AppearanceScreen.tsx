@@ -676,6 +676,7 @@ export function AppearanceScreen({ studio = false }: { studio?: boolean }) {
       <main className="appearance-shell">
         <div ref={stage} className={`appearance-mode appearance-preview-mode ${mobileMode === 'preview' ? 'is-active' : ''}`} aria-hidden={isCompactLayout && mobileMode !== 'preview'} {...inactive('preview')}>
           <SectionEditorContext.Provider value={{
+            editProfile: studio ? config => history.apply({ ...config, presentationSource: 'owner' }) : undefined,
             tableSelection,
             sectionExamples: studio ? sectionExamples : undefined,
             bookingPreview: query.data.space.previewBookingLinks,

@@ -10,7 +10,7 @@
     { "src": "^/index\\.html$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "status": 308, "headers": { "Location": "/" } },
     { "src": "^/(?:yullo/?)?$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/src/yullo/pages/home.html" },
     { "src": "^/yullo/(explore|about|manifesto|contact|privacy|terms)/?$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/src/yullo/pages/$1.html" },
-    { "src": "^/yullo/features/(profile-guides|custom-spaces|service-pricing|event-details|chat-with-your-data)/?$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/src/yullo/pages/$1.html" },
+    { "src": "^/yullo/features/(profile-guides|custom-spaces|service-pricing|event-details|chat-with-your-data|student-portfolio|photography-portfolio|travel-itinerary)/?$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/src/yullo/pages/$1.html" },
     { "src": "^/(about|contact|privacy|terms)/?$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/src/yullo/pages/$1.html" },
     { "src": "^/what-we-do/?$", "has": [{ "type": "host", "value": "(?:.*\\.)?yullo\\.co" }], "dest": "/src/yullo/pages/manifesto.html" },
     { "handle": "filesystem" },

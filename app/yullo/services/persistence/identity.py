@@ -22,6 +22,7 @@ from app.yullo.services.spaces.handles import validate_handle_format_and_availab
 from app.yullo.services.spaces.creation import create_or_resolve_yullo_space
 from app.yullo.schemas.spaces import SpaceType, QuickSpaceContext, space_description_limit
 from app.yullo.services.spaces.hierarchy import lock_hierarchy, require_no_children, require_parent
+from app.yullo.services.entities.presentation import public_profile_links, public_link_labels
 from app.yullo.services.entities.service import create_owner_entity, update_entity
 from app.yullo.services.entities.contracts import EntityCommand, EntityPatch
 from app.yullo.services.persistence.common import finalize_space_mutation
@@ -148,6 +149,7 @@ async def get_identity(db: AsyncSession, space_id: uuid.UUID, user_id: uuid.UUID
         space_type=yullo_space.space_type,
         website=website,
         social_links=identity_settings.get("social_links", []),
+        profile_link_labels=identity_settings.get("profile_link_labels", {}),
         event_schedule_public=schedule.is_public if schedule else None,
         revision=expected_revision,
         status=yullo_space.lifecycle_status
@@ -195,6 +197,14 @@ async def update_identity(db: AsyncSession, space_id: uuid.UUID, user_id: uuid.U
     identity_settings = dict(settings.get("identity", {}))
     if data.social_links is not None:
         identity_settings["social_links"] = data.social_links
+    if data.profile_link_labels is not None or (data.social_links is not None and identity_settings.get("profile_link_labels")):
+        destinations = await public_profile_links(db, space_id, identity_settings)
+        if data.profile_link_labels is not None:
+            if not data.profile_link_labels.keys() <= set(destinations):
+                raise HTTPException(422, "Choose links already on this profile")
+            identity_settings["profile_link_labels"] = data.profile_link_labels
+        else:
+            identity_settings["profile_link_labels"] = public_link_labels(identity_settings, destinations)
     if data.event_schedule_public is not None:
         schedule = await _owner_schedule(db, space_id) if yullo_space.space_type == "event" and yullo_space.parent_space_id else None
         if not schedule:

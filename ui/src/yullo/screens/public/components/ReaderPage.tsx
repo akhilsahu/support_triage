@@ -2,7 +2,12 @@ import { createContext, useContext, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import type { ReaderSelection } from '../../../services/aura/types'
 
-export const ReaderChat = createContext<{ busy: boolean; preview?: boolean; send: (question: string, selection: ReaderSelection) => void } | null>(null)
+export const ReaderChat = createContext<{
+  profile?: { handle: string; displayName: string; avatar?: string | null }
+  busy: boolean
+  preview?: boolean
+  send: (question: string, selection: ReaderSelection) => void
+} | null>(null)
 
 type Box = [number, number, number, number]
 type Drag = {id:number; x:number; y:number; left:number; top:number}
@@ -17,6 +22,7 @@ export function ReaderPage({ image, href, page, pdf, zoom, rotation, title, onEr
   const [box, setBox] = useState<Box | null>(null)
   const [ratio, setRatio] = useState(1)
   const sideways = rotation === 90 || rotation === 270
+  const aspectRatio = sideways ? 1 / ratio : ratio
   const [question, setQuestion] = useState('')
   const busy = chat?.busy ?? true
   const url = new URL(href, window.location.origin)
@@ -48,8 +54,12 @@ export function ReaderPage({ image, href, page, pdf, zoom, rotation, title, onEr
       version: Number(url.searchParams.get('version') || 1) })
   }
   return <>
-    <div ref={view} tabIndex={0} aria-label="Document page" className="min-h-0 flex-1 overflow-auto overscroll-contain bg-black/10">
-      <div ref={frame} className="relative select-none" style={{width:zoom+'%',aspectRatio:sideways?1/ratio:ratio,cursor:select?'crosshair':zoom>100?'grab':undefined,touchAction:select||zoom>100?'none':'auto'}}
+    <div ref={view} tabIndex={0} aria-label="Document page" className="reader-viewport min-h-0 flex-1 overflow-auto overscroll-contain bg-black/10">
+      <div ref={frame} className="relative select-none" style={{
+        width: pdf ? `${zoom}%` : `min(${zoom}%, ${zoom * aspectRatio}cqh)`,
+        aspectRatio, cursor: select ? 'crosshair' : zoom > 100 ? 'grab' : undefined,
+        touchAction: select || zoom > 100 ? 'none' : 'auto',
+      }}
         onPointerDown={e=>{
           if ((!select && zoom<=100)||busy||!e.isPrimary||e.button!==0) return
           const [x,y]=select?point(e.clientX,e.clientY):[e.clientX,e.clientY]

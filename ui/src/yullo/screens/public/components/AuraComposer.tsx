@@ -32,7 +32,7 @@ export function AuraComposer({ onSend, disabled, photos = [], placeholder = 'Ask
   }
 
   return (
-    <div className="relative mx-auto w-full max-w-[820px]">
+    <div className="chat-compose-wrapper relative mx-auto w-full max-w-[820px]">
       {photos.length > 1 && <dialog ref={picker} aria-label="Choose a photo" className="m-auto w-[min(94vw,28rem)] max-h-[90dvh] rounded-2xl bg-[var(--presentation-surface)] p-4 text-[var(--presentation-text)] backdrop:bg-black/60">
         <h2 className="font-semibold">Which photo should Aura look at?</h2>
         <p className="my-3 break-words text-sm text-[var(--presentation-muted)]">{input}</p>

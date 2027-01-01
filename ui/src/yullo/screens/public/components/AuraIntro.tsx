@@ -214,7 +214,7 @@ function DiningSection({ items, type, title, align, space, separateMenus, menuLi
         const destination = item.key === 'dining:menu' || item.key === 'dining:book'
         return <div key={item.key} className={`dining-detail ${menuLink && !editor ? 'relative' : ''}`}>
         {menuPages.length ? <ReaderBook key={menuPages[0]} files={files(menuPages, item.title)}
-          label={'Read ' + item.title.toLowerCase()} compact /> : !gallery && <SectionItemImage item={item} sectionType={type} imageFrame="aspect-[4/3] max-h-[132px] w-full" />}
+          label={'Read ' + item.title.toLowerCase()} compact /> : !gallery && <SectionItemImage linked={!!menuLink} item={item} sectionType={type} imageFrame="aspect-[4/3] max-h-[132px] w-full" />}
         <div className="flex items-center justify-between gap-1">
           <InlineEditableText as="h4" value={item.title} ariaLabel={`${type} title`}
             onSave={value => editor?.updateSectionItem?.(type, item.key, { title: value })} />
@@ -641,6 +641,9 @@ function MockProducts({
   if (items && items.length > 0) {
     const isGrid = variant === 'grid_2col' || variant === 'grid_3col'
     const plotCards = items.every(item => item.key.startsWith('plot:'))
+    const leadPhoto = sectionType === 'products' && !plotCards && variant === 'grid_2col'
+      && (items.length === 3 || items.length === 4) && items[0].imageUrl && items.slice(1).every(item => !item.imageUrl)
+    const leadRows = items.length === 4 ? 'sm:row-span-3' : 'sm:row-span-2'
     return (
       <PlaceholderSection title={title} sectionType={sectionType} align={align}>
         {isGrid ? (
@@ -648,18 +651,19 @@ function MockProducts({
             {items.map((item, i) => (
               <div
                 key={item.key || i}
-                className="group relative flex flex-col justify-between p-5 rounded-[var(--presentation-radius)] bg-[var(--presentation-surface)] border border-[var(--presentation-border)] shadow-xs hover:border-[var(--presentation-accent)] transition-all"
+                className={`group relative flex flex-col justify-between p-5 rounded-[var(--presentation-radius)] bg-[var(--presentation-surface)] border border-[var(--presentation-border)] shadow-xs hover:border-[var(--presentation-accent)] transition-all ${leadPhoto && i === 0 ? leadRows : ''}`}
               >
-                <SectionItemImage item={item} sectionType={sectionType} />
+                <SectionItemImage item={item} sectionType={sectionType}
+                  imageFrame={leadPhoto && i === 0 ? 'mb-4 h-56 w-full sm:h-48 sm:grow sm:[&>img]:absolute sm:[&>img]:inset-0' : undefined} />
                 <div hidden={plotCards && !item.meta} className="flex items-center justify-between gap-2 mb-3">
                   <span className="h-2.5 w-2.5 rounded-full bg-[var(--presentation-accent)] shrink-0" />
                   {item.meta && (
-                    <span className="text-xs text-[var(--presentation-muted)] font-mono">
+                    <span className="min-w-0 break-words text-xs text-[var(--presentation-muted)] font-mono">
                       {item.meta}
                     </span>
                   )}
                 </div>
-                <div className="flex-1">
+                <div className={leadPhoto && i === 0 ? 'flex-none' : 'flex-1'}>
                   {sectionEditor?.updateSectionItem ? (
                     <>
                       <InlineEditableText
@@ -702,6 +706,7 @@ function MockProducts({
                 <span className="mt-1 h-2 w-2 rounded-full bg-[var(--presentation-accent)] shrink-0" />
                 <SectionItemImage item={item} sectionType={sectionType} compact />
                 <div className="min-w-0 flex-1">
+                  {sectionType === 'products' && item.meta && <p className="mb-1 break-words text-xs font-semibold text-[var(--presentation-accent-ink)]">{item.meta}</p>}
                   {sectionEditor?.updateSectionItem ? (
                     <>
                       <InlineEditableText
@@ -929,9 +934,9 @@ export function AuraIntro({ enquiry, space, presentation, headerIdentity, heroAs
     local: ['identity', 'location', 'featured'],
   }
   const priority = presentation.manualSectionOrder ? [] : priorityByEmphasis[presentation.landingEmphasis] || []
-  const profileLinks = space.socialLinks?.length ? <ProfileLinks links={space.socialLinks} enquiry={enquiry} /> : null
   const interactive = !space.isSubspace && presentation.chatStyle === 'profile2'
     && presentation.sections.some(row => row.type === 'identity' && row.visible)
+  const profileLinks = space.socialLinks?.length ? <ProfileLinks links={space.socialLinks} labels={space.profileLinkLabels} enquiry={enquiry} compact={interactive} /> : null
   const manualSections = <CustomSections sections={presentation.customSections} space={space} />
   const recentPosts = presentation.dynamicPosts && !space.isSubspace && space.recentPosts?.length
     ? <RecentPosts posts={space.recentPosts} /> : null
@@ -999,117 +1004,130 @@ export function AuraIntro({ enquiry, space, presentation, headerIdentity, heroAs
     ? 'self-stretch w-full'
     : 'self-center mx-auto'
 
+  // Leave any sections the owner placed above the profile in their original order.
+  const identityIndex = interactive ? visibleSections.findIndex(row => row.type === 'identity') : -1
+  const renderedSections = visibleSections.map((section, index) => {
+    const renderSection = () => {
+      const previewSection = previewContent?.sections.find(s => s.type === section.type)
+      const items = previewSection?.items
+      const title = previewSection?.heading
+
+      if (section.type === 'identity') {
+        if (headerIdentity || interactive) return null
+        if (space.isSubspace) return <div key={section.type} ref={identityRef} className={`w-full ${sectionAlignSelf}`} style={{ maxWidth: 'var(--presentation-content-width)' }}><SubspaceLanding key={space.id || space.handle} space={space} presentation={presentation} artworkUrl={heroAssetUrl} artworkAlt={heroAssetAltText} /></div>
+        const hasSideImage = heroAssetUrl && presentation.hero.layout !== 'centered'
+        const profileCover = presentation.chatStyle === 'profile' && presentation.hero.layout === 'centered'
+        const artwork = heroAssetUrl && !profileCover ? <img src={heroAssetUrl} alt={heroAssetAltText} className="max-h-[min(440px,45vh)] w-auto max-w-full justify-self-center rounded-[var(--presentation-radius)] object-contain" /> : null
+        const identityAlign = hasSideImage
+          ? 'start'
+          : (isRight ? 'end' : (isLeft || isStretch ? 'start' : 'center'))
+
+        return (
+          <div
+            key={section.type}
+            ref={identityRef}
+            data-profile-hero=""
+            className={`w-full ${sectionAlignSelf} ${
+              hasSideImage
+                ? 'aura-intro-side-hero grid min-w-0 grid-cols-1 items-center gap-4'
+                : `flex flex-col gap-4 ${
+                    isRight
+                      ? 'items-end text-right'
+                      : isLeft || isStretch
+                      ? 'items-start text-left'
+                      : 'items-center justify-center'
+                  }`
+            }`}
+            style={{ maxWidth: 'var(--presentation-content-width)' }}
+          >
+            {presentation.hero.layout === 'image_left' && artwork}
+            <IdentityBlock space={space} align={identityAlign} density={presentation.visualDensity} emphasis={presentation.landingEmphasis} />
+            {presentation.hero.layout !== 'image_left' && artwork}
+          </div>
+        )
+      }
+      if (section.type === 'upcoming_events') return !space.isSubspace ? <UpcomingEvents key={section.type} onAsk={onSelectPrompt} events={space.upcomingEvents || []} /> : null
+      if (previewSection && items?.length && items.every(item => item.key.startsWith('dining:'))) {
+        const type = previewSection.type
+        return <Fragment key={type}>
+          {type === 'products' && diningMenu && (space.presentationConfig?.reader || space.readerResources?.length || !space.diningMedia?.[items[0].sourceChunks?.[0]?.sourceItemId || '']?.menus.all) && <CollectionReader space={space} />}
+          <PreviewSection type={type} source={sectionSource(items)} index={index}>
+            <DiningSection hasBookingCard={diningKeys.has('dining:book')} menuLinks={previewContent?.sections.flatMap(section =>
+              section.items.filter(item => item.key === 'dining:menu')) ?? []} space={space} separateMenus={diningMenu} title={title || type} type={type} items={items} align={contentLayout} />
+          </PreviewSection>
+        </Fragment>
+      }
+      if (section.type === 'services') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockServices title={title} items={items} sectionType="services" align={contentLayout} variant={section.variant} /></PreviewSection> : null
+      if (section.type === 'portfolio') {
+        const ids = presentation.galleryVideoIds ?? previewSection?.galleryVideoIds
+        const films = space.galleryVideos?.filter(film => !ids || ids.includes(film.id))
+        return (previewSection || films?.length) ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockPortfolio title={title} postReels={space.postReels} films={films} items={items} align={contentLayout} /></PreviewSection> : null
+      }
+      if (section.type === 'products' && diningMenu) return (
+        <Fragment key={section.type}>
+          <CollectionReader space={space} />
+          {previewSection && <PreviewSection type={section.type} source={sectionSource(items)} index={index}><MockProducts title={title} items={items} sectionType="products" align={contentLayout} variant={section.variant} /></PreviewSection>}
+        </Fragment>
+      )
+      if (section.type === 'products') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockProducts title={title} items={items} sectionType="products" align={contentLayout} variant={section.variant} /></PreviewSection> : null
+      if (section.type === 'location') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockLocation title={title} items={items} sectionType="location" align={contentLayout} /></PreviewSection> : null
+      if (section.type === 'featured') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockFeatured title={title} items={items} sectionType="featured" align={contentLayout} /></PreviewSection> : null
+      if (section.type === 'prompt_starters') return <PromptStarters key={section.type} prompts={space.isSubspace ? subspacePrompts(space) : prompts} onSelect={onSelectPrompt} align={space.isSubspace ? 'left' : contentLayout} />
+      return null
+    }
+    if (sectionEditor && editableTypes.includes(section.type)) {
+      const type = section.type as PreviewSectionType
+      const label = type === 'portfolio' ? 'Selected work' : type
+      const visibilityTip = section.visible ? 'Hide this section. You can unhide it later.' : 'Unhide this section to restore its content and build with AI.'
+      const buildTip = 'Build or rebuild this section with AI using your approved Space details. Review the draft before applying.'
+      const controls = <>
+        <div className="appearance-section-icons">
+          <button type="button" data-tooltip={visibilityTip} title={visibilityTip} onClick={() => {
+            setConfirmation({ action: section.visible ? 'hide' : 'unhide', label, confirm: () => sectionEditor.toggle(type) })
+          }} aria-label={`${section.visible ? 'Hide' : 'Unhide'} ${type}`}>{section.visible ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+          {section.visible && <button type="button" data-tooltip={buildTip} title={buildTip} aria-label={`Pull data for ${type} with AI`} disabled={sectionEditor.generating} onClick={() => {
+            setConfirmation({ action: 'build', label, confirm: () => sectionEditor.build(type) })
+          }}><RotateCw size={16} /></button>}
+        </div>
+        {section.visible && previewContent?.sections.find((item) => item.type === type)?.items.some((item) => item.source === 'example') && <span className="ml-auto text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--presentation-muted)] opacity-70">Example layout</span>}
+      </>
+      return <SectionHeadingControls.Provider key={type} value={controls}>
+        <div className={`appearance-editable-section ${sectionAlignSelf}`}>
+          {section.visible ? renderSection() : <PlaceholderSection title={label} align={contentLayout}><div className="appearance-hidden-section">Hidden · Unhide to restore this section</div></PlaceholderSection>}
+        </div>
+      </SectionHeadingControls.Provider>
+    }
+    if (section.type === 'identity') {
+      return <Fragment key={section.type}>
+        {renderSection()}
+        {interactive && <CollectionReader space={space} leading />}
+        {manualSections}
+        {recentPosts}
+      </Fragment>
+    }
+    return renderSection()
+  })
+  const trailingSections = <>
+      {presentation.showSubspaces && !space.isSubspace && !!space.subspaceCards?.length &&
+        <SubspaceCards cards={space.subspaceCards} />}
+      {!diningMenu && <CollectionReader space={space} />}
+  </>
   return (
     <div ref={intro} data-identity-layout={space.isSubspace || interactive ? undefined : visibleSections.find(section => section.type === 'identity')?.variant} data-header-identity={headerIdentity || undefined} data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : headerIdentity ? 'pt-4' : openingPadding}`}>
       {!interactive && profileLinks}
       {!interactive && <CollectionReader space={space} leading />}
       {!visibleSections.some(section => section.type === 'identity') && <>{manualSections}{recentPosts}</>}
-      {visibleSections.map((section, index) => {
-        const renderSection = () => {
-        const previewSection = previewContent?.sections.find(s => s.type === section.type)
-        const items = previewSection?.items
-        const title = previewSection?.heading
-
-        if (section.type === 'identity') {
-          if (headerIdentity) return null
-          if (space.isSubspace) return <div key={section.type} ref={identityRef} className={`w-full ${sectionAlignSelf}`} style={{ maxWidth: 'var(--presentation-content-width)' }}><SubspaceLanding key={space.id || space.handle} space={space} presentation={presentation} artworkUrl={heroAssetUrl} artworkAlt={heroAssetAltText} /></div>
-          const hasSideImage = !interactive && heroAssetUrl && presentation.hero.layout !== 'centered'
-          const profileCover = interactive || (presentation.chatStyle === 'profile' && presentation.hero.layout === 'centered')
-          const artwork = heroAssetUrl && !profileCover ? <img src={heroAssetUrl} alt={heroAssetAltText} className="max-h-[min(440px,45vh)] w-auto max-w-full justify-self-center rounded-[var(--presentation-radius)] object-contain" /> : null
-          const identityAlign = hasSideImage
-            ? 'start'
-            : (isRight ? 'end' : (isLeft || isStretch ? 'start' : 'center'))
-
-          return (
-            <div
-              key={section.type}
-              ref={identityRef}
-              data-profile-hero=""
-              className={`w-full ${sectionAlignSelf} ${
-                hasSideImage
-                  ? 'aura-intro-side-hero grid min-w-0 grid-cols-1 items-center gap-4'
-                  : `flex flex-col gap-4 ${
-                      isRight
-                        ? 'items-end text-right'
-                        : isLeft || isStretch
-                        ? 'items-start text-left'
-                        : 'items-center justify-center'
-                    }`
-              }`}
-              style={{ maxWidth: 'var(--presentation-content-width)' }}
-            >
-              {presentation.hero.layout === 'image_left' && artwork}
-              <IdentityBlock space={space} opening={interactive ? <ProfileDeck key={space.id || space.handle}
-                space={space} links={profileLinks} onAsk={onSelectPrompt} content={previewContent}
-                prompts={visibleSections.some(s => s.type === 'prompt_starters' && s.visible) ? prompts : undefined} /> : undefined} align={identityAlign} density={presentation.visualDensity} emphasis={presentation.landingEmphasis} />
-              {presentation.hero.layout !== 'image_left' && artwork}
-            </div>
-          )
-        }
-        if (section.type === 'upcoming_events') return !space.isSubspace ? <UpcomingEvents key={section.type} onAsk={onSelectPrompt} events={space.upcomingEvents || []} /> : null
-        if (previewSection && items?.length && items.every(item => item.key.startsWith('dining:'))) {
-          const type = previewSection.type
-          return <Fragment key={type}>
-            {type === 'products' && diningMenu && (space.presentationConfig?.reader || space.readerResources?.length || !space.diningMedia?.[items[0].sourceChunks?.[0]?.sourceItemId || '']?.menus.all) && <CollectionReader space={space} />}
-            <PreviewSection type={type} source={sectionSource(items)} index={index}>
-              <DiningSection hasBookingCard={diningKeys.has('dining:book')} menuLinks={previewContent?.sections.flatMap(section =>
-                section.items.filter(item => item.key === 'dining:menu')) ?? []} space={space} separateMenus={diningMenu} title={title || type} type={type} items={items} align={contentLayout} />
-            </PreviewSection>
-          </Fragment>
-        }
-        if (section.type === 'services') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockServices title={title} items={items} sectionType="services" align={contentLayout} variant={section.variant} /></PreviewSection> : null
-        if (section.type === 'portfolio') {
-          const ids = presentation.galleryVideoIds ?? previewSection?.galleryVideoIds
-          const films = space.galleryVideos?.filter(film => !ids || ids.includes(film.id))
-          return (previewSection || films?.length) ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockPortfolio title={title} postReels={space.postReels} films={films} items={items} align={contentLayout} /></PreviewSection> : null
-        }
-        if (section.type === 'products' && diningMenu) return (
-          <Fragment key={section.type}>
-            <CollectionReader space={space} />
-            {previewSection && <PreviewSection type={section.type} source={sectionSource(items)} index={index}><MockProducts title={title} items={items} sectionType="products" align={contentLayout} variant={section.variant} /></PreviewSection>}
-          </Fragment>
-        )
-        if (section.type === 'products') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockProducts title={title} items={items} sectionType="products" align={contentLayout} variant={section.variant} /></PreviewSection> : null
-        if (section.type === 'location') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockLocation title={title} items={items} sectionType="location" align={contentLayout} /></PreviewSection> : null
-        if (section.type === 'featured') return previewSection ? <PreviewSection key={section.type} type={section.type} source={sectionSource(items)} index={index}><MockFeatured title={title} items={items} sectionType="featured" align={contentLayout} /></PreviewSection> : null
-        if (section.type === 'prompt_starters') return <PromptStarters key={section.type} prompts={space.isSubspace ? subspacePrompts(space) : prompts} onSelect={onSelectPrompt} align={space.isSubspace ? 'left' : contentLayout} />
-        return null
-        }
-        if (sectionEditor && editableTypes.includes(section.type)) {
-          const type = section.type as PreviewSectionType
-          const label = type === 'portfolio' ? 'Selected work' : type
-          const visibilityTip = section.visible ? 'Hide this section. You can unhide it later.' : 'Unhide this section to restore its content and build with AI.'
-          const buildTip = 'Build or rebuild this section with AI using your approved Space details. Review the draft before applying.'
-          const controls = <>
-            <div className="appearance-section-icons">
-              <button type="button" data-tooltip={visibilityTip} title={visibilityTip} onClick={() => {
-                setConfirmation({ action: section.visible ? 'hide' : 'unhide', label, confirm: () => sectionEditor.toggle(type) })
-              }} aria-label={`${section.visible ? 'Hide' : 'Unhide'} ${type}`}>{section.visible ? <EyeOff size={16} /> : <Eye size={16} />}</button>
-              {section.visible && <button type="button" data-tooltip={buildTip} title={buildTip} aria-label={`Pull data for ${type} with AI`} disabled={sectionEditor.generating} onClick={() => {
-                setConfirmation({ action: 'build', label, confirm: () => sectionEditor.build(type) })
-              }}><RotateCw size={16} /></button>}
-            </div>
-            {section.visible && previewContent?.sections.find((item) => item.type === type)?.items.some((item) => item.source === 'example') && <span className="ml-auto text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--presentation-muted)] opacity-70">Example layout</span>}
-          </>
-          return <SectionHeadingControls.Provider key={type} value={controls}>
-            <div className={`appearance-editable-section ${sectionAlignSelf}`}>
-              {section.visible ? renderSection() : <PlaceholderSection title={label} align={contentLayout}><div className="appearance-hidden-section">Hidden · Unhide to restore this section</div></PlaceholderSection>}
-            </div>
-          </SectionHeadingControls.Provider>
-        }
-        if (section.type === 'identity') {
-          return <Fragment key={section.type}>
-            {renderSection()}
-            {interactive && <CollectionReader space={space} leading />}
-            {manualSections}
-            {recentPosts}
-          </Fragment>
-        }
-        return renderSection()
-      })}
-      {presentation.showSubspaces && !space.isSubspace && !!space.subspaceCards?.length &&
-        <SubspaceCards cards={space.subspaceCards} />}
-      {!diningMenu && <CollectionReader space={space} />}
+      {interactive ? <>
+        {renderedSections.slice(0, identityIndex)}
+        <ProfileDeck key={space.id || space.handle} space={space} links={profileLinks}
+          identityRef={identityRef} onAsk={onSelectPrompt} content={previewContent}
+          prompts={visibleSections.some(s => s.type === 'prompt_starters' && s.visible) ? prompts : undefined}>
+          <div className={`yp-sections flex flex-col ${containerAlignClass}`}>
+            {renderedSections.slice(identityIndex)}
+            {trailingSections}
+          </div>
+        </ProfileDeck>
+      </> : <>{renderedSections}{trailingSections}</>}
       {sectionEditor && <SectionConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />}
     </div>
   )

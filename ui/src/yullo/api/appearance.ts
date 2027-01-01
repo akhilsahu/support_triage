@@ -20,6 +20,7 @@ export interface AppearanceSpaceSummary {
   subspaceCards?: PublicSpace['subspaceCards']
   recentPosts?: PublicSpace['recentPosts']
   socialLinks?: string[]
+  profileLinkLabels?: Record<string, string>
   upcomingEvents?: PublicSpace['upcomingEvents']
   previewBookingLinks?: { id: string; label: string; url: string; visibleOnPage: boolean }[]
   promptStarters?: string[]

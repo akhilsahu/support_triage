@@ -100,7 +100,11 @@ export function PublicSpaceExperience({ space: source, presentationOverride, pre
   }
 
   return (
-    <ReaderChat.Provider value={{ preview, busy: chat.isSending || signingOut, send: (question, selection) => {
+    <ReaderChat.Provider value={{ preview, profile: {
+      handle: space.handle, displayName: space.displayName,
+      avatar: presentation.hero.visible === false || (profile2 && presentation.profileCoverMode === 'graphic')
+        ? undefined : heroAssetUrl || space.avatarUrl,
+    }, busy: chat.isSending || signingOut, send: (question, selection) => {
       setHistoryOpen(false)
       handleMessageSent()
       void chat.sendMessage(question, selection)

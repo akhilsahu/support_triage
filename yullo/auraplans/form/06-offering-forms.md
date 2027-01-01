@@ -2,6 +2,13 @@
 
 Date: 2026-09-22. Self-contained form plan. Shared requirements are embedded below; sibling plans are optional references. All paths/functions below are implementation targets unless marked existing.
 
+## Local product trial — 2027-01-01
+
+- [x] Added opt-in offering v2 in `app/yullo/services/entities/payloads.py` for products with name, category, optional description and optional paired amount/currency. Kept v1 services. Existing `POST /yullo/spaces/{space_id}/entities` uses the same owner service. No migration or new route.
+- [x] Updated `ui/src/yullo/screens/public/components/AuraIntro.tsx` to keep category and price visible in lists and feature a single lead photo in 3–4 item two-column grids.
+- [x] Created Nia Kapoor’s local draft “The Red Jacket Edit” through owner services with four sample products and one jacket photo. Verified reload, mobile and desktop previews and exclusion from public subspace cards. No publication or checkout. UI build and Python compilation passed. One existing ESLint warning and 48 existing Ruff findings. No automated tests run.
+- [ ] Owner-facing product creation and management remain pending. The automatic landing preview shows up to four products. Larger catalogs need a way to browse the rest.
+
 ## Placement and interaction
 
 Details → Services or Products; full managers. Shared OfferingForm(mode=create|edit, kind=service|product|offer), quick editor for one item.

@@ -9,7 +9,7 @@ import anyio
 from fastapi import APIRouter, Request, Response, Depends, HTTPException
 from pydantic import BaseModel, Field
 from fastapi import Path, Query
-from app.yullo.services.entities.presentation import public_profile_links
+from app.yullo.services.entities.presentation import public_link_labels, public_profile_links
 from app.yullo.services.sources.resources import gallery_videos, reader_resources, menu_title
 from app.core.auth import current_user, optional_current_user
 from app.yullo.services.conversations.access import record_chat_access
@@ -512,7 +512,11 @@ async def get_public_space(
         row.type == "identity" and row.visible for row in presentation.sections
     ):
         sections = [section.model_copy(update={"profile_pin": None}) for section in sections]
+        presentation = presentation.model_copy(update={"profile_reel": None})
+    elif presentation.profile_action != "reel":
+        presentation = presentation.model_copy(update={"profile_reel": None})
     presentation = presentation.model_copy(update={"custom_sections": sections})
+    profile_links = await public_profile_links(db, space.id, identity)
     return {
         "sectionPages": [card.model_dump(mode="json", by_alias=True) for card in section_pages],
         "sectionImages": section_images,
@@ -526,7 +530,8 @@ async def get_public_space(
         "recentPosts": [post.model_dump(mode="json", by_alias=True) for post in await recent_public_posts(
             db, space, yullo_space,
         )] if presentation.dynamic_posts else [],
-        "socialLinks": await public_profile_links(db, space.id, identity),
+        "socialLinks": profile_links,
+        "profileLinkLabels": public_link_labels(identity, profile_links),
         "upcomingEvents": [event.model_dump(mode="json") for event in await upcoming_public_child_events(
             db, space.id, parent_slug=space.slug, is_subspace=yullo_space.parent_space_id is not None,
         )],

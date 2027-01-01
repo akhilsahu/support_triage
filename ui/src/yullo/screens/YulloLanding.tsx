@@ -5,7 +5,7 @@ import { AuraQuestion } from '../components/AuraQuestion'
 import { YulloClaimHandle } from '../components/YulloClaimHandle'
 import { YulloLogo, YulloMark, YulloWordmark } from '../components/YulloLogo'
 import { yulloLandingPath } from '../config'
-import { landingGuides } from '../config/publicPages'
+import { landingGuides, yulloSocialProfiles } from '../config/publicPages'
 import { YulloLandingContent } from '../components/YulloLandingContent'
 import bubble from '../assets/landing/aura-bubble.svg'
 import '../styles/public.css'
@@ -71,8 +71,8 @@ function Footer() {
           <Link to="/yullo/manifesto">Manifesto</Link>
           <Link to="/yullo/contact">Contact</Link>
           <a href="#faq">FAQs</a>
-          <a href="https://www.instagram.com/yulloco/" target="_blank" rel="noreferrer">Instagram ↗</a>
-          <a href="https://www.linkedin.com/company/yullo-co/" target="_blank" rel="noreferrer">LinkedIn ↗</a>
+          {Object.entries(yulloSocialProfiles).map(([name, url]) =>
+            <a key={name} href={url} target="_blank" rel="noreferrer">{name} ↗</a>)}
         </nav>
         <nav aria-label="Legal">
           <h3>Legal</h3>

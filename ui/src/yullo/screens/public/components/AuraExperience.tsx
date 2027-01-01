@@ -110,7 +110,7 @@ export function AuraExperience({ questions, reviews, space, presentation, header
         hasMessages 
           ? 'bg-[color:var(--presentation-surface)]/90 backdrop-blur-md border-[var(--presentation-border)]'
           : 'border-transparent'
-      }`} style={{ paddingInline: 'clamp(16px, 4vw, 48px)' }}>
+      }`} style={{ paddingInline: 'var(--profile-gutter, clamp(16px, 4vw, 48px))' }}>
         <div className="w-full mx-auto pointer-events-auto" style={{ maxWidth: 'var(--presentation-content-width)' }}>
           <AuraComposer
             placeholder={presentation.chatStyle === 'profile2' ? 'Ask Aura about ' + space.displayName.split(' · ')[0].slice(0, 32) + '…' : undefined}

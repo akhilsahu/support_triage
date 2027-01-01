@@ -9,6 +9,7 @@ export interface ImagePickerTarget {
 }
 
 export const SectionEditorContext = createContext<{
+  editProfile?: (config: import('../presentation/schema').SpacePresentationConfig) => void
   tableSelection?: { id: string; index: number }
   sectionExamples?: Partial<Record<import('../presentation/schema').CustomSection['kind'], React.ReactElement[]>>
   pageDetailsPreview?: import('../../../api/appearance').AppearanceSpaceSummary['previewPageDetails']

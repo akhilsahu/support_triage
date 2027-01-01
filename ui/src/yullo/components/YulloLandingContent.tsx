@@ -28,6 +28,7 @@ function YulloPhone({ branding }: { branding?: PhoneBranding }) {
 }
 
 const questions = [
+  ['What is Yullo?', 'Yullo is a social network where people can ask about what you share. Post a group project, a photo series or a trip on your profile. Someone visiting your link can ask which part you built or where you took a photo.'],
   ['Is Yullo free?', 'Yes. You can create a profile, choose a link and share it for free.'],
   ['Do people need an account to ask a question?', 'No. Anyone with your published link can visit your profile and ask as a guest.'],
   ['What does Aura use to answer?', 'Aura is Yullo’s AI assistant. It uses the information you choose for your profile. You can try questions yourself before publishing and update the details later.'],

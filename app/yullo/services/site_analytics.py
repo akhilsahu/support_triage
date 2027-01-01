@@ -60,7 +60,10 @@ class PostgresTraffic:
                 text(
                     """
             WITH visits AS (
-                SELECT page,visitor,seconds,source,device,browser,platform,
+                SELECT page,visitor,seconds,source,device,browser,platform,opened,signed_in,
+                    first_value(opened) OVER w AS entry_time,
+                    first_value(source) OVER w AS entry_source,
+                    first_value(signed_in) OVER w AS entry_signed_in,
                     coalesce(country,'Unknown') AS country,
                     coalesce(city || ', ' || concat_ws(' · ',region,country),'Unknown') AS city,
                     to_char(opened AT TIME ZONE 'UTC','YYYY-MM-DD') AS day,
@@ -70,6 +73,22 @@ class PostgresTraffic:
                 WHERE opened >= (CAST(:start AS date)::timestamp AT TIME ZONE 'UTC')
                   AND opened < ((CAST(:end AS date)+1)::timestamp AT TIME ZONE 'UTC')
                 WINDOW w AS (PARTITION BY visitor ORDER BY opened,id)
+            ), entrances AS (
+                -- One first observed visit per tab in the report range. Referrers can
+                -- disappear on login or persist across several client-side routes.
+                SELECT visitor, CASE
+                    WHEN entry_source ~ '(^|[.])(x[.]com|twitter[.]com|t[.]co)$' THEN 'X'
+                    WHEN entry_source ~ '(^|[.])(instagram[.]com|instagr[.]am)$' THEN 'Instagram'
+                    WHEN entry_source ~ '(^|[.])(facebook[.]com|fb[.]com|fb[.]me)$' THEN 'Facebook'
+                    WHEN entry_source ~ '(^|[.])(linkedin[.]com|lnkd[.]in)$' THEN 'LinkedIn'
+                    WHEN entry_source IN ('Direct','') OR entry_source IS NULL THEN 'Direct or unknown'
+                    ELSE 'Other referrals' END AS channel,
+                    bool_or(page='/yullo/features/profile-guides') AS guide,
+                    bool_or(page='/yullo/auth') AS auth_page,
+                    bool_or(entry_signed_in IS FALSE AND signed_in IS TRUE
+                            AND opened > entry_time) AS login
+                FROM visits WHERE opened < entry_time + interval '30 minutes'
+                GROUP BY visitor,entry_source
             ), country_city AS (
                 SELECT DISTINCT ON (country) country,city
                 FROM visits WHERE city <> 'Unknown'
@@ -91,11 +110,19 @@ class PostgresTraffic:
                 SELECT *,row_number() OVER (PARTITION BY dimension ORDER BY views DESC,label) AS position
                 FROM counts
             )
-            SELECT ranked.*,coalesce(top_city.city,country_city.city) AS city FROM ranked
+            SELECT dimension,label,views,visitors,seconds,position,
+                coalesce(top_city.city,country_city.city) AS city,
+                NULL::bigint AS guides,NULL::bigint AS auth_pages,NULL::bigint AS logins
+            FROM ranked
             LEFT JOIN top_city ON dimension='pages' AND label=top_city.page
             LEFT JOIN country_city ON dimension='countries' AND label=country_city.country
             WHERE dimension IN ('pages','days','countries') OR position<=10
-            ORDER BY dimension,position
+            UNION ALL
+            SELECT 'channels',channel,count(*),NULL,NULL,0,NULL,
+                count(*) FILTER (WHERE guide),count(*) FILTER (WHERE auth_page),
+                count(*) FILTER (WHERE login)
+            FROM entrances GROUP BY channel
+            ORDER BY dimension,position,views DESC,label
         """
                 ),
                 dict(start=start, end=end),
@@ -103,6 +130,12 @@ class PostgresTraffic:
         ).mappings()
         report = {"active": active}
         for row in rows:
+            if row["dimension"] == "channels":
+                report.setdefault("channels", []).append({
+                    "label": row["label"], "tabs": row["views"], "guides": row["guides"],
+                    "auth_pages": row["auth_pages"], "logins": row["logins"],
+                })
+                continue
             metric = {key: row[key] for key in ("label", "views")}
             if row["dimension"] in ("pages", "total", "countries"):
                 metric.update(visitors=row["visitors"], seconds=row["seconds"])

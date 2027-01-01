@@ -60,6 +60,18 @@ class IdentityForm(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 class IdentityFormUpdate(BaseModel):
+    profile_link_labels: dict[str, str] | None = Field(None, max_length=MAX_SOCIAL_LINKS + 1)
+
+    @field_validator("profile_link_labels")
+    @classmethod
+    def validate_link_labels(cls, labels):
+        if labels is None:
+            return None
+        if any(len(url) > 500 or not label.strip() or len(label) > 60 or not label.isprintable()
+               for url, label in labels.items()):
+            raise ValueError("Use a short label for each profile link")
+        return {url: label.strip() for url, label in labels.items()}
+
     event_schedule_public: StrictBool | None = None
     social_links: list[str] | None = Field(None, max_length=MAX_SOCIAL_LINKS)
 
@@ -106,6 +118,7 @@ class IdentityFormUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 class IdentityFormResponse(IdentityForm):
+    profile_link_labels: dict[str, str] = Field(default_factory=dict)
     social_links: list[str] = Field(default_factory=list)
     event_schedule_public: bool | None = None
     aura_instructions: str = Field("", max_length=1000, repr=False)
