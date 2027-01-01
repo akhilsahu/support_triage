@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Redo2, Undo2 } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import { appearanceApi, type AppearanceAsset, type AppearanceCandidate, type AppearanceRebuildLayoutResponse, type AppearanceResponse } from '../../api/appearance'
@@ -8,6 +9,7 @@ import { AppearanceCanvas } from './components/AppearanceCanvas'
 import { PublicResourceToggle } from '../../components/PublicResourceToggle'
 import { readerSelection, resourceTitle } from '../public/components/CollectionReader'
 import { AppearanceHeader } from './components/AppearanceHeader'
+import type { PreviewTarget } from './preview/SubspaceSample'
 import { AppearanceInspector } from './components/inspector/AppearanceInspector'
 import { MobileModeSwitcher, type MobileMode } from './components/MobileModeSwitcher'
 import type { PreviewDevice } from './components/DeviceSwitcher'
@@ -23,10 +25,12 @@ import { SectionDataModal } from './preview/SectionDataModal'
 import { LayoutConfirmModal } from './preview/LayoutConfirmModal'
 import { AssetPickerModal, type ImagePickerTarget } from './components/AssetPickerModal'
 import './appearance.css'
+import './appearance2.css'
 import { SectionEditorContext } from './preview/SectionEditorContext'
+import { sectionExamples } from './preview/sectionExamples'
 import { resolvePresentationConfig } from './presentation/presentationResolver'
 
-export function AppearanceScreen() {
+export function AppearanceScreen({ studio = false }: { studio?: boolean }) {
   const { spaceId = '' } = useParams<{ spaceId: string }>()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -43,11 +47,37 @@ export function AppearanceScreen() {
   const currentSpace = useRef(spaceId)
   currentSpace.current = spaceId
   const [deviceOverride, setDevice] = useState<PreviewDevice | null>(null)
+  const [tableSelection, setTableSelection] = useState<{ id: string; index: number }>()
+  const [sample, setSample] = useState<PreviewTarget>()
+  const stage = useRef<HTMLDivElement>(null)
+  const designScroll = useRef(0)
+  const lastTool = useRef<HTMLElement | null>(null)
   const [mobileMode, setMobileMode] = useState<MobileMode>('preview')
   const [isCompactLayout, setIsCompactLayout] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia('(max-width: 899px)').matches,
   )
-  const device = deviceOverride ?? (isCompactLayout ? 'mobile' : 'desktop')
+  const device = deviceOverride ?? (studio || isCompactLayout ? 'mobile' : 'desktop')
+  const modeChanged = useRef(false)
+  const switchMode = (mode: MobileMode) => {
+    if (mode === mobileMode) return
+    if (studio && isCompactLayout) {
+      modeChanged.current = true
+      if (mode === 'preview') designScroll.current = window.scrollY
+    }
+    setMobileMode(mode)
+  }
+  useLayoutEffect(() => {
+    if (!modeChanged.current) return
+    modeChanged.current = false
+    if (mobileMode === 'preview') stage.current?.scrollIntoView({ block: 'start' })
+    else {
+      window.scrollTo({ top: designScroll.current })
+      // Focusing the sticky switch can move the document before the click.
+      // Keep the last control clear of both the navigation and the save bar.
+      lastTool.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [mobileMode])
+
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const [assetError, setAssetError] = useState('')
@@ -77,6 +107,7 @@ export function AppearanceScreen() {
   const [isInitializing, setIsInitializing] = useState(false)
   useEffect(() => {
     setIsInitializing(false)
+    setSample(undefined)
     setModifiedSectionTypes(new Set())
     setDiscardSavedDraft(false)
     setLayoutModalData(null)
@@ -267,18 +298,19 @@ export function AppearanceScreen() {
     return activeModalSection === 'portfolio' ? 'Selected work' : activeModalSection.replace(/_/g, ' ')
   }, [activeModalSection])
 
+  const { draft, replace } = history
   useEffect(() => {
     if (query.data && (loadedSpace.current !== spaceId || loadedRevision.current !== query.data.revision)) {
       const next = resolvePresentationConfig(query.data.effectiveConfig)
       // A slow initialization/refetch must not overwrite edits made while it ran.
-      if (loadedSpace.current !== spaceId || JSON.stringify(history.draft) === loadedConfig.current) {
-        history.replace(next)
+      if (loadedSpace.current !== spaceId || JSON.stringify(draft) === loadedConfig.current) {
+        replace(next)
       }
       loadedSpace.current = spaceId
       loadedConfig.current = JSON.stringify(next)
       loadedRevision.current = query.data.revision
     }
-  }, [spaceId, query.data, history.draft, history.replace])
+  }, [spaceId, query.data, draft, replace])
 
   const handleRebuildLayout = useCallback(async (force = true) => {
     setLayoutModalData(null)
@@ -298,7 +330,7 @@ export function AppearanceScreen() {
   const handleConfirmRebuiltLayout = useCallback(() => {
     if (!layoutModalData) return
     setDiscardSavedDraft(Boolean(query.data?.editorDraft))
-    history.apply(layoutModalData.config)
+    history.apply({ ...layoutModalData.config, customSections: history.draft.customSections })
     if (layoutModalData.previewContent) {
       const kept = (previewContent?.sections || []).filter(section =>
         layoutModalData.config.keepSections?.includes(section.type) && section.items.every(item => item.source === 'grounded'))
@@ -401,12 +433,13 @@ export function AppearanceScreen() {
     onError: (reason: any) =>
       setError(
         reason?.response?.data?.detail?.message ||
-          reason?.response?.data?.detail ||
+          (typeof reason?.response?.data?.detail === 'string' && reason.response.data.detail) ||
           'Could not save appearance. Your draft is unchanged.',
       ),
   })
 
-  const applyAura = (candidate: AppearanceCandidate) => history.apply(candidate.config)
+  const applyAura = (candidate: AppearanceCandidate) =>
+    history.apply({ ...candidate.config, customSections: history.draft.customSections })
 
   const toggleLive = useMutation({
     mutationFn: () => formsApi.toggleLive(spaceId, query.data?.space.status !== 'live'),
@@ -422,9 +455,23 @@ export function AppearanceScreen() {
   })
 
   const upload = useMutation({
-    mutationFn: async (files: File[]) => Promise.all(files.map((file) => appearanceApi.uploadAsset(spaceId, file))),
-    onSuccess: (assets) => {
+    mutationFn: async (request: File[] | { sectionFiles: File[] }) => {
+      if (Array.isArray(request)) return Promise.all(request.map(file => appearanceApi.uploadAsset(spaceId, file)))
+      // Upload in order so each file sees the updated Space quota.
+      const uploaded: AppearanceAsset[] = []
+      for (const file of request.sectionFiles) {
+        try {
+          uploaded.push(await appearanceApi.uploadAsset(spaceId, file))
+        } catch {
+          // The section editor reports partial success and keeps the other photos.
+          continue
+        }
+      }
+      return uploaded
+    },
+    onSuccess: (assets, request) => {
       queryClient.setQueryData<AppearanceResponse>(['yullo', 'appearance', spaceId], (current) => current ? { ...current, assets: [...assets, ...current.assets] } : current)
+      if (!Array.isArray(request)) return
       if (assets[0]) history.apply({ ...history.draft, keepDesign: true, hero: { ...history.draft.hero, assetId: assets[0].id, visible: true } })
       setAssetError('')
       setAssetNotice('Image uploaded. Save appearance to publish its placement.')
@@ -462,7 +509,8 @@ export function AppearanceScreen() {
             ...history.draft.hero,
             assetId: asset.id,
             visible: true,
-            layout: query.data?.space.isSubspace ? history.draft.hero.layout : history.draft.hero.layout === 'centered' ? 'image_right' : history.draft.hero.layout,
+            layout: !query.data?.space.isSubspace && history.draft.chatStyle !== 'profile' && history.draft.chatStyle !== 'profile2' && history.draft.hero.layout === 'centered'
+              ? 'image_right' : history.draft.hero.layout,
           },
           backgroundTreatment: history.draft.backgroundTreatment === 'image' ? 'image' : history.draft.backgroundTreatment,
         })
@@ -518,11 +566,41 @@ export function AppearanceScreen() {
     .filter(file => typeof file.public_resource === 'boolean')
   const hiddenFiles = readerFiles.filter(file => !file.public_resource)
 
+  const previewSection = (target: PreviewTarget, example = false) => {
+    setSample(example ? target : undefined)
+    switchMode('preview')
+    if (example) return
+    requestAnimationFrame(() => {
+      const frame = stage.current?.querySelector('iframe')
+      const section = frame?.contentDocument?.querySelector(`section[aria-label="${target}"]`)
+      section?.scrollIntoView({ block: 'center' })
+    })
+  }
+
   const inactive = (mode: MobileMode) => (
     isCompactLayout && mobileMode !== mode ? { inert: '' } : {}
   ) as any
 
+  const locateSection = (id: string, open: boolean, cover = false) => {
+    setSample(undefined)
+    if (open) switchMode('preview')
+    if (!open && isCompactLayout) return
+    requestAnimationFrame(() => {
+      const frame = stage.current?.querySelector('iframe')
+      const target = frame?.contentDocument?.querySelector<HTMLElement>(cover ? '.yp-deck' : `[data-custom-section="${id}"]`)
+      if (!target || !frame) return
+      if (cover) target.dispatchEvent(new CustomEvent('preview-question', { detail: id }))
+      // Scroll only the public page, never the surrounding editor.
+      const viewport = target.closest<HTMLElement>('.overflow-y-auto')
+      if (viewport) viewport.scrollTop += target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 16
+    })
+  }
+
   const handleRemoveAsset = (asset: AppearanceAsset) => {
+    if (history.draft.customSections?.some(row => row.items.some(item => item.type === 'image' && item.assetId === asset.id))) {
+      setAssetError('Remove this image from your custom sections before deleting it.')
+      return
+    }
     if (history.draft.hero.assetId === asset.id) {
       history.apply({ ...history.draft, keepDesign: true, hero: { ...history.draft.hero, assetId: null, visible: false }, backgroundTreatment: history.draft.backgroundTreatment === 'image' ? 'soft' : history.draft.backgroundTreatment })
       setAssetNotice('Removed from this draft. Save appearance before deleting the image.')
@@ -536,7 +614,7 @@ export function AppearanceScreen() {
   }
 
   return (
-    <div className="yullo-app appearance-page min-h-screen bg-[var(--canvas)] text-[var(--text-primary)]">
+    <div data-studio={studio || undefined} className="yullo-app appearance-page min-h-screen bg-[var(--canvas)] text-[var(--text-primary)]">
       <YulloAppHeader spaceId={spaceId} />
       <AppearanceHeader
         space={query.data.space}
@@ -544,7 +622,7 @@ export function AppearanceScreen() {
         draftSaved={Boolean(query.data.editorDraft) && !unsavedEdits}
         canUndo={history.canUndo}
         canRedo={history.canRedo}
-        saving={save.isPending || isInitializing}
+        saving={save.isPending || upload.isPending || isInitializing}
         saved={saved}
         togglingLive={toggleLive.isPending}
         onBack={() => confirmLeave() && navigate(`/yullo/spaces/${spaceId}`)}
@@ -562,14 +640,14 @@ export function AppearanceScreen() {
       {query.data.editorDraft && query.data.space.status !== 'live' && !isInitializing && (
         <p role="status" className="mx-4 my-2 text-sm">Review this draft and save it before going live. Only supported content can be included.</p>
       )}
-      {dirty && query.data.space.status === 'live' && (
+      {dirty && query.data.space.status === 'live' && (!studio || !isCompactLayout) && (
         <section aria-label="Unpublished changes" className="mx-4 my-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] border-l-4 border-l-[var(--accent)] bg-[var(--surface-soft)] px-4 py-3 text-sm">
           <div className="min-w-0 flex-1 basis-52">
             <p className="font-semibold">This design hasn’t been published yet</p>
             <p className="text-[var(--text-secondary)]">Your link is live. Visitors still see the last published version.</p>
           </div>
           <button type="button" className="rounded-lg bg-[var(--accent-solid)] px-4 py-2.5 font-medium text-[var(--accent-on-solid)] disabled:opacity-50"
-            disabled={save.isPending || toggleLive.isPending || isInitializing} onClick={() => save.mutate()}>
+            disabled={save.isPending || upload.isPending || toggleLive.isPending || isInitializing} onClick={() => save.mutate()}>
             {save.isPending ? 'Publishing…' : 'Publish changes'}
           </button>
         </section>
@@ -594,10 +672,12 @@ export function AppearanceScreen() {
         <button className="underline" onClick={() => confirmLeave() && navigate(`/yullo/spaces/${spaceId}/aura-knowledge`)}>Open Knowledge</button>
       </div>}
       {query.data.waitingForKnowledge && <p role="status" className="px-4 py-2">Reading your sources. Your first preview will build automatically when they’re ready.</p>}
-      <MobileModeSwitcher value={mobileMode} onChange={setMobileMode} />
+      <MobileModeSwitcher value={mobileMode} onChange={switchMode} />
       <main className="appearance-shell">
-        <div className={`appearance-mode appearance-preview-mode ${mobileMode === 'preview' ? 'is-active' : ''}`} aria-hidden={isCompactLayout && mobileMode !== 'preview'} {...inactive('preview')}>
+        <div ref={stage} className={`appearance-mode appearance-preview-mode ${mobileMode === 'preview' ? 'is-active' : ''}`} aria-hidden={isCompactLayout && mobileMode !== 'preview'} {...inactive('preview')}>
           <SectionEditorContext.Provider value={{
+            tableSelection,
+            sectionExamples: studio ? sectionExamples : undefined,
             bookingPreview: query.data.space.previewBookingLinks,
             pageDetailsPreview: query.data.space.previewPageDetails,
             generating: previewState.isGenerating || isInitializing,
@@ -609,11 +689,12 @@ export function AppearanceScreen() {
             updateSectionItem: handleUpdateSectionItem,
           }}>
             {/* Keep zoom and scroll when draft content changes. */}
-            <AppearanceCanvas key={spaceId} space={query.data.space} config={history.draft} assets={query.data.assets} device={device} onDeviceChange={setDevice} previewContent={previewContent} isGenerating={previewState.isGenerating || isInitializing || isRebuildingLayout} />
+            <AppearanceCanvas studio={studio} sample={sample} closeSample={() => setSample(undefined)} key={spaceId} space={query.data.space} config={history.draft} assets={query.data.assets} device={device} onDeviceChange={setDevice} previewContent={previewContent} isGenerating={previewState.isGenerating || isInitializing || isRebuildingLayout} />
           </SectionEditorContext.Provider>
         </div>
-        <div className={`appearance-mode appearance-customize-mode ${mobileMode === 'customize' ? 'is-active' : ''}`} aria-hidden={isCompactLayout && mobileMode !== 'customize'} {...inactive('customize')}>
-          <AppearanceInspector readerResources={query.data.space.readerResources} films={query.data.space.galleryVideos}
+        <div onFocusCapture={studio && isCompactLayout ? event => { lastTool.current = event.target } : undefined}
+          className={`appearance-mode appearance-customize-mode ${mobileMode === 'customize' ? 'is-active' : ''}`} aria-hidden={isCompactLayout && mobileMode !== 'customize'} {...inactive('customize')}>
+          <AppearanceInspector key={spaceId} onPreview={previewSection} studioSpace={studio ? query.data.space : undefined} readerResources={query.data.space.readerResources} films={query.data.space.galleryVideos}
             spaceId={spaceId} 
             coverUrl={query.data.space.logoUrl}
             isSubspace={query.data.space.isSubspace}
@@ -647,23 +728,31 @@ export function AppearanceScreen() {
             onCardAction={handleCardAction}
             onChange={config => history.apply({ ...config, presentationSource: 'owner' })}
             onAuraApply={applyAura} 
-            onUpload={(files) => upload.mutate(files)} 
+            onUpload={(files) => upload.mutate(files)}
+            onLocate={locateSection}
+            onTableSelection={setTableSelection}
+            onSectionUpload={files => upload.mutateAsync({ sectionFiles: files })}
             onRemoveAsset={handleRemoveAsset}
             onAssetAltText={(asset, altText) => updateAsset.mutate({ asset, altText })} 
-            onOpenAssetPicker={() =>
+            onOpenAssetPicker={() => {
+              if (history.draft.chatStyle === 'profile' || history.draft.chatStyle === 'profile2') setSample(undefined)
               setImagePickerTarget({
                 sectionType: 'hero' as any,
                 itemKey: 'hero',
                 itemTitle: 'Opening image',
                 currentImageUrl: query.data.assets.find((a) => a.id === history.draft.hero.assetId)?.url,
               })
-            }
+            }}
           />
         </div>
       </main>
       <div className="appearance-mobile-savebar">
-        <span>{dirty ? query.data.space.status === 'live' ? 'Changes not live' : 'Save before sharing' : query.data.space.status === 'live' ? 'Live' : 'Private'}</span>
-        <button className="shrink-0 rounded-lg bg-[var(--accent-solid)] px-4 py-2 text-sm font-medium text-[var(--accent-on-solid)] disabled:opacity-50" onClick={() => save.mutate()} disabled={!dirty || toggleLive.isPending || save.isPending || isInitializing}>{save.isPending ? 'Saving…' : query.data.space.status === 'live' && dirty ? 'Publish' : 'Save'}</button>
+        {studio && <div className="studio-mobile-history">
+          <button type="button" aria-label="Undo appearance change" disabled={!history.canUndo} onClick={history.undo}><Undo2 size={18} /></button>
+          <button type="button" aria-label="Redo appearance change" disabled={!history.canRedo} onClick={history.redo}><Redo2 size={18} /></button>
+        </div>}
+        <span role="status">{dirty ? query.data.space.status === 'live' ? 'Changes not live' : 'Save before sharing' : query.data.space.status === 'live' ? 'Live' : 'Private'}</span>
+        <button className="shrink-0 rounded-lg bg-[var(--accent-solid)] px-4 py-2 text-sm font-medium text-[var(--accent-on-solid)] disabled:opacity-50" onClick={() => save.mutate()} disabled={!dirty || toggleLive.isPending || save.isPending || upload.isPending || isInitializing}>{save.isPending ? 'Saving…' : query.data.space.status === 'live' && dirty ? 'Publish' : 'Save'}</button>
       </div>
       <SectionDataModal
         isOpen={Boolean(activeModalSection)}

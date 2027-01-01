@@ -1,5 +1,5 @@
 import { GalleryViewer } from './GalleryViewer'
-import { AuraMark } from '../../../components/YulloLogo'
+import { AuraMark, YulloMark } from '../../../components/YulloLogo'
 import { PhotoQuestion } from './PhotoQuestion'
 import { GalleryFilm } from './GalleryFilm'
 import { ChatSourceImage } from '../../../components/generative-ui/cards/SourceImagesCard'
@@ -16,11 +16,15 @@ export function AuraMessage({ spaceId, space, message, onRetry }: { space?: Publ
     if (href && /#page=\d+$/.test(href)) pageLinks.set(href, citation.label)
   }
   return (
-    <div className="flex gap-4 w-full mx-auto py-6">
-      <AuraMark />
-      <div className="flex-1 min-w-0 space-y-4">
+    <div className="chat-answer flex gap-4 w-full mx-auto py-6">
+      {space?.presentationConfig?.chatStyle === 'showcase'
+        ? <div className="showcase-byline"><YulloMark className="size-5" alt="" /> Yullo AI</div>
+        : (space?.presentationConfig?.chatStyle === 'profile' || space?.presentationConfig?.chatStyle === 'profile2')
+          ? <YulloMark className="size-6 mt-0.5" alt="Yullo AI" />
+          : <AuraMark />}
+      <div className="chat-answer-body flex-1 min-w-0 space-y-4">
         {message.text && (
-          <div className="text-[var(--presentation-text)] text-[15px] leading-relaxed break-words max-w-[760px] space-y-3">
+          <div className="chat-answer-copy text-[var(--presentation-text)] text-[15px] leading-relaxed break-words max-w-[760px] space-y-3">
             <ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} urlTransform={url => safeUrl(url, true) || ''} components={{
               a: ({ href, children }) => href ? <a href={href} target="_blank" rel="noopener noreferrer" className="underline text-[var(--presentation-accent-ink)]">{children}</a> : <span>{children}</span>,
               // Images come from authorized cards, never arbitrary model-generated URLs.
@@ -79,7 +83,7 @@ export function AuraMessage({ spaceId, space, message, onRetry }: { space?: Publ
                   <ChatSourceImage spaceId={spaceId} imageId={id} />
                 </div>
               ))
-              : [<div key={i} className={`min-w-0 [&>div]:h-full ${node.type === 'actions' ? 'col-span-full' : ''}`}>
+              : [<div key={i} className={`min-w-0 [&>div]:h-full ${node.type === 'actions' ? 'col-span-full' : node.type === 'portfolio' ? 'chat-portfolio' : ''}`}>
                   <AuraRenderer spaceId={spaceId} node={node} />
                 </div>]
             )}

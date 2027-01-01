@@ -538,7 +538,25 @@ export function useAuraChat(space: PublicSpace, options: { persist?: boolean; ne
     void runMessage(text, false)
   }, [isTyping, runMessage, setMessagesWithCache])
 
+  const enquirySpace = space.id
+  const enquiry = enquirySpace && network && authReady && scopeRef.current === scope && conversationId && !isSending &&
+    !isRestoring && messages.some(message => message.role === 'user' && message.status !== 'error')
+    ? async (signal: AbortSignal) => {
+        const token = !accountId && guestProof(enquirySpace, conversationId)
+        const { data } = await yulloApiClient.post<{ message: string }>(
+          `/public/spaces/${enquirySpace}/aura/sessions/${conversationId}/enquiry`, {}, {
+            signal, timeout: 30000,
+            headers: {
+              'X-Yullo-Chat-Account': accountId || 'guest',
+              ...(token ? { 'X-Yullo-Chat-Token': token } : {}),
+            },
+          })
+        return data.message
+      }
+    : undefined
+
   return {
+    enquiry,
     messages: authReady && scopeRef.current === scope ? messages : [],
     conversationId,
     history: authReady && scopeRef.current === scope ? history : [],

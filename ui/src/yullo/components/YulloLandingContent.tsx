@@ -50,7 +50,7 @@ export function YulloLandingContent({ claim, ask, branding }: {
               <path d="M2 18C81 2 293-8 415 9c19 3 22 15-1 13C267 8 135 12 7 25c-8 1-9-5-5-7Z" />
             </svg>
           </span></h1>
-          <p>One link for your work, ideas and interests. People can ask questions and get answers from what you share.</p>
+          <p>Yullo is a social network where you share your stories, projects and interests. People can ask about what you share.</p>
           {claim ?? <a href="/yullo/auth?intent=claim" id="claim" className="y2-button">Claim my link <ArrowRight aria-hidden="true" /></a>}
         </div>
         <YulloPhone branding={branding} />

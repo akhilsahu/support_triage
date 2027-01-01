@@ -5,7 +5,8 @@ from enum import Enum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
+
 from app.yullo.schemas.spaces import SubspaceFields
 
 
@@ -106,6 +107,110 @@ class ReaderSettings(StrictModel):
     ids: list[UUID] = Field(default_factory=list, max_length=64)
 
 
+class SectionImage(StrictModel):
+    id: UUID
+    type: Literal["image"]
+    asset_id: UUID = Field(alias="assetId")
+    caption: str = Field(default="", max_length=240)
+
+
+class SectionText(StrictModel):
+    id: UUID
+    type: Literal["text"]
+    text: str = Field(max_length=3000)
+
+
+class SectionPage(StrictModel):
+    id: UUID
+    type: Literal["subspace"]
+    space_id: UUID = Field(alias="spaceId")
+
+
+class SectionLink(StrictModel):
+    id: UUID
+    type: Literal["link"]
+    label: str = Field(max_length=120)
+    url: HttpUrl
+
+    @field_validator("url")
+    @classmethod
+    def check_destination(cls, url: HttpUrl) -> HttpUrl:
+        if url.username or url.password:
+            raise ValueError("Use a link without credentials")
+        return url
+
+
+class SectionCollection(StrictModel):
+    id: UUID
+    type: Literal["collection"]
+    section_id: UUID = Field(alias="sectionId")
+
+
+SectionItem = Annotated[
+    SectionImage | SectionText | SectionPage | SectionLink | SectionCollection, Field(discriminator="type")
+]
+
+
+MAX_SHEET_AXIS = 1000
+MAX_SHEET_ITEMS = 1000
+
+
+class SectionGrid(StrictModel):
+    columns: int = Field(ge=1, le=MAX_SHEET_AXIS)
+    rows: int = Field(ge=1, le=MAX_SHEET_AXIS)
+    cells: dict[int, UUID] = Field(max_length=MAX_SHEET_ITEMS)
+
+    @model_validator(mode="before")
+    @classmethod
+    def read_original_grid(cls, data):
+        # Existing drafts stored one slot per cell, including blank ones.
+        if isinstance(data, dict) and isinstance(data.get("cells"), list):
+            cells = data["cells"]
+            width, height = data.get("columns"), data.get("rows")
+            if not isinstance(width, int) or not isinstance(height, int) or len(cells) > 24 or len(cells) != width * height:
+                raise ValueError("Invalid grid dimensions")
+            return {**data, "cells": {i: value for i, value in enumerate(cells) if value is not None}}
+        return data
+
+
+class ProfilePin(StrictModel):
+    question: str = Field(max_length=100)
+    x: int = Field(default=22, ge=0, le=100)
+    y: int = Field(default=58, ge=0, le=100)
+
+
+class CustomSection(StrictModel):
+    profile_pin: ProfilePin | None = Field(default=None, alias="profilePin")
+    id: UUID
+    kind: Literal["gallery", "subspaces", "collection", "text", "custom"]
+    grid: SectionGrid | None = None
+    title: str = Field(max_length=100)
+    description: str = Field(default="", max_length=500)
+    layout: Literal["grid", "list", "carousel"] = "grid"
+    visible: bool = True
+    items: list[SectionItem] = Field(default_factory=list, max_length=MAX_SHEET_ITEMS)
+
+    @model_validator(mode="after")
+    def check_content(self):
+        allowed = {"gallery": "image", "subspaces": "subspace", "text": "text"}.get(self.kind)
+        if allowed and any(item.type != allowed for item in self.items):
+            raise ValueError("Item does not belong in this section")
+        if len({item.id for item in self.items}) != len(self.items):
+            raise ValueError("Duplicate item")
+        if self.kind == "custom":
+            grid = self.grid
+            if not grid or self.layout != "grid" or any(i < 0 or i >= grid.columns * grid.rows for i in grid.cells):
+                raise ValueError("Choose a valid grid size")
+            occupied = grid.cells.values()
+            if len(occupied) != len(self.items) or set(occupied) != {item.id for item in self.items}:
+                raise ValueError("Place each item in exactly one box")
+        elif len(self.items) > 24:
+            raise ValueError("Use up to 24 items in this section")
+        elif self.grid is not None or any(isinstance(item, SectionCollection) for item in self.items):
+            raise ValueError("Only custom grids can link collections")
+        return self
+
+
 class SpacePresentationConfig(StrictModel):
     reply_style: Literal["default", "friendly", "concise", "detailed"] = Field(default="default", alias="replyStyle")
     reader: ReaderSettings | None = None
@@ -118,6 +223,12 @@ class SpacePresentationConfig(StrictModel):
     halo_color: str | None = Field(default=None, alias="haloColor", pattern=r"^#[0-9a-fA-F]{6}$")
     artwork_source: Literal["auto", "instagram", "uploads", "links", "none"] = Field(default="auto", alias="artworkSource")
     reviews_enabled: bool = Field(default=False, alias="reviewsEnabled")
+    chat_style: Literal["classic", "bubbles", "showcase", "profile", "profile2"] = Field(default="classic", alias="chatStyle")
+    profile_cover_mode: Literal["auto", "cover", "portrait", "graphic"] = Field(default="auto", alias="profileCoverMode")
+    profile_action: Literal["auto", "link", "booking", "ask"] = Field(default="auto", alias="profileAction")
+    profile_image_position: int = Field(default=21, alias="profileImagePosition", ge=0, le=100)
+    canvas_pattern: Literal["plain", "dots", "grid", "lines"] = Field(default="plain", alias="canvasPattern")
+    show_subspaces: bool = Field(default=False, alias="showSubspaces")
     dynamic_posts: bool = Field(default=False, alias="dynamicPosts")
     keep_design: bool = Field(default=False, alias="keepDesign")
     keep_sections: list[SectionType] = Field(default_factory=list, alias="keepSections", max_length=8)
@@ -129,6 +240,7 @@ class SpacePresentationConfig(StrictModel):
     gallery_video_ids: list[UUID] | None = Field(default=None, alias="galleryVideoIds", max_length=32)
     background_treatment: BackgroundTreatment = Field(alias="backgroundTreatment")
     hero: HeroConfig = Field(default_factory=HeroConfig)
+    custom_sections: list[CustomSection] = Field(default_factory=list, alias="customSections", max_length=16)
     sections: list[PresentationSection]
     content_layout: ContentLayout = Field(default=ContentLayout.center, alias="contentLayout")
     visual_density: VisualDensity = Field(alias="visualDensity")
@@ -145,6 +257,14 @@ class SpacePresentationConfig(StrictModel):
 
     @model_validator(mode="after")
     def validate_sections(self):
+        if len({section.id for section in self.custom_sections}) != len(self.custom_sections):
+            raise ValueError("Duplicate custom section")
+        collections = {section.id for section in self.custom_sections if section.kind == "collection"}
+        if any(
+            isinstance(item, SectionCollection) and item.section_id not in collections
+            for section in self.custom_sections for item in section.items
+        ):
+            raise ValueError("Choose a collection on this page")
         section_types = [section.type for section in self.sections]
         if len(section_types) != len(set(section_types)):
             raise ValueError("Presentation sections must be unique")
@@ -196,6 +316,14 @@ class SpacePageDetails(StrictModel):
     location_url: str | None = Field(default=None, alias="locationUrl")
 
 
+class SubspaceCard(StrictModel):
+    id: UUID | None = None
+    title: str
+    url: str
+    label: str
+    image_url: str | None = Field(alias="imageUrl")
+
+
 class RecentPost(StrictModel):
     id: UUID
     title: str
@@ -238,6 +366,8 @@ class AppearanceSpaceSummary(StrictModel):
     reader_resources: list[ReaderResource] = Field(default_factory=list, alias="readerResources")
     gallery_videos: list[GalleryVideo] = Field(default_factory=list, alias="galleryVideos")
     preview_page_details: SpacePageDetails | None = Field(default=None, alias="previewPageDetails")
+    section_pages: list[SubspaceCard] = Field(default_factory=list, alias="sectionPages")
+    subspace_cards: list[SubspaceCard] = Field(default_factory=list, alias="subspaceCards")
     recent_posts: list[RecentPost] = Field(default_factory=list, alias="recentPosts")
     social_links: list[str] = Field(default_factory=list, alias="socialLinks")
     upcoming_events: list[UpcomingEvent] = Field(default_factory=list, alias="upcomingEvents")

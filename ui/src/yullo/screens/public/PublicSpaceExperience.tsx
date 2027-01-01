@@ -12,7 +12,7 @@ import { useSectionEditor } from '../appearance/preview/SectionEditorContext'
 import { useArtworkAccent } from '../appearance/hooks/useArtworkAccent'
 import { AuraExperience } from './components/AuraExperience'
 import { PublicHeader } from './components/PublicHeader'
-import { PublicNetworkBackground } from './components/PublicNetworkBackground'
+import { PresentationBackdrop } from './components/PublicNetworkBackground'
 import { ReaderChat } from './components/ReaderPage'
 import { ConversationSidebar } from './components/ConversationSidebar'
 import type { AuraViewState } from './PublicYulloLink'
@@ -67,10 +67,13 @@ export function PublicSpaceExperience({ space: source, presentationOverride, pre
       ? space.heroAsset?.url || `/api/v1/yullo/spaces/${space.id}/appearance/assets/${assetId}/content`
       : space.heroAsset?.url || `/api/v1/yullo/public/assets/${assetId}`
     : space.isSubspace || presentation.hero.layout !== 'centered' || presentation.backgroundTreatment === 'image' ? space.avatarUrl : undefined
-  const usesBackgroundImage = !space.isSubspace && Boolean(heroAssetUrl) && (presentation.backgroundTreatment === 'image' || presentation.hero.layout === 'image_background')
+  const showcase = presentation.chatStyle === 'showcase'
+  const profile2 = presentation.chatStyle === 'profile2' && !space.isSubspace
+  const profile = presentation.chatStyle === 'profile' || profile2
+  const usesBackgroundImage = !profile2 && !space.isSubspace && Boolean(heroAssetUrl) && (presentation.backgroundTreatment === 'image' || presentation.hero.layout === 'image_background')
   const editor = useSectionEditor()
   const hasPrivateBookings = space.purpose === 'creator' && editor?.bookingPreview?.some(link => !link.visibleOnPage)
-  const headerIdentity = !hasPrivateBookings && !space.isSubspace && !assetId && !usesBackgroundImage
+  const headerIdentity = !profile && !hasPrivateBookings && !space.isSubspace && !assetId && !usesBackgroundImage
     && !space.pageDetails?.locationLabel && !space.locationLabel && !space.bookingLinks?.length && !space.subspaceFields
     && presentation.sections.some(section => section.type === 'identity' && section.visible)
   const themeStyle = presentationThemeStyle(presentation)
@@ -105,6 +108,9 @@ export function PublicSpaceExperience({ space: source, presentationOverride, pre
     <div
       className={`yullo-public relative w-full overflow-hidden bg-[var(--presentation-canvas)] text-[var(--presentation-text)] font-[Instrument_Sans] transition-colors duration-200 ${preview ? 'h-full min-h-0' : 'min-h-[100dvh]'}`}
       style={{ ...themeStyle, '--presentation-artwork-accent': artworkColor || 'var(--presentation-accent)' } as CSSProperties}
+      data-showcase={showcase || undefined}
+      data-profile-two={profile2 || undefined}
+      data-profile-chat={profile || undefined}
       data-theme-preset={presentation.themePreset}
       data-density={presentation.visualDensity}
       data-preview={preview || undefined}
@@ -115,22 +121,8 @@ export function PublicSpaceExperience({ space: source, presentationOverride, pre
           <div className="absolute inset-0 bg-[linear-gradient(180deg,var(--presentation-canvas)_0%,transparent_42%,var(--presentation-canvas)_100%)]" />
         </div>
       )}
-      <div className={`${preview ? 'absolute' : 'fixed'} inset-0 z-0 pointer-events-none`}>
-        {eventHalo ? (
-          <div aria-hidden="true" className="aura-event-halo" data-intensity={presentation.networkIntensity}
-            data-active={viewState === 'empty'} />
-        ) : presentation.haloColor && presentation.networkIntensity !== 'none' && (
-          <div aria-hidden="true" className="absolute inset-0" style={{
-            opacity: presentation.networkIntensity === 'very_low' ? .12 : .24,
-            background: 'radial-gradient(ellipse at 80% 14%, var(--presentation-halo), transparent 55%), radial-gradient(ellipse at 8% 85%, var(--presentation-halo), transparent 45%)',
-          }} />
-        )}
-        <PublicNetworkBackground
-          state={viewState === 'conversation' ? 'conversation' : 'empty'}
-          pulseKey={networkPulse}
-          intensity={presentation.networkIntensity}
-        />
-      </div>
+      <PresentationBackdrop presentation={presentation} preview={preview} eventHalo={eventHalo}
+        state={viewState} pulseKey={networkPulse} />
       <div className={`relative z-10 flex flex-col pb-[env(safe-area-inset-bottom)] ${preview ? 'h-full' : 'h-[100dvh]'}`}>
         <PublicHeader space={space} identityVisible={identityVisible} headerIdentity={headerIdentity}
           signInHref={signInHref} accountName={accountName} busy={chat.isSending || signingOut}

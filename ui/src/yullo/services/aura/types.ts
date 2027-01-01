@@ -39,6 +39,9 @@ export interface PublicSpace {
   }>
   postReels?: Record<string, string>
   galleryVideos?: GalleryVideo[]
+  sectionImages?: { id: string; url: string; altText?: string | null }[]
+  sectionPages?: { id: string; title: string; url: string; label: string; imageUrl: string | null }[]
+  subspaceCards?: { title: string; url: string; label: string; imageUrl: string | null }[]
   recentPosts?: { id: string; title: string; url: string; excerpt: string; imageUrl: string | null; publishedAt: string | null }[]
   socialLinks?: string[]
   upcomingEvents?: UpcomingEvent[]

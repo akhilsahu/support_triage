@@ -1,3 +1,5 @@
+import { WhatsAppField } from './WhatsAppField';
+import { phoneLink, whatsappNumber } from '../../services/whatsapp';
 import { yulloApiClient } from '../../api/client';
 import type { QuickSpaceContext } from '../../api/spaces';
 import { AuraInstructions } from './AuraInstructions';
@@ -85,7 +87,10 @@ export const identitySchema = z.object({
   category_input_fingerprint: z.string().optional().nullable(),
   presence: z.enum(['online', 'physical', 'both', 'mobile']).optional().nullable().or(z.literal('')),
   event_schedule_public: z.boolean().optional(),
-  social_links: z.array(z.string().trim().max(500).refine(value => {
+  social_links: z.array(z.string().trim().max(500, 'Shorten the link or prefilled message.').refine(value => {
+    const target = phoneLink(value);
+    return !target || whatsappNumber.test(target.phone);
+  }, 'Include the country code and enter 7–15 digits without a leading zero.').refine(value => {
     if (!value) return true;
     try {
       const url = new URL(value);
@@ -200,6 +205,7 @@ interface IdentityChatMessage {
   const currentCategory = form.watch('category');
   const currentPresence = form.watch('presence');
   const currentDescription = form.watch('description');
+  const [editingUrl, setEditingUrl] = useState<number | null>(null);
   const socialLinks = form.watch('social_links') ?? [];
   const currentWebsite = form.watch('website');
   const currentLogoUrl = form.watch('logo_url');
@@ -640,19 +646,29 @@ interface IdentityChatMessage {
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="font-semibold text-sm">Social links</h3>
-                <button type="button" disabled={socialLinks.length >= MAX_SOCIAL_LINKS}
-                  className="min-h-10 rounded-xl border border-[var(--border)] px-3 text-sm font-semibold hover:border-[var(--accent)] disabled:opacity-50"
-                  onClick={() => form.setValue('social_links', [...socialLinks, ''], { shouldDirty: true })}>
-                  + Add link
-                </button>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" disabled={socialLinks.length >= MAX_SOCIAL_LINKS}
+                    className="min-h-10 rounded-xl border border-[var(--border)] px-3 text-sm font-semibold hover:border-[var(--accent)] disabled:opacity-50"
+                    onClick={() => form.setValue('social_links', [...socialLinks, 'https://wa.me/'], { shouldDirty: true })}>
+                    + WhatsApp
+                  </button>
+                  <button type="button" disabled={socialLinks.length >= MAX_SOCIAL_LINKS}
+                    className="min-h-10 rounded-xl border border-[var(--border)] px-3 text-sm font-semibold hover:border-[var(--accent)] disabled:opacity-50"
+                    onClick={() => form.setValue('social_links', [...socialLinks, ''], { shouldDirty: true })}>
+                    + Add link
+                  </button>
+                </div>
               </div>
               <p className="text-xs text-[var(--text-secondary)]">These links and your public website appear below your profile. Aura can share them with visitors.</p>
               {socialLinks.map((value, index) => (
                 <div key={index}>
                   <div className="flex items-center gap-2">
-                    <input type="url" inputMode="url" aria-label={'Social link ' + (index + 1)} placeholder="https://www.instagram.com/yourname"
+                    {editingUrl !== index && phoneLink(value) ? (
+                      <WhatsAppField value={value} change={next => form.setValue('social_links',
+                        socialLinks.map((url, i) => i === index ? next : url), { shouldDirty: true, shouldValidate: true })} />
+                    ) : <input type="url" inputMode="url" onFocus={() => setEditingUrl(index)} onBlur={() => setEditingUrl(null)} aria-label={'Social link ' + (index + 1)} placeholder="https://www.instagram.com/yourname"
                       className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-3 text-sm focus:border-[var(--accent)]"
-                      value={value} onChange={event => form.setValue('social_links', socialLinks.map((url, i) => i === index ? event.target.value : url), { shouldDirty: true, shouldValidate: true })} />
+                      value={value} onChange={event => form.setValue('social_links', socialLinks.map((url, i) => i === index ? event.target.value : url), { shouldDirty: true, shouldValidate: true })} />}
                     <button type="button" className="min-h-11 px-2 text-sm" aria-label={'Remove social link ' + (index + 1)}
                       onClick={() => form.setValue('social_links', socialLinks.filter((_, i) => i !== index), { shouldDirty: true, shouldValidate: true })}>Remove</button>
                   </div>

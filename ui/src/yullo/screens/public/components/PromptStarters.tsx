@@ -31,7 +31,7 @@ export function PromptStarters({ prompts, onSelect, align = 'center' }: PromptSt
 
   return (
     <motion.div 
-      className={`flex flex-col ${containerAlign} mt-12 mb-8 space-y-6 w-full px-4`}
+      className={`chat-prompts flex flex-col ${containerAlign} mt-12 mb-8 space-y-6 w-full px-4`}
       style={{ maxWidth: 'var(--presentation-content-width)' }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}

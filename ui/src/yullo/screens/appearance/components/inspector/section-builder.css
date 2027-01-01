@@ -1,0 +1,109 @@
+.ysb { display: grid; gap: 12px; font-size: 13px; min-width: 0; color: var(--text-primary); }
+.ysb h2 { font: 750 17px/1.2 var(--font-satoshi); letter-spacing: -.035em; }
+.ysb :is(p,small) { color: var(--text-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.ysb button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-weight: 650; min-height: 34px; border-radius: 10px; }
+.ysb button:disabled { opacity: .5; }
+.ysb button:hover:enabled { background: var(--surface-soft); }
+.ysb :is(button,a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ysb button svg { flex-shrink: 0; }
+.ysb-bar, .ysb-row, .ysb-move { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.ysb-bar > span { font-size: 12px; text-transform: capitalize; color: var(--text-secondary); }
+.ysb :is(.ysb-primary,.ysb-action,.ysb-add button) { padding: 0 10px; border: var(--studio-line); border-radius: 20px; }
+.ysb :is(.ysb-primary,.ysb-primary:hover:enabled,[aria-pressed=true],[aria-pressed=true]:hover:enabled) {
+  background: var(--accent); color: var(--accent-on-solid); border-color: var(--accent);
+}
+.ysb-kinds { display: grid; gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ysb .ysb-kinds button {
+  display: grid; justify-items: start; justify-content: start; text-align: left;
+  padding: 12px; border: var(--studio-line); border-radius: 14px;
+}
+.ysb-kinds svg { box-sizing: content-box; padding: 7px; border-radius: 10px; color: var(--studio-ink); background: var(--studio-blue); }
+.ysb-kinds button:nth-child(2) svg { background: var(--studio-mint); }
+.ysb-kinds button:nth-child(3) svg { background: var(--studio-peach); }
+.ysb-kinds button:nth-child(4) svg { background: var(--studio-lilac); }
+.ysb-kinds button:hover { border-color: var(--accent); }
+.ysb-rows, .ysb-fields, .ysb-pages { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; min-width: 0; }
+.ysb-row, .ysb-item { border-radius: 13px; border: var(--studio-line); padding: 6px 8px; min-width: 0; overflow-wrap: anywhere; }
+.ysb [data-drop=before] { box-shadow: 0 -3px var(--accent); }
+.ysb [data-drop=after] { box-shadow: 0 3px var(--accent); }
+.ysb .ysb-open { flex: 1; min-width: 0; gap: 8px; text-align: left; }
+.ysb-open span { display: grid; flex: 1; min-width: 0; }
+.ysb-open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ysb-move { gap: 0; }
+.ysb-move button, .ysb button[aria-label^="Remove item"], .ysb-row > button:last-child { width: 28px; }
+.ysb .ysb-grip { cursor: grab; touch-action: none; color: var(--text-secondary); }
+.ysb .ysb-grip:active { cursor: grabbing; color: var(--accent); }
+.ysb-item { display: grid; gap: 6px; padding: 6px 10px 10px; }
+.ysb-item img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; }
+.ysb-fields label { display: grid; gap: 6px; font-weight: 650; }
+.ysb input:not([type=file]), .ysb textarea {
+  display: block; width: 100%; min-width: 0; padding: 9px 10px; font: 450 14px/1.4 var(--font-sans);
+  background: var(--surface); color: var(--text-primary); border: var(--studio-line); border-radius: 10px;
+}
+.ysb :is(input,textarea):focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ysb textarea { resize: vertical; }
+.ysb-layout { display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-soft); }
+.ysb-layout button { flex-direction: column; min-height: 50px; font-size: 12px; }
+.ysb-add { display: flex; flex-wrap: wrap; gap: 6px; }
+.ysb .ysb-upload { border: 1px dashed var(--border); min-height: 50px; background: var(--surface-soft); }
+.ysb-library { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px; max-height: 220px; overflow: auto; padding: 3px; }
+.ysb-library button { position: relative; aspect-ratio: 1; }
+.ysb-library img { width: 100%; height: 100%; object-fit: cover; position: absolute; border-radius: 10px; }
+.ysb-library svg { z-index: 1; border-radius: 50%; background: var(--accent); color: var(--accent-on-solid); }
+.ysb-pages button { justify-content: start; text-align: left; padding: 8px; border: var(--studio-line); overflow-wrap: anywhere; }
+.ysb-pages a { text-decoration: underline; text-underline-offset: 3px; }
+.ysb :is(.ysb-add,.ysb-rows):empty { display: none; }
+.ysb .ysb-kinds .ysb-custom {
+  grid-column: 1 / -1; grid-template-columns: auto 1fr; column-gap: 12px; row-gap: 1px;
+}
+.ysb-custom svg { grid-row: span 2; align-self: center; background: var(--studio-sun); }
+
+.ysb-size { display: grid; gap: 10px; padding: 12px; border: var(--studio-line); border-radius: 14px; }
+.ysb-size output { font-weight: 750; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.ysb-size-map { display: grid; touch-action: none; user-select: none; }
+.ysb .ysb-size-map button {
+  position: relative; width: 100%; min-height: 0; aspect-ratio: 1; padding: 0; border-radius: 0; cursor: crosshair;
+}
+.ysb-size-map button::before {
+  content: ''; position: absolute; inset: 2px; border-radius: 3px;
+  background: var(--surface-soft); border: 1px solid var(--border);
+}
+.ysb-size-map button[data-lit]::before {
+  background: color-mix(in srgb,var(--accent) 24%,var(--surface)); border-color: var(--accent);
+}
+.ysb-size-map button[data-lit]:hover::before { background: var(--accent); }
+.ysb-size-map button[aria-disabled=true] { cursor: not-allowed; }
+.ysb-size-fields { display: flex; gap: 10px; align-items: end; }
+.ysb-size-fields label { display: grid; gap: 5px; min-width: 0; flex: 1; font-weight: 650; }
+.ysb-size-fields span { line-height: 40px; color: var(--text-secondary); }
+.ysb-sheet-tools { display: grid; grid-template-columns: 1.2fr 1fr .8fr; gap: 6px; }
+.ysb-sheet-tools button { border: var(--studio-line); font-variant-numeric: tabular-nums; }
+.ysb-sheet-tools button:first-child { background: var(--surface-soft); }
+.ysb-sheet {
+  position: relative; min-width: 0; max-width: 100%; max-height: 244px; overflow: auto; scrollbar-width: thin;
+  border: var(--studio-line); border-radius: 10px; overscroll-behavior: contain; user-select: none;
+}
+.ysb-sheet:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ysb-sheet > div { position: relative; }
+.ysb .ysb-sheet > div > :is(span,button) {
+  display: flex; position: absolute; box-sizing: border-box; align-items: center; border-radius: 0;
+  border-inline-end: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 12px;
+}
+.ysb-sheet > div > span {
+  z-index: 2; justify-content: center; background: var(--surface); color: var(--text-secondary); font-weight: 650;
+}
+.ysb-sheet > div > span[data-active] {
+  background: var(--accent); color: var(--accent-on-solid); font-weight: 750;
+}
+.ysb .ysb-sheet button[data-cell] { overflow: hidden; padding: 5px 7px; justify-content: start; font-weight: 500; }
+.ysb .ysb-sheet button[data-filled] { cursor: grab; touch-action: none; }
+.ysb-sheet button img { height: 100%; width: 100%; object-fit: cover; border-radius: 3px; }
+.ysb-sheet button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ysb .ysb-sheet button[data-cell]:is([aria-pressed=true],[data-target]),
+.ysb .ysb-sheet button[data-cell]:is([aria-pressed=true],[data-target]):hover:enabled {
+  background: var(--accent-soft); color: var(--text-primary); box-shadow: inset 0 0 0 2px var(--accent);
+}
+.ysb-sheet button[aria-pressed=true]::after {
+  content: ''; position: absolute; bottom: 0; right: 0; width: 6px; height: 6px; background: var(--accent);
+}
+.ysb-sheet ~ .ysb-add { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }

@@ -559,3 +559,40 @@
   from { transform: translate(-5%, -3%) rotate(-3deg); }
   to { transform: translate(5%, 4%) rotate(4deg); }
 }
+
+/* Texture is a presentation option, shared by the public page and the editor swatches. */
+[data-canvas-pattern] { --texture-line: color-mix(in srgb, var(--presentation-text) 9%, transparent); }
+[data-canvas-pattern="dots"] {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--presentation-text) 16%, transparent) 1px, transparent 1.2px);
+  background-size: 16px 16px;
+}
+[data-canvas-pattern="grid"] {
+  background-image: linear-gradient(var(--texture-line) 1px, transparent 1px), linear-gradient(90deg, var(--texture-line) 1px, transparent 1px);
+  background-size: 26px 26px;
+  background-position: center;
+}
+[data-canvas-pattern="lines"] {
+  background-image: repeating-linear-gradient(125deg, var(--texture-line) 0 1px, transparent 1px 13px);
+}
+
+/* Give a single work the full row without changing mixed feeds, films or specialized layouts. */
+.aura-intro:not([data-identity-layout]) .aura-portfolio-grid[data-creator-feed] > .aura-portfolio-card:only-child:not(.aura-portfolio-film):has(> img) {
+  grid-column: 1 / -1;
+  width: 100%;
+  max-width: 46rem;
+  flex-direction: row;
+  align-items: center;
+}
+.aura-intro:not([data-identity-layout]) [data-creator-feed] > .aura-portfolio-card:only-child > img {
+  width: 45%;
+  flex: none;
+  aspect-ratio: 1;
+  align-self: stretch;
+  object-fit: cover;
+}
+.aura-intro:not([data-identity-layout]) [data-creator-feed] > .aura-portfolio-card:only-child:has(> img) .aura-portfolio-caption {
+  min-width: 0;
+  padding: clamp(1rem, 4cqi, 2rem);
+}
+.aura-intro:not([data-identity-layout]) [data-creator-feed] > .aura-portfolio-card:only-child:has(> img)
+  :is(.aura-portfolio-tools, .absolute.right-2) { right: calc(55% + .5rem); }

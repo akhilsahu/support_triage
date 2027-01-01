@@ -17,7 +17,7 @@ from app.orchestra.ai.ingestion.storage import delete as storage_delete
 from app.orchestra.ai.ingestion.storage import put as storage_put
 from app.yullo.config.appearance import get_appearance_runtime_config
 from app.yullo.models.appearance_asset import YulloAppearanceAsset
-from app.yullo.schemas.appearance import AppearanceAssetResponse, AppearanceAssetUpdateRequest
+from app.yullo.schemas.appearance import AppearanceAssetResponse, AppearanceAssetUpdateRequest, SectionImage, SpacePresentationConfig
 
 _FORMAT_MIME = {
     "JPEG": ("image/jpeg", "jpg"),
@@ -285,11 +285,23 @@ async def update_asset(
     return asset_response(asset)
 
 
-def config_references_asset(config: dict | None, asset_id: UUID) -> bool:
+def config_references_asset(config: dict | None, asset_id: UUID, *, public: bool = False) -> bool:
     config = config or {}
     hero = config.get("hero") or {}
     reader = config.get("reader") or {}
-    return str(asset_id) == str(hero.get("assetId") or hero.get("asset_id")) or str(asset_id) in reader.get("ids", [])
+    if str(asset_id) == str(hero.get("assetId") or hero.get("asset_id")) or str(asset_id) in reader.get("ids", []):
+        return True
+    if not config.get("customSections"):
+        return False
+    try:
+        sections = SpacePresentationConfig.model_validate(config).custom_sections
+    except ValueError:
+        return False
+    return any(
+        isinstance(item, SectionImage) and item.asset_id == asset_id
+        for section in sections if section.visible or not public
+        for item in section.items
+    )
 
 
 async def archive_asset(

@@ -16,7 +16,7 @@ import { LocationSearchField } from '../LocationSearchField';
 import { GoogleLocationPicker } from '../GoogleLocationPicker';
 import { googleMapLink, type LocationSelection, type Point } from '../googleLocationMaps';
 import { ArrowUpRight, Bot, Building2, CalendarDays, FileText, MoreHorizontal, Plus, RefreshCw, RotateCcw, Wrench, X } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { formsApi } from '../../api/forms';
@@ -317,7 +317,8 @@ export function AddSubspace({ spaceId, onLink, onManage, disabled = false, trigg
 }
 
 export function Subspaces({ spaceId, display = 'header' }: { spaceId: string; display?: 'header' | 'sections'; purpose?: string }) {
-  const [managing, setManaging] = useState(false);
+  const { hash } = useLocation();
+  const [managing, setManaging] = useState(display === 'sections' && hash === '#manage-subspaces');
   const query = useSpaceHierarchy(managing ? spaceId : undefined);
   const ownerId = useYulloAppStore(state => state.user?.id);
   const queryClient = useQueryClient();

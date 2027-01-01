@@ -1,3 +1,4 @@
+import re
 import uuid
 from pydantic import BaseModel, Field, ConfigDict, HttpUrl, StrictBool, field_validator
 from typing import Optional
@@ -75,6 +76,9 @@ class IdentityFormUpdate(BaseModel):
                     or "." not in url.host or url.username or url.password or "\\" in value
                     or any(ch.isspace() or not ch.isprintable() for ch in value)):
                 raise ValueError("Enter a public HTTPS profile link without credentials")
+            if url.host == "wa.me" and re.fullmatch(r"/[0-9]*/?", url.path or "/"):
+                if not re.fullmatch(r"/[1-9][0-9]{6,14}/?", url.path or "/"):
+                    raise ValueError("Enter a WhatsApp number with country code")
             result.setdefault((url.host, url.port, (url.path or "").rstrip("/"), url.query, url.fragment), str(url))
         return list(result.values())
 

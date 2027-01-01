@@ -22,7 +22,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.yullo.schemas.knowledge import VisitorReaderQuestion
 from app.core.database import get_db
-from app.yullo.services.spaces.hierarchy import MAX_BRANCH_DEPTH, live_branch_path, recent_public_posts, require_live_branch, upcoming_public_child_events
+from app.yullo.services.spaces.appearance_sections import resolve_section_items
+from app.yullo.services.spaces.hierarchy import MAX_BRANCH_DEPTH, live_branch_path, public_subspace_cards, recent_public_posts, require_live_branch, upcoming_public_child_events
 from app.yullo.services.spaces.sitemap import MAX_PROFILE_FILES, profile_sitemap, sitemap_index
 from app.yullo.schemas.spaces import saved_type_label
 from app.yullo.schemas.directory import PublicSpaceDirectory
@@ -503,11 +504,25 @@ async def get_public_space(
             presentation = presentation.model_copy(update={
                 "reader": reader.model_copy(update={"ids": visible_ids, "label": "View collection"}),
             })
+    sections, section_pages, section_images = await resolve_section_items(
+        db, space, yullo_space, presentation.custom_sections, publishing=False,
+    )
+    # Only expose published questions for a visible interactive profile.
+    if presentation.chat_style != "profile2" or yullo_space.parent_space_id or not any(
+        row.type == "identity" and row.visible for row in presentation.sections
+    ):
+        sections = [section.model_copy(update={"profile_pin": None}) for section in sections]
+    presentation = presentation.model_copy(update={"custom_sections": sections})
     return {
+        "sectionPages": [card.model_dump(mode="json", by_alias=True) for card in section_pages],
+        "sectionImages": section_images,
         "id": str(space.id),
         "handle": space.slug,
         "discoverable": identity.get("explore_discovery") is True and space.owner_user_id is not None,
         "galleryVideos": [film.model_dump(by_alias=True) for film in await gallery_videos(db, space.id)],
+        "subspaceCards": [card.model_dump(by_alias=True) for card in await public_subspace_cards(
+            db, space, yullo_space,
+        )] if presentation.show_subspaces else [],
         "recentPosts": [post.model_dump(mode="json", by_alias=True) for post in await recent_public_posts(
             db, space, yullo_space,
         )] if presentation.dynamic_posts else [],
@@ -559,8 +574,8 @@ async def get_public_appearance_asset(
     asset, _space, yullo_space = row
     if yullo_space.parent_space_id and not await live_branch_path(db, _space, yullo_space):
         raise HTTPException(404, "Image not found")
-    hero_image = config_references_asset(yullo_space.appearance_config, asset_id)
-    if not hero_image:
+    referenced = config_references_asset(yullo_space.appearance_config, asset_id, public=True)
+    if not referenced:
         # Private saved editor drafts never authorize public asset access.
         content = await get_live_appearance_preview(db, user_id=_space.owner_user_id, space_id=_space.id, public=True)
         if not any(item.asset_id == str(asset_id) and item.image_url for section in content.sections for item in section.items):
@@ -683,6 +698,29 @@ async def aura_transcript(space_id: uuid.UUID, session_id: uuid.UUID, raw_reques
     if saved_reply:
         transcript['pending_request_committed'] = committed or any(m['id'] == str(saved_reply) for m in transcript['messages'])
     return transcript
+
+
+@router.post("/spaces/{space_id}/aura/sessions/{session_id}/enquiry")
+async def whatsapp_enquiry(
+    space_id: uuid.UUID, session_id: uuid.UUID, request: Request,
+    db: AsyncSession = Depends(get_db), user=Depends(optional_current_user),
+):
+    from app.core.rate_limit import client_ip, enforce_rate_limit
+    from app.yullo.services.conversations.enquiry import draft_enquiry
+
+    await _require_public_space(db, space_id)
+    session = await authorize_session(
+        db, space_id=space_id, session_id=session_id, user_id=user.id if user else None,
+        guest_token=request.headers.get("X-Yullo-Chat-Token"),
+    )
+    settings = await db.scalar(select(YulloConfig.settings).where(YulloConfig.space_id == space_id))
+    links = await public_profile_links(db, space_id, (settings or {}).get("identity") or {})
+    if not any(re.fullmatch(r"https://wa[.]me/[1-9][0-9]{6,14}/?(?:[?]text=[^&#]*)?", link, re.I) for link in links):
+        raise HTTPException(404, "WhatsApp unavailable for this Space.")
+    await enforce_rate_limit(bucket="public_aura_enquiry", identifier=f"{space_id}_{client_ip(request)}",
+                             limit=5, window_sec=60)
+    transcript = await read_transcript(db, session=session, limit=12)
+    return {"message": await draft_enquiry(transcript["messages"])}
 
 
 @router.post("/spaces/{space_id}/aura/sessions/{session_id}/chat")

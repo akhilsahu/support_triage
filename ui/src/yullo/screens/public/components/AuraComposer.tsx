@@ -51,7 +51,7 @@ export function AuraComposer({ onSend, disabled, photos = [], placeholder = 'Ask
           <button className="min-h-11 underline" onClick={() => { picker.current?.close(); onSend(input); setInput('') }}>Send without photo</button>
         </div>
       </dialog>}
-      <form onSubmit={handleSubmit} className="relative">
+      <form onSubmit={handleSubmit} className="chat-compose relative">
         <input
           type="text"
           value={input}

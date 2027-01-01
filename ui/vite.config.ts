@@ -50,8 +50,8 @@ export default defineConfig({
         }
         for (const page of publicPages) {
           // Start loading this route's lazy view and layout before React mounts.
-          const screen = page.key === 'home' ? 'YulloLanding' : page.key === 'explore' ? 'YulloExplore' : 'YulloInfo'
-          const preloads = page.key === 'home' ? [screen] : [screen, 'YulloPublicLayout']
+          const screen = page.key === 'home' ? 'YulloLanding' : page.key === 'profile-guides' ? 'YulloProfileGuides' : page.key === 'explore' ? 'YulloExplore' : 'YulloInfo'
+          const preloads = page.key === 'home' || page.key === 'profile-guides' ? [screen] : [screen, 'YulloPublicLayout']
           const assets = new Set<string>()
           for (const chunk of Object.values(bundle)) {
             if (chunk.type !== 'chunk' || !preloads.includes(chunk.name)) continue

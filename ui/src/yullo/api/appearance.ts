@@ -16,6 +16,8 @@ export interface AppearanceSpaceSummary {
   previewPageDetails?: PublicSpace['pageDetails']
   diningMedia?: PublicSpace['diningMedia']
   galleryVideos?: PublicSpace['galleryVideos']
+  sectionPages?: PublicSpace['sectionPages']
+  subspaceCards?: PublicSpace['subspaceCards']
   recentPosts?: PublicSpace['recentPosts']
   socialLinks?: string[]
   upcomingEvents?: PublicSpace['upcomingEvents']

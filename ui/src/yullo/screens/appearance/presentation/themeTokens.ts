@@ -57,6 +57,10 @@ function readableAccent(color: string, surface: string): string {
   return background > 0.179 ? '#000000' : '#FFFFFF'
 }
 
+export function canvasBaseColor(config: SpacePresentationConfig) {
+  return config.backgroundColor || backgrounds[config.backgroundTreatment].canvas
+}
+
 export function presentationAccent(config: SpacePresentationConfig, dark = config.backgroundTreatment === 'dark') {
   const solid = config.accentColor || accents[config.accent]
   return {

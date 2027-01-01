@@ -1,6 +1,38 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
+import type { AuraViewState } from '../PublicYulloLink'
 import type { SpacePresentationConfig } from '../../appearance/presentation/schema'
+
+// Samples and the public Space use the same glow, texture and network settings.
+export function PresentationBackdrop({ presentation, preview, eventHalo, state = 'empty', pulseKey = 0 }: {
+  presentation: SpacePresentationConfig
+  preview?: boolean
+  eventHalo?: boolean
+  state?: AuraViewState
+  pulseKey?: number
+}) {
+  return (
+    <div className={`${preview ? 'absolute' : 'fixed'} inset-0 z-0 pointer-events-none`}>
+      {eventHalo ? (
+        <div aria-hidden="true" className="aura-event-halo" data-intensity={presentation.networkIntensity}
+          data-active={state === 'empty'} />
+      ) : presentation.haloColor && presentation.networkIntensity !== 'none' && (
+        <div aria-hidden="true" className="absolute inset-0" style={{
+          opacity: presentation.networkIntensity === 'very_low' ? .12 : .24,
+          background: 'radial-gradient(ellipse at 80% 14%, var(--presentation-halo), transparent 55%), radial-gradient(ellipse at 8% 85%, var(--presentation-halo), transparent 45%)',
+        }} />
+      )}
+      {presentation.canvasPattern && presentation.canvasPattern !== 'plain' && (
+        <div aria-hidden="true" className="absolute inset-0" data-canvas-pattern={presentation.canvasPattern} />
+      )}
+      <PublicNetworkBackground
+        state={state === 'conversation' ? 'conversation' : 'empty'}
+        pulseKey={pulseKey}
+        intensity={presentation.networkIntensity}
+      />
+    </div>
+  )
+}
 
 export function PublicNetworkBackground({ 
   state, 

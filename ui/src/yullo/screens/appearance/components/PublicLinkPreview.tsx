@@ -1,5 +1,7 @@
+import { SubspaceSample, type PreviewTarget } from '../preview/SubspaceSample'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { spaceBranch, spacePath, useSpaceHierarchy } from '../../../api/spaces'
+import { ChatStyleSample } from '../preview/ChatStyleSample'
 import { createPortal } from 'react-dom'
 import type { AppearanceAsset, AppearanceSpaceSummary } from '../../../api/appearance'
 import { PublicSpaceExperience } from '../../public/PublicSpaceExperience'
@@ -9,7 +11,18 @@ import { AppearancePreviewContent } from '../preview/types'
 
 const previewDocument = '<!doctype html><html><head><style>html,body,#public-preview-root{margin:0;width:100%;height:100%;overflow:hidden}body{background:transparent}</style></head><body><div id="public-preview-root"></div></body></html>'
 
-export function PublicLinkPreview({ space, config, assets, device, previewContent, zoom = 1 }: { space: AppearanceSpaceSummary; config: SpacePresentationConfig; assets: AppearanceAsset[]; device: PreviewDevice; previewContent?: AppearancePreviewContent; zoom?: number }) {
+export function PublicLinkPreview({
+  studio, sample, space, config, assets, device, previewContent, zoom = 1
+}: {
+  studio?: boolean
+  sample?: PreviewTarget
+  space: AppearanceSpaceSummary
+  config: SpacePresentationConfig
+  assets: AppearanceAsset[]
+  device: PreviewDevice
+  previewContent?: AppearancePreviewContent
+  zoom?: number
+}) {
   const frameRef = useRef<HTMLDivElement>(null)
   const [frameWidth, setFrameWidth] = useState(0)
   const [readerOpen, setReaderOpen] = useState(false)
@@ -20,9 +33,12 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
   // its own resized width back into the next scale calculation.
   const fittedWidth = Math.max(0, (device === 'mobile' ? Math.min(frameWidth, 390) : frameWidth) - 2)
   // Fit the phone above Studio's fixed Save bar without shrinking its touch targets.
-  const viewport = device === 'mobile' ? { width: 390, height: phoneHeight } : desktopViewport
-  const availableHeight = Math.max(320, desktopViewport.height - 260) - 10
-  const scaledWidth = (device === 'mobile' && readerOpen
+  const fitStudio = studio && window.innerWidth >= 900
+  const availableHeight = fitStudio ? Math.max(360, desktopViewport.height - 255) - 50 : Math.max(320, desktopViewport.height - 260) - 10
+  // Keep text legible on shorter screens by fitting a compact phone viewport.
+  const mobileHeight = fitStudio ? Math.min(844, Math.max(568, availableHeight * 1.2)) : phoneHeight
+  const viewport = device === 'mobile' ? { width: 390, height: mobileHeight } : desktopViewport
+  const scaledWidth = (fitStudio || (device === 'mobile' && readerOpen)
     ? Math.min(fittedWidth, availableHeight * viewport.width / viewport.height) : fittedWidth) * zoom
   const scale = frameWidth ? scaledWidth / viewport.width : 1
 
@@ -32,7 +48,12 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
       const width = frame?.clientWidth || 0
       setFrameWidth(width)
       const bar = document.querySelector('.appearance-mobile-savebar')
-      const usable = frame && bar?.clientHeight ? bar.getBoundingClientRect().top - frame.getBoundingClientRect().top - 12 : 844
+      // The sticky mode bar stays above the preview when returning from a long inspector.
+      const top = frame?.getBoundingClientRect().top ?? 0
+      const minTop = studio ? (document.querySelector('.appearance-mobile-modes')?.clientHeight ?? 0)
+        + (frame?.closest('.appearance-canvas')?.querySelector('.appearance-canvas-bar')?.clientHeight ?? 0) : 0
+      const usable = frame && bar?.clientHeight
+        ? bar.getBoundingClientRect().top - (studio ? Math.max(minTop, top) : top) - (studio ? 48 : 12) : 844
       const fit = (Math.min(width, 390) - 2) / 390
       setPhoneHeight(fit > 0 ? Math.max(320, Math.min(844, Math.floor(usable / fit))) : 844)
       setDesktopViewport({ width: Math.max(1280, window.innerWidth), height: window.innerHeight })
@@ -44,7 +65,7 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
     if (bar) observer.observe(bar)
     window.addEventListener('resize', measure)
     return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
-  }, [])
+  }, [studio])
 
   useLayoutEffect(() => {
     if (!frameDocument) return
@@ -103,6 +124,9 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
     bookingLinks: space.bookingLinks,
     diningMedia: space.diningMedia,
     galleryVideos: space.galleryVideos,
+    sectionImages: assets,
+    sectionPages: space.sectionPages,
+    subspaceCards: space.subspaceCards,
     recentPosts: space.recentPosts,
     socialLinks: space.socialLinks,
     upcomingEvents: space.upcomingEvents,
@@ -131,7 +155,14 @@ export function PublicLinkPreview({ space, config, assets, device, previewConten
             onLoad={event => setFrameDocument(event.currentTarget.contentDocument)}
             style={{ position: 'absolute', inset: 0, width: viewport.width, height: viewport.height, border: 0, transform: `scale(${scale})`, transformOrigin: 'top left' }} />
           {frameDocument?.getElementById('public-preview-root') && createPortal(
-            <PublicSpaceExperience space={publicSpace} presentationOverride={config} preview previewContent={previewContent} />,
+            <>
+              {/* Keep the owner's preview conversation mounted while comparing styles. */}
+              <div className="h-full" hidden={!!sample}>
+                <PublicSpaceExperience space={publicSpace} presentationOverride={config} preview previewContent={previewContent} />
+              </div>
+              {sample === 'Chat' ? <ChatStyleSample config={config} />
+                : sample && <SubspaceSample target={sample} config={config} />}
+            </>,
             frameDocument.getElementById('public-preview-root')!,
           )}
         </div>

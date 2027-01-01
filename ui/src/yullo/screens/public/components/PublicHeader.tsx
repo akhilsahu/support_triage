@@ -23,7 +23,7 @@ export function PublicHeader({ space, identityVisible, headerIdentity, historyOp
     <motion.header 
       initial={{ opacity: 0, y: -20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex items-center justify-between px-3 py-2 sm:px-6 sm:py-3 bg-[color:var(--presentation-surface)]/90 backdrop-blur-sm border-b border-[var(--presentation-border)] sticky top-0 z-50 flex-shrink-0"
+      className="space-topbar flex items-center justify-between px-3 py-2 sm:px-6 sm:py-3 bg-[color:var(--presentation-surface)]/90 backdrop-blur-sm border-b border-[var(--presentation-border)] sticky top-0 z-50 flex-shrink-0"
     >
       <div className="flex min-w-0 items-center gap-3">
         <button type="button" onClick={onHistoryToggle} disabled={!onHistoryToggle}

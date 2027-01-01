@@ -159,7 +159,7 @@ export function RouteSeo() {
   const { pathname } = useLocation()
   const variant = useHomepageVariant()
   // A late Support247 homepage response must not reset a profile's noindex tag.
-  const alternate = /^\/yullo(?:_original|2(?:\/guides)?|\/features\/profile-guides)\/?$/.test(pathname)
+  const alternate = /^\/yullo(?:_original|2(?:\/guides)?)\/?$/.test(pathname)
   const homepage = isYulloHostname() || alternate || /^\/yullo(?:\/|$)/.test(pathname) ? 'yullo' : variant
 
   useEffect(() => {
@@ -167,7 +167,7 @@ export function RouteSeo() {
     setProductIcons(isYullo)
     upsertMeta('name', 'theme-color', isYullo ? '#FFFC00' : '#6366f1')
     if (isYullo) {
-      const guides = /^\/yullo(?:2\/guides|\/features\/profile-guides)\/?$/.test(pathname)
+      const guides = /^\/yullo2\/guides\/?$/.test(pathname)
       const page = resolveYulloPage(alternate && !guides ? '/' : pathname)
       const title = guides ? 'Interactive profile guides | Yullo' : page?.title ?? 'Yullo'
       const description = guides ? 'Try asking Aura about different Yullo profiles.' : page?.description ?? 'Ask questions about this profile on Yullo.'
@@ -185,7 +185,8 @@ export function RouteSeo() {
       upsertMeta('name', 'twitter:description', description)
       upsertMeta('name', 'twitter:image', yulloSocialImage)
       const privatePage = /^\/yullo\/(?:home(?:2|_playful)?|account|spaces|onboarding|auth)(?:\/|$)/.test(pathname)
-      upsertMeta('name', 'robots', privatePage ? 'noindex, nofollow' : alternate ? 'noindex, follow' : 'index, follow')
+      const offsiteGuide = page?.key === 'profile-guides' && !isYulloHostname()
+      upsertMeta('name', 'robots', privatePage ? 'noindex, nofollow' : alternate || offsiteGuide ? 'noindex, follow' : 'index, follow')
       writeStructuredData(page?.structuredData)
       upsertCanonical(canonical)
       return

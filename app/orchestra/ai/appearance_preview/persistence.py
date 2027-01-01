@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.yullo.services.entities.presentation import public_profile_links
 from app.yullo.services.sources.resources import gallery_videos, has_pending_sources, only_unreadable_links, reader_resources
-from app.yullo.services.spaces.hierarchy import recent_public_posts, upcoming_public_child_events
+from app.yullo.services.spaces.appearance_sections import resolve_section_items
+from app.yullo.services.spaces.hierarchy import public_subspace_cards, recent_public_posts, upcoming_public_child_events
 from app.yullo.schemas.spaces import saved_type_label
 from app.models.space import Space
 from app.models.yullo_config import YulloConfig
@@ -201,6 +202,8 @@ async def get_appearance(
     from app.orchestra.ai.appearance_preview.renderengine.dining import dining_media
     summary.dining_media = await dining_media(db, space_id, managed=managed)
     summary.gallery_videos = await gallery_videos(db, space_id)
+    summary.section_pages = await public_subspace_cards(db, space, yullo_space, for_sections=True)
+    summary.subspace_cards = summary.section_pages[:12]
     summary.recent_posts = await recent_public_posts(db, space, yullo_space)
     summary.upcoming_events = await upcoming_public_child_events(
         db, space_id, parent_slug=space.slug, is_subspace=yullo_space.parent_space_id is not None,
@@ -362,6 +365,8 @@ async def update_appearance(
     config = request.config.model_copy(
         update={"presentation_source": PresentationSource.owner}
     )
+    if config.custom_sections:
+        await resolve_section_items(db, _space, yullo_space, config.custom_sections, publishing=True)
     if config.reader and config.reader.ids:
         ids = [str(value) for value in config.reader.ids]
         choices = {row["id"]: row for row in await reader_resources(db, space_id, config.reader.ids, owner_preview=True)}

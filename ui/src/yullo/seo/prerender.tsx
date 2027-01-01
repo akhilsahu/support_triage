@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom/server.js'
 import { YulloLandingContent } from '../components/YulloLandingContent'
 import { YulloInfoContent } from '../components/YulloInfoContent'
-import { yulloExplore, yulloPublicPages } from '../config/publicPages'
+import { profiles } from '../config/auraExamples'
+import { profileGuidePath, yulloExplore, yulloPublicPages } from '../config/publicPages'
 import { publicPages, type PublicPage } from '../config/publicSeo'
 
 function pageHead({ title, description, canonical, structuredData }: PublicPage, assets: string[]) {
@@ -23,7 +24,7 @@ function pageHead({ title, description, canonical, structuredData }: PublicPage,
 }
 
 // Only editorial copy belongs here. The app loads live profiles through the public API.
-function pageBody({ key }: PublicPage) {
+function pageBody({ key, description }: PublicPage) {
   return <div id="root">
     <div className={key === 'home' ? 'yullo-marketing y2' : 'yullo-marketing min-h-screen shrink-0 bg-[#F9FBFF] font-instrument text-[#101828]'}>
       <header className={key === 'home' ? 'y2-header justify-between' : 'mx-auto flex max-w-7xl items-center justify-between px-3 py-4 sm:px-6 lg:px-12'}>
@@ -36,6 +37,14 @@ function pageBody({ key }: PublicPage) {
         <p className="text-xs font-semibold uppercase tracking-widest">The Yullo network</p>
         <h1 className="mt-4 font-satoshi text-4xl font-bold leading-tight tracking-tight sm:text-5xl">{yulloExplore.title}</h1>
         <p className="mt-6 text-lg leading-relaxed text-slate-600">{yulloExplore.description}</p>
+      </main> : key === 'profile-guides' ? <main id="main-content" className="mx-auto max-w-3xl px-6 py-12">
+        <h1 className="text-4xl font-bold">Profile guides</h1>
+        <p className="mt-4">{description}</p>
+        {profiles.map(profile => <section key={profile.id} className="mt-6">
+          <h2 className="text-xl font-bold">{profile.name} · {profile.role}</h2>
+          <p>{profile.intro}</p>
+          <a className="underline" href={`${profileGuidePath}?profile=${profile.id}`}>{profile.prompts[0]}</a>
+        </section>)}
       </main> : <main id="main-content" className="mx-auto max-w-3xl px-6 py-12 sm:py-20">
         <a className="inline-flex min-h-11 items-center text-sm text-slate-600" href="/">Back to Yullo</a>
         <YulloInfoContent page={key}>
@@ -46,7 +55,7 @@ function pageBody({ key }: PublicPage) {
       </main>}
       <footer className="mx-auto flex max-w-3xl flex-wrap gap-5 px-6 py-8 text-sm">
         {publicPages.map(({ key, path }) => key !== 'home' && key !== 'explore' &&
-          <a key={key} href={path}>{yulloPublicPages[key].label}</a>)}
+          <a key={key} href={path}>{key === 'profile-guides' ? 'Profile guides' : yulloPublicPages[key].label}</a>)}
       </footer>
     </div>
   </div>

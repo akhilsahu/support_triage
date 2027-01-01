@@ -1,0 +1,68 @@
+.ys-section {
+  width: 100%; max-width: var(--presentation-content-width); min-width: 0; container-type: inline-size;
+  margin-block: 20px; text-align: start; scroll-margin-top: 16px; overflow-wrap: anywhere;
+}
+.ys-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ys-example { margin-top: 8px; font-size: 13px; color: var(--presentation-muted); }
+.ys-heading h2 {
+  font-family: var(--presentation-heading-font); font-size: clamp(21px, 4cqi, 30px);
+  letter-spacing: var(--presentation-heading-tracking); font-weight: var(--presentation-heading-weight); line-height: 1.18;
+}
+.ys-heading > div { display: flex; gap: 5px; }
+.ys-heading button {
+  width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--presentation-border);
+  background: var(--presentation-surface); border-radius: 50%;
+}
+.ys-description { color: var(--presentation-muted); margin-top: 6px; white-space: pre-wrap; font-size: 15px; }
+.ys-items { margin-top: 14px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.ys-items[data-layout=grid] { grid-template-columns: repeat(auto-fit,minmax(min(100%, max(132px, 30%)),1fr)); }
+.ys-items[data-layout=carousel] {
+  display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+  scrollbar-width: thin; padding-bottom: 8px;
+}
+.ys-items[data-layout=carousel] > * { flex: 0 0 min(84%, 340px); scroll-snap-align: start; }
+.ys-items > * {
+  min-width: 0; background: var(--presentation-surface); border-radius: var(--presentation-radius);
+  border: 1px solid var(--presentation-border); box-shadow: var(--presentation-card-shadow);
+}
+.ys-text { padding: 16px; line-height: 1.6; white-space: pre-wrap; }
+.ys-items[data-layout=list] .ys-text { background: transparent; border: 0; padding: 0; box-shadow: none; }
+.ys-photo { position: relative; overflow: hidden; }
+.ys-photo img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.ys-items[data-layout=list] .ys-photo img { aspect-ratio: auto; max-height: 62vh; object-fit: contain; }
+.ys-photo figcaption { font-size: 14px; padding: 10px 12px; }
+.ys-page { display: flex; gap: 10px; padding: 14px; align-items: center; font-weight: 650; line-height: 1.25; }
+.ys-page span { flex: 1; min-width: 0; }
+.ys-page small { display: block; color: var(--presentation-muted); font-size: 12px; font-weight: 500; margin-bottom: 3px; }
+.ys-page img { width: 42px; height: 42px; object-fit: cover; border-radius: 25%; }
+.ys-page :is(img,svg) { flex-shrink: 0; }
+.ys-page:hover, .ys-heading button:hover { border-color: var(--presentation-accent-ink); }
+.ys-section :focus-visible { outline: 2px solid var(--presentation-accent-ink); outline-offset: -3px; }
+.ys-empty { border: 1px dashed var(--presentation-border); margin-top: 12px; padding: 18px; color: var(--presentation-muted); border-radius: var(--presentation-radius); }
+@container (max-width: 480px) {
+  .ys-items[data-layout=grid] .ys-page { flex-direction: column; align-items: start; padding: 10px; }
+}
+
+.ys-table-scroll {
+  margin-top: 12px; max-height: min(62dvh, 560px); overflow: auto; scrollbar-width: thin;
+  border: 1px solid var(--presentation-border); border-radius: min(12px, var(--presentation-radius));
+  background: var(--presentation-surface);
+}
+.ys-table { display: grid; position: relative; }
+.ys-table > i {
+  position: absolute; inset: 0; pointer-events: none; z-index: 1;
+  border-bottom: 1px solid var(--presentation-border);
+}
+.ys-table > i.ys-column-line { border-bottom: 0; border-inline-end: 1px solid var(--presentation-border); }
+.ys-table-selection {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--presentation-accent-ink);
+}
+.ys-table-cell { display: flex; min-width: 0; }
+.ys-table-cell > * { width: 100%; min-width: 0; }
+.ys-table-cell .ys-text { align-content: center; padding: 10px 12px; font-size: 14px; }
+.ys-table-cell .ys-photo { display: flex; flex-direction: column; }
+.ys-table-cell .ys-photo img { flex: 1; height: 0; min-height: clamp(100px,32cqi,300px); aspect-ratio: auto; }
+.ys-table-cell .ys-photo figcaption { padding: 8px; }
+.ys-table-cell .ys-page { flex-direction: column; align-items: start; gap: 6px; padding: 10px; font-size: 14px; }
+.ys-table-cell .ys-page:hover { background: color-mix(in srgb,var(--presentation-accent-ink) 8%,transparent); }

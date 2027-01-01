@@ -195,6 +195,34 @@ def _live_child_of(parent):
     )
 
 
+async def public_subspace_cards(db, space, extension, *, for_sections=False, selected_ids=None):
+    """Direct public links only. Events and posts have independent visibility controls."""
+    from app.yullo.schemas.appearance import SubspaceCard
+
+    if extension.parent_space_id is not None or not space.owner_user_id:
+        return []
+    path = await live_branch_path(db, space, extension)
+    if not path:
+        return []
+    label = YulloConfig.settings["identity"]["type_label"].as_string()
+    query = (
+        select(Space.id, Space.display_name, Space.slug, Space.logo_url, YulloSpace.space_type, label)
+        .select_from(Space).join(YulloSpace, YulloSpace.space_id == Space.id)
+        .outerjoin(YulloConfig, YulloConfig.space_id == Space.id)
+        .where(_live_child_of(space), YulloSpace.space_type.notin_([SpaceType.event, SpaceType.posting]))
+        .order_by(YulloSpace.published_at.desc().nulls_last(), Space.created_at.desc(), Space.id)
+    )
+    if selected_ids is not None:
+        query = query.where(Space.id.in_(selected_ids))
+    elif not for_sections:
+        query = query.limit(12)
+    rows = await db.execute(query)
+    return [
+        SubspaceCard(id=child_id, title=title, url=f"{path}/{slug}", image_url=image, label=custom or saved_type_label(kind))
+        for child_id, title, slug, image, kind, custom in rows if slug
+    ]
+
+
 async def recent_public_posts(db, space, extension):
     """Read only public card fields at display time, never snapshot posts into a design."""
     from app.yullo.schemas.appearance import RecentPost

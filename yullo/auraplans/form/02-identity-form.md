@@ -325,3 +325,7 @@ Profile step density — updated ui/src/yullo/screens/NewSpaceScreen.tsx locally
 
 ### Public social links and schedule controls
 Implemented locally in IdentityForm, IdentityFormScreen, forms API types, identity schema and persistence. GET and PUT /spaces/{id}/forms/identity now support up to ten HTTPS social_links and event_schedule_public for an existing owner schedule. Existing private schedules keep their setting. Subspaces supplies publish_schedule for new events, checked by default in the UI. No migration. Verified mobile edit, removal, addition, save, URL and count rejection, schedule visibility and six existing form tests. Deployment pending.
+
+### WhatsApp enquiries
+Implemented locally. IdentityForm and WhatsAppField use services/whatsapp.ts to save a public international number and optional message as a wa.me link through the existing identity API. app/yullo/schemas/forms/identity.py validates phone links. No migration. Public ProfileLinks, AuraIntro, AuraExperience and useAuraChat offer an editable draft with optional Summarize with Aura after a chat. POST /api/v1/yullo/public/spaces/{space_id}/aura/sessions/{session_id}/enquiry in app/yullo/api/public.py uses session authorization and services/conversations/enquiry.py to summarize up to six visitor messages from the last twelve turns. No automatic sending.
+Verified route registration, type check, seven identity tests, three Aura chat tests, simulated editor and draft interaction, stubbed provider filtering and failure. Live provider, real device handoff and deployment pending.

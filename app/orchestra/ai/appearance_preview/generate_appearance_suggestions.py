@@ -205,7 +205,10 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
         from .layouts.creator import DIRECTION_PROMPT
         system += "\n" + DIRECTION_PROMPT
     payload = {**payload, "context": context}
-    message = json.dumps(payload, separators=(",", ":"))
+    # Hand-authored sections, including hidden text, are outside the model's remit.
+    model_config = dict(payload["currentConfig"])
+    model_config.pop("customSections", None)
+    message = json.dumps({**payload, "currentConfig": model_config}, separators=(",", ":"))
     pictures = [pic for pic in (reference_image, sheet) if pic]
     user_content = [{"type": "text", "text": message}] + [
         {"type": "image_url", "image_url": {"url": pic, "detail": "low"}} for pic in pictures
@@ -239,7 +242,9 @@ async def _complete(payload: dict) -> AppearanceCandidateResponse:
             # can omit newer display controls, so retain their current values too.
             current = SpacePresentationConfig.model_validate(payload["currentConfig"])
             retained = {name: getattr(current, name) for name in (
-                "reply_style", "reviews_enabled", "dynamic_posts", "keep_design", "keep_sections", "artwork_source", "manual_section_order",
+                "custom_sections", "reply_style", "chat_style", "profile_cover_mode", "profile_action",
+                "profile_image_position", "reviews_enabled", "dynamic_posts", "show_subspaces",
+                "canvas_pattern", "keep_design", "keep_sections", "artwork_source", "manual_section_order",
             )}
             if payload.get("mode") == "command":
                 roots = {
@@ -600,7 +605,14 @@ async def rebuild_space_layout(
         })
         # Only the owner can change rebuild preferences.
         candidate_config = candidate_config.model_copy(update={
-            "reviews_enabled": current.reviews_enabled, "dynamic_posts": current.dynamic_posts, "keep_design": False, "keep_sections": current.keep_sections, "artwork_source": current.artwork_source,
+            "reviews_enabled": current.reviews_enabled, "dynamic_posts": current.dynamic_posts,
+            "custom_sections": current.custom_sections,
+            "chat_style": current.chat_style,
+            "profile_cover_mode": current.profile_cover_mode,
+            "profile_action": current.profile_action,
+            "profile_image_position": current.profile_image_position,
+            "show_subspaces": current.show_subspaces, "canvas_pattern": current.canvas_pattern,
+            "keep_design": False, "keep_sections": current.keep_sections, "artwork_source": current.artwork_source,
             "manual_section_order": current.manual_section_order,
         })
         if current.manual_section_order:

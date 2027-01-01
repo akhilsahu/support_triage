@@ -4,9 +4,12 @@ import { PhotoQuestion } from './PhotoQuestion'
 import { useInView } from 'react-intersection-observer'
 import { GalleryFilm } from './GalleryFilm'
 import type { GalleryVideo, PublicSpace } from '../../../services/aura/types'
+import { CustomSections } from './CustomSections'
+import { SubspaceCards } from './SubspaceCards'
 import { RecentPosts } from './RecentPosts'
 import { UpcomingEvents } from './UpcomingEvents'
 import { CollectionReader, ReaderBook } from './CollectionReader'
+import { ProfileDeck } from './ProfileDeck'
 import { IdentityBlock } from './IdentityBlock'
 import { SubspaceLanding, subspacePrompts, distinctHighlights } from './SubspaceLanding'
 import { PromptStarters } from './PromptStarters'
@@ -862,6 +865,7 @@ function MockFeatured({
 }
 
 interface AuraIntroProps {
+  enquiry?: (signal: AbortSignal) => Promise<string>
   space: PublicSpace
   presentation: SpacePresentationConfig
   headerIdentity?: boolean
@@ -872,7 +876,7 @@ interface AuraIntroProps {
   previewContent?: AppearancePreviewContent
 }
 
-export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, heroAssetAltText = '', onSelectPrompt, onIdentityVisibilityChange, previewContent }: AuraIntroProps) {
+export function AuraIntro({ enquiry, space, presentation, headerIdentity, heroAssetUrl, heroAssetAltText = '', onSelectPrompt, onIdentityVisibilityChange, previewContent }: AuraIntroProps) {
   const sectionEditor = useSectionEditor()
   const [confirmation, setConfirmation] = useState<SectionConfirmation | null>(null)
   const editableTypes = ['services', 'portfolio', 'products', 'location', 'featured']
@@ -925,7 +929,10 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
     local: ['identity', 'location', 'featured'],
   }
   const priority = presentation.manualSectionOrder ? [] : priorityByEmphasis[presentation.landingEmphasis] || []
-  const profileLinks = space.socialLinks?.length ? <ProfileLinks links={space.socialLinks} /> : null
+  const profileLinks = space.socialLinks?.length ? <ProfileLinks links={space.socialLinks} enquiry={enquiry} /> : null
+  const interactive = !space.isSubspace && presentation.chatStyle === 'profile2'
+    && presentation.sections.some(row => row.type === 'identity' && row.visible)
+  const manualSections = <CustomSections sections={presentation.customSections} space={space} />
   const recentPosts = presentation.dynamicPosts && !space.isSubspace && space.recentPosts?.length
     ? <RecentPosts posts={space.recentPosts} /> : null
   const upcomingIndex = presentation.sections.filter(section => section.visible).findIndex(section => section.type === 'upcoming_events')
@@ -993,10 +1000,10 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
     : 'self-center mx-auto'
 
   return (
-    <div ref={intro} data-identity-layout={space.isSubspace ? undefined : visibleSections.find(section => section.type === 'identity')?.variant} data-header-identity={headerIdentity || undefined} data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : headerIdentity ? 'pt-4' : openingPadding}`}>
-      {profileLinks}
-      <CollectionReader space={space} leading />
-      {!visibleSections.some(section => section.type === 'identity') && recentPosts}
+    <div ref={intro} data-identity-layout={space.isSubspace || interactive ? undefined : visibleSections.find(section => section.type === 'identity')?.variant} data-header-identity={headerIdentity || undefined} data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : headerIdentity ? 'pt-4' : openingPadding}`}>
+      {!interactive && profileLinks}
+      {!interactive && <CollectionReader space={space} leading />}
+      {!visibleSections.some(section => section.type === 'identity') && <>{manualSections}{recentPosts}</>}
       {visibleSections.map((section, index) => {
         const renderSection = () => {
         const previewSection = previewContent?.sections.find(s => s.type === section.type)
@@ -1006,8 +1013,9 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
         if (section.type === 'identity') {
           if (headerIdentity) return null
           if (space.isSubspace) return <div key={section.type} ref={identityRef} className={`w-full ${sectionAlignSelf}`} style={{ maxWidth: 'var(--presentation-content-width)' }}><SubspaceLanding key={space.id || space.handle} space={space} presentation={presentation} artworkUrl={heroAssetUrl} artworkAlt={heroAssetAltText} /></div>
-          const hasSideImage = heroAssetUrl && presentation.hero.layout !== 'centered'
-          const artwork = heroAssetUrl ? <img src={heroAssetUrl} alt={heroAssetAltText} className="max-h-[min(440px,45vh)] w-auto max-w-full justify-self-center rounded-[var(--presentation-radius)] object-contain" /> : null
+          const hasSideImage = !interactive && heroAssetUrl && presentation.hero.layout !== 'centered'
+          const profileCover = interactive || (presentation.chatStyle === 'profile' && presentation.hero.layout === 'centered')
+          const artwork = heroAssetUrl && !profileCover ? <img src={heroAssetUrl} alt={heroAssetAltText} className="max-h-[min(440px,45vh)] w-auto max-w-full justify-self-center rounded-[var(--presentation-radius)] object-contain" /> : null
           const identityAlign = hasSideImage
             ? 'start'
             : (isRight ? 'end' : (isLeft || isStretch ? 'start' : 'center'))
@@ -1031,7 +1039,9 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
               style={{ maxWidth: 'var(--presentation-content-width)' }}
             >
               {presentation.hero.layout === 'image_left' && artwork}
-              <IdentityBlock space={space} align={identityAlign} density={presentation.visualDensity} emphasis={presentation.landingEmphasis} />
+              <IdentityBlock space={space} opening={interactive ? <ProfileDeck key={space.id || space.handle}
+                space={space} links={profileLinks} onAsk={onSelectPrompt} content={previewContent}
+                prompts={visibleSections.some(s => s.type === 'prompt_starters' && s.visible) ? prompts : undefined} /> : undefined} align={identityAlign} density={presentation.visualDensity} emphasis={presentation.landingEmphasis} />
               {presentation.hero.layout !== 'image_left' && artwork}
             </div>
           )
@@ -1087,14 +1097,18 @@ export function AuraIntro({ space, presentation, headerIdentity, heroAssetUrl, h
             </div>
           </SectionHeadingControls.Provider>
         }
-        if (section.type === 'identity' && recentPosts) {
+        if (section.type === 'identity') {
           return <Fragment key={section.type}>
             {renderSection()}
+            {interactive && <CollectionReader space={space} leading />}
+            {manualSections}
             {recentPosts}
           </Fragment>
         }
         return renderSection()
       })}
+      {presentation.showSubspaces && !space.isSubspace && !!space.subspaceCards?.length &&
+        <SubspaceCards cards={space.subspaceCards} />}
       {!diningMenu && <CollectionReader space={space} />}
       {sectionEditor && <SectionConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />}
     </div>

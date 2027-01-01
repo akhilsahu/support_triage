@@ -1,3 +1,5 @@
+import { ProfileLinks } from './ProfileLinks'
+import { phoneLink, whatsappNumber } from '../../../services/whatsapp'
 import { recentPhotos } from './PhotoQuestion'
 import { useLayoutEffect, useRef } from 'react'
 import { PublicSpace } from '../../../services/aura/types'
@@ -26,6 +28,7 @@ interface AuraExperienceProps {
 }
 
 export function AuraExperience({ questions, reviews, space, presentation, headerIdentity, heroAssetUrl, heroAssetAltText, viewState, chat, onMessageSent, onIdentityVisibilityChange, previewContent }: AuraExperienceProps) {
+  const contacts = space.socialLinks?.filter(link => whatsappNumber.test(phoneLink(link)?.phone ?? ''))
   const hasMessages = chat.messages.length > 0 || viewState === 'conversation' || viewState === 'transitioning'
   const viewportRef = useRef<HTMLDivElement>(null)
   const followOutputRef = useRef(true)
@@ -72,7 +75,8 @@ export function AuraExperience({ questions, reviews, space, presentation, header
           if (followOutputRef.current && lastHeight.current !== viewport.scrollHeight && typeof ResizeObserver !== 'undefined') return
           followOutputRef.current = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop < 64
         }}>
-        <AuraIntro 
+        <AuraIntro
+          enquiry={chat.enquiry}
           space={space} 
           presentation={presentation}
           headerIdentity={headerIdentity}
@@ -88,23 +92,28 @@ export function AuraExperience({ questions, reviews, space, presentation, header
           className="mx-auto block min-h-11 px-4 text-sm text-[var(--presentation-text)] underline">Earlier messages</button>}
         
         {hasMessages && (
-          <MessageList 
+          <MessageList
+            cover={heroAssetUrl}
             space={space}
             messages={chat.messages} 
             isTyping={chat.isTyping} 
             onRetry={chat.retryLastMessage}
           />
         )}
+        {chat.enquiry && !!contacts?.length && (
+          <ProfileLinks links={contacts} enquiry={chat.enquiry} />
+        )}
       </div>
 
       {/* Reserve the same composer space before and after sending. */}
-      <div className={`w-full shrink-0 border-t py-4 ${
+      <div className={`chat-dock w-full shrink-0 border-t py-4 ${
         hasMessages 
           ? 'bg-[color:var(--presentation-surface)]/90 backdrop-blur-md border-[var(--presentation-border)]'
           : 'border-transparent'
       }`} style={{ paddingInline: 'clamp(16px, 4vw, 48px)' }}>
         <div className="w-full mx-auto pointer-events-auto" style={{ maxWidth: 'var(--presentation-content-width)' }}>
-          <AuraComposer 
+          <AuraComposer
+            placeholder={presentation.chatStyle === 'profile2' ? 'Ask Aura about ' + space.displayName.split(' · ')[0].slice(0, 32) + '…' : undefined}
             photos={recentPhotos(space, chat.messages)}
             onSend={handleSend}
             disabled={chat.isSending}

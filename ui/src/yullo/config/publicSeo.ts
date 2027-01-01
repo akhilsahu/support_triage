@@ -1,12 +1,13 @@
-import { guideLinks, yulloExplore, yulloOrigin, yulloPublicPages, type YulloPublicPage } from './publicPages'
+import { guideLinks, profileGuidePath, yulloExplore, yulloOrigin, yulloPublicPages, type YulloPublicPage } from './publicPages'
 
-type PageKey = 'home' | 'explore' | YulloPublicPage
+type PageKey = 'home' | 'explore' | 'profile-guides' | YulloPublicPage
 
 export const yulloSocialPath = 'yullo/yullo-social.png'
 export const yulloSocialImage = `${yulloOrigin}/${yulloSocialPath}`
 
 const titles: Record<PageKey, string> = {
-  home: 'Yullo | AI Link in Bio for Creators and Professionals',
+  home: 'Yullo — Create. Share. Tell Your Story.',
+  'profile-guides': 'Interactive Profile Examples | Yullo',
   explore: 'Explore Public Profiles | Yullo',
   'custom-spaces': 'Custom Spaces | Set Up a Branded Profile on Yullo',
   'service-pricing': 'How to Set Custom Prices for Service Packages | Yullo',
@@ -21,11 +22,12 @@ const titles: Record<PageKey, string> = {
 
 function pageMeta(key: PageKey) {
   const guide = guideLinks.find(link => link.key === key)
-  const path = guide?.path ?? (key === 'home' ? '/' : `/yullo/${key}`)
+  const path = key === 'profile-guides' ? profileGuidePath : guide?.path ?? (key === 'home' ? '/' : `/yullo/${key}`)
   const canonical = yulloOrigin + path
   const title = titles[key]
   const description = key === 'home'
-    ? 'Create a custom Yullo Space for your bio. Share service prices, event details and projects, and let visitors ask AI questions about your own content.'
+    ? 'Yullo is a social network where you can share your world, discover people and ideas, and start conversations through interactive profiles.'
+    : key === 'profile-guides' ? 'Try a fictional Yullo profile. Ask a student about a team project, a traveller about a trip or a photographer about prices. No sign-in needed.'
     : key === 'explore' ? yulloExplore.description : yulloPublicPages[key].description
   const type = key === 'explore' ? 'CollectionPage' : key === 'about' ? 'AboutPage' : key === 'contact' ? 'ContactPage' : 'WebPage'
   const organization = `${yulloOrigin}/#organization`
@@ -33,7 +35,7 @@ function pageMeta(key: PageKey) {
   const structuredData = {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'Organization', '@id': organization, name: 'Yullo', url: `${yulloOrigin}/`, logo: `${yulloOrigin}/yullo/apple-touch-icon.png` },
+      { '@type': 'Organization', '@id': organization, name: 'Yullo', url: `${yulloOrigin}/`, logo: `${yulloOrigin}/yullo/apple-touch-icon.png`, sameAs: ['https://www.instagram.com/yulloco/'] },
       { '@type': 'WebSite', '@id': website, name: 'Yullo', url: `${yulloOrigin}/`, publisher: { '@id': organization } },
       { '@type': type, '@id': `${canonical}#webpage`, url: canonical, name: title, description, isPartOf: { '@id': website } },
     ],

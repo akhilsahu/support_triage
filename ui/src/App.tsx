@@ -216,6 +216,7 @@ export default function App() {
           <Route path="/yullo/spaces/new" element={<YulloPrivateRoute><NewSpaceScreen /></YulloPrivateRoute>} />
           <Route path="/yullo/spaces/:spaceId/conversations" element={<YulloPrivateRoute><SpaceRouteBoundary><SpaceConversations /></SpaceRouteBoundary></YulloPrivateRoute>} />
           <Route path="/yullo/spaces/:spaceId/appearance" element={<YulloPrivateRoute><AppearanceScreen /></YulloPrivateRoute>} />
+          <Route path="/yullo/spaces/:spaceId/appearance2" element={<YulloPrivateRoute><AppearanceScreen studio /></YulloPrivateRoute>} />
           <Route path="/yullo/spaces/:spaceId" element={<YulloPrivateRoute><SpaceRouteBoundary><SpaceDashboard /></SpaceRouteBoundary></YulloPrivateRoute>}>
             <Route path="identity/edit" element={<IdentityFormScreen />} />
             <Route path="aura-knowledge" element={<AuraKnowledgeScreen />} />

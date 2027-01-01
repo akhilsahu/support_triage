@@ -356,6 +356,10 @@ export function SpaceDashboard() {
                 {isChild ? `Customize how this ${itemLabel} looks to visitors.` : 'Shape the visual personality of your public Yullo Link.'}
               </p>
             </div>
+            <Link to={`/yullo/spaces/${spaceId}/appearance2`}
+              className="self-start rounded-lg border border-[var(--border)] px-4 py-2.5 text-sm font-semibold hover:bg-[var(--surface-soft)] focus-visible:outline-[var(--accent)] md:self-auto">
+              Customize appearance
+            </Link>
             <button
               onClick={() => navigate(`/yullo/spaces/${spaceId}/appearance`)}
               className="px-5 py-2.5 rounded-lg text-[15px] font-[Instrument_Sans] font-medium transition-colors self-start md:self-auto bg-[var(--accent-solid)] text-[var(--accent-on-solid)] hover:opacity-90"

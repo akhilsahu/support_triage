@@ -19,6 +19,8 @@ export function PreviewSection({
   
   return (
     <motion.section
+      data-profile-section={type}
+      tabIndex={-1}
       layout="position"
       layoutId={type}
       initial={isGenerated ? { opacity: 0, y: prefersReducedMotion ? 0 : 8 } : false}

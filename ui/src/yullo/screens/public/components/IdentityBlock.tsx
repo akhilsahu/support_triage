@@ -1,10 +1,11 @@
 import { useSectionEditor } from '../../appearance/preview/SectionEditorContext'
 import { SubspaceInfo } from '../../../forms/subspaces/SubspaceInfo'
 import { motion } from 'motion/react'
+import { ProfileCover } from './ProfileCover'
 import { PublicSpace } from '../../../services/aura/types'
-import type { SpacePresentationConfig } from '../../appearance/presentation/schema'
+import { profileOverlayBioLimit, type SpacePresentationConfig } from '../../appearance/presentation/schema'
 
-export function IdentityBlock({ space, align = 'center', density = 'balanced', emphasis = 'balanced' }: { space: PublicSpace; align?: 'center' | 'start' | 'end'; density?: SpacePresentationConfig['visualDensity']; emphasis?: SpacePresentationConfig['landingEmphasis'] }) {
+export function IdentityBlock({ space, opening, align = 'center', density = 'balanced', emphasis = 'balanced' }: { space: PublicSpace; opening?: React.ReactNode; align?: 'center' | 'start' | 'end'; density?: SpacePresentationConfig['visualDensity']; emphasis?: SpacePresentationConfig['landingEmphasis'] }) {
   const editor = useSectionEditor()
   const previewLinks = space.purpose === 'creator' ? editor?.bookingPreview : undefined
   const links = [
@@ -15,26 +16,29 @@ export function IdentityBlock({ space, align = 'center', density = 'balanced', e
   const location = space.pageDetails?.locationLabel || space.locationLabel
   const isEnd = align === 'end'
   const isStart = align === 'start'
+  const profile = space.presentationConfig?.chatStyle === 'profile' && space.presentationConfig.hero.layout === 'centered'
   return (
     <motion.div
+      data-profile-opening={profile || undefined}
+      style={opening ? { width: '100%' } : undefined}
       className={`flex min-w-0 max-w-full flex-col gap-3 [overflow-wrap:anywhere] ${isStart ? 'items-start text-left' : isEnd ? 'items-end text-right' : 'items-center text-center'}`}
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -18 }}
       transition={{ duration: 0.3 }}
     >
-      <div className="aura-identity-avatar relative">
+      {opening ?? (profile ? <ProfileCover opening space={space} /> : <div className="aura-identity-avatar relative">
         <div className="absolute inset-0 scale-110 rounded-full bg-[var(--presentation-accent-soft)] blur-xl" />
         <div className="relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-[var(--presentation-border)] bg-[var(--presentation-accent-soft)] text-2xl font-bold text-[var(--presentation-accent-ink)]">
           {space.avatarUrl ? <img src={space.avatarUrl} alt="" className="h-full w-full object-cover" /> : space.displayName.charAt(0).toUpperCase()}
         </div>
-      </div>
+      </div>)}
 
-      <div className="min-w-0 max-w-2xl space-y-2">
-        <h1 className={`${titleSize} leading-[1.1] text-[var(--presentation-text)] ${emphasis === 'visual' ? 'max-w-[18ch]' : ''}`} style={{ fontFamily: 'var(--presentation-heading-font)', fontWeight: 'var(--presentation-heading-weight)', letterSpacing: 'var(--presentation-heading-tracking)' }}>{space.displayName}</h1>
-        <p className={`${align === 'center' ? 'mx-auto' : isEnd ? 'ml-auto' : 'mr-auto'} max-w-xl text-[clamp(15px,2vw,18px)] leading-relaxed text-[var(--presentation-muted)]`}>
+      <div className="min-w-0 max-w-2xl space-y-2 empty:hidden">
+        {!opening && !profile && <h1 className={`${titleSize} leading-[1.1] text-[var(--presentation-text)] ${emphasis === 'visual' ? 'max-w-[18ch]' : ''}`} style={{ fontFamily: 'var(--presentation-heading-font)', fontWeight: 'var(--presentation-heading-weight)', letterSpacing: 'var(--presentation-heading-tracking)' }}>{space.displayName}</h1>}
+        {!opening && (!profile || space.description?.trim().length > profileOverlayBioLimit) && <p className={`${align === 'center' ? 'mx-auto' : isEnd ? 'ml-auto' : 'mr-auto'} max-w-xl text-[clamp(15px,2vw,18px)] leading-relaxed text-[var(--presentation-muted)]`}>
           {space.description}
-        </p>
+        </p>}
         {location && (
           <p className="mt-2 text-sm text-[var(--presentation-muted)]">
             {location}

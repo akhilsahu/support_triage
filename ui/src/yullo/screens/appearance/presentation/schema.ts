@@ -4,7 +4,47 @@ export const sectionTypeSchema = z.enum([
   'identity', 'services', 'portfolio', 'products', 'location', 'featured', 'prompt_starters', 'upcoming_events',
 ])
 
+export const maxCustomSections = 16
+export const maxSectionItems = 24
+export const maxSheetAxis = 1000
+export const maxSheetItems = 1000
+export const defaultProfileImagePosition = 21
+export const profileOverlayBioLimit = 82
+const itemId = z.string().uuid()
+const customSectionSchema = z.object({
+  id: itemId,
+  kind: z.enum(['gallery', 'subspaces', 'collection', 'text', 'custom']),
+  profilePin: z.object({
+    question: z.string().max(100),
+    x: z.number().int().min(0).max(100),
+    y: z.number().int().min(0).max(100),
+  }).nullish(),
+  grid: z.object({
+    columns: z.number().int().min(1).max(maxSheetAxis),
+    rows: z.number().int().min(1).max(maxSheetAxis),
+    cells: z.preprocess(cells => Array.isArray(cells)
+      ? Object.fromEntries(Object.entries(cells).filter(([, id]) => id != null)) : cells,
+    z.record(z.string().regex(/^(0|[1-9]\d{0,5})$/), itemId)),
+  }).nullish(),
+  title: z.string().max(100),
+  description: z.string().max(500),
+  visible: z.boolean(),
+  layout: z.enum(['grid', 'list', 'carousel']),
+  items: z.array(z.discriminatedUnion('type', [
+    z.object({ id: itemId, type: z.literal('image'), assetId: itemId, caption: z.string().max(240) }),
+    z.object({ id: itemId, type: z.literal('subspace'), spaceId: itemId }),
+    z.object({ id: itemId, type: z.literal('collection'), sectionId: itemId }),
+    z.object({ id: itemId, type: z.literal('text'), text: z.string().max(3000) }),
+    z.object({ id: itemId, type: z.literal('link'), label: z.string().max(120), url: z.string().url().max(2083) }),
+  ])).max(maxSheetItems),
+}).refine(row => row.kind === 'custom' ? !!row.grid : row.items.length <= maxSectionItems)
+
+export type CustomSection = z.infer<typeof customSectionSchema>
+export type SectionGrid = NonNullable<CustomSection['grid']>
+export type SectionItem = CustomSection['items'][number]
+
 export const presentationConfigSchema = z.object({
+  customSections: z.array(customSectionSchema).max(maxCustomSections).optional(),
   schemaVersion: z.literal(1),
   replyStyle: z.enum(['default', 'friendly', 'concise', 'detailed']).optional(),
   reader: z.object({ featured: z.boolean().nullish(), openingPage: z.number().int().min(1).max(10000).optional(), label: z.string().min(1).max(80), ids: z.array(z.string().uuid()).max(64) }).nullable().optional(),
@@ -19,6 +59,12 @@ export const presentationConfigSchema = z.object({
   haloColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
   artworkSource: z.enum(['auto', 'instagram', 'uploads', 'links', 'none']).optional(),
   reviewsEnabled: z.boolean().optional(),
+  chatStyle: z.enum(['classic', 'bubbles', 'showcase', 'profile', 'profile2']).optional(),
+  profileCoverMode: z.enum(['auto', 'cover', 'portrait', 'graphic']).optional(),
+  profileAction: z.enum(['auto', 'link', 'booking', 'ask']).optional(),
+  profileImagePosition: z.number().int().min(0).max(100).optional(),
+  canvasPattern: z.enum(['plain', 'dots', 'grid', 'lines']).optional(),
+  showSubspaces: z.boolean().optional(),
   dynamicPosts: z.boolean().optional(),
   keepDesign: z.boolean().optional(),
   keepSections: z.array(sectionTypeSchema).max(8).optional(),

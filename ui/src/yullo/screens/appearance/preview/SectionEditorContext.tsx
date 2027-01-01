@@ -9,6 +9,8 @@ export interface ImagePickerTarget {
 }
 
 export const SectionEditorContext = createContext<{
+  tableSelection?: { id: string; index: number }
+  sectionExamples?: Partial<Record<import('../presentation/schema').CustomSection['kind'], React.ReactElement[]>>
   pageDetailsPreview?: import('../../../api/appearance').AppearanceSpaceSummary['previewPageDetails']
   bookingPreview?: import('../../../api/appearance').AppearanceSpaceSummary['previewBookingLinks']
   generating: boolean
