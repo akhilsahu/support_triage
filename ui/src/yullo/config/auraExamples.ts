@@ -24,7 +24,7 @@ export const profiles: Example[] = [
 
 export const topics: Example[] = [
   { id: 'search-guide', name: 'Google Search tips', role: 'Search tips', icon: Search,
-    intro: 'An independent guide by Yullo. Google has no affiliation with this demo.',
+    intro: 'An independent guide by Yullo. Unaffiliated with Google.',
     source: { label: 'Google Search Help', url: 'https://support.google.com/websearch/answer/2466433?hl=en' },
     prompts: ['How do I search one website?', 'How do I exclude a word?'] },
   { id: 'scrooge-mcduck', name: 'Uncle Scrooge McDuck', role: 'Scrooge', icon: Coins,

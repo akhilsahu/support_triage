@@ -30,7 +30,7 @@ function pageMeta(key: PageKey) {
   const title = titles[key]
   const description = key === 'home'
     ? 'Yullo is a social network where you can share your world, discover people and ideas, and start conversations through interactive profiles.'
-    : key === 'profile-guides' ? 'Try a fictional Yullo profile. Ask a student about a team project, a traveller about a trip or a photographer about prices. No sign-in needed.'
+    : key === 'profile-guides' ? 'Ask Aura about a restaurant’s menu, a student’s project or a photographer’s prices. No sign-in needed.'
     : key === 'explore' ? yulloExplore.description : yulloPublicPages[key].description
   const type = key === 'explore' ? 'CollectionPage' : key === 'about' ? 'AboutPage' : key === 'contact' ? 'ContactPage' : 'WebPage'
   const organization = `${yulloOrigin}/#organization`

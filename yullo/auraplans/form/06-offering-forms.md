@@ -9,6 +9,11 @@ Date: 2026-09-22. Self-contained form plan. Shared requirements are embedded bel
 - [x] Created Nia Kapoor’s local draft “The Red Jacket Edit” through owner services with four sample products and one jacket photo. Verified reload, mobile and desktop previews and exclusion from public subspace cards. No publication or checkout. UI build and Python compilation passed. One existing ESLint warning and 48 existing Ruff findings. No automated tests run.
 - [ ] Owner-facing product creation and management remain pending. The automatic landing preview shows up to four products. Larger catalogs need a way to browse the rest.
 
+## Offering descriptions in Aura chat
+
+- Live Style Finds: approved the existing Aspiga listing and identified it as the plum jacket alternative. Verified a fresh visitor chat named the burgundy corduroy jacket and displayed the product card.
+- Local change in `app/yullo/services/entities/payloads.py` and `app/orchestra/ai/ui_render/entity_cards.py`: include up to 1,000 characters of the directly disclosable offering description in the model’s card manifest. No endpoint or schema migration. Static verification only. Deployment and post-deployment verification are pending.
+
 ## Placement and interaction
 
 Details → Services or Products; full managers. Shared OfferingForm(mode=create|edit, kind=service|product|offer), quick editor for one item.

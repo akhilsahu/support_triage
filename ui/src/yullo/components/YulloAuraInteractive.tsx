@@ -20,7 +20,7 @@ export function YulloAuraInteractive() {
     <section id="aura" aria-labelledby="aura-title" className="min-w-0 rounded-[2rem] border border-slate-300 bg-white p-4 shadow-[0_20px_70px_-36px_rgba(16,24,40,0.32)] [--surface:white] [--border:#64748b] [--text-secondary:#475569] [--text-muted:#64748b] sm:p-7">
       <div className="flex items-center justify-between gap-3">
         <h2 id="aura-title" className="font-satoshi text-lg font-bold">Ask Aura</h2>
-        <span className="text-xs text-slate-600">{selected.source ? 'Independent guide' : 'Fictional profile'}</span>
+        {selected.source && <span className="text-xs text-slate-600">Independent guide</span>}
       </div>
       <div className="mt-4 space-y-1 rounded-2xl bg-slate-100 p-1">
         <div role="group" aria-label="Profiles" className="flex flex-wrap gap-1">

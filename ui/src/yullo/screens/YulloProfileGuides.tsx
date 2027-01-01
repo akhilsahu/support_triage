@@ -18,8 +18,8 @@ const people: Example[] = [
     intro: 'Nia shares street style reels and links to the pieces she wears.',
     prompts: ['Where’s that jacket from?', 'How did Nia style it?'] },
   { id: 'restaurant', name: 'Olive Terrace', role: 'Restaurant', icon: Utensils,
-    intro: 'A Lucknow restaurant sharing its dinner hours, seating and vegetarian dishes.',
-    prompts: ['Do you have rooftop seating?', 'What time is dinner?'] },
+    intro: 'Rooftop and indoor dining in Lucknow.',
+    prompts: ['What’s on the menu?', 'Can we sit on the rooftop?'] },
   ...profiles,
   { id: 'traveller', name: 'Kai', role: 'Traveller', icon: MapPin,
     intro: 'Kai shares the places and photographs from his three days on Milos.',
@@ -39,7 +39,7 @@ function Outfit() {
       <img src={jacket} alt="Red leather jacket with cream racing stripes" width="660" height="660" />
       <div className="p-6">
         <h2 id="yg-jacket" className="text-3xl font-black tracking-tight">Cherry Racer Jacket</h2>
-        <p className="my-4">Nia paired this Rue Nine jacket with a white tee and loose blue jeans. The shop is fictional. A creator could link directly to the store here.</p>
+        <p className="my-4">Nia paired this Rue Nine jacket with a white tee and loose blue jeans.</p>
         <a className="y2-button" href={reel} target="_blank" rel="noreferrer">Watch the reel <ArrowUpRight aria-hidden="true" /></a>
       </div>
     </dialog>
@@ -103,7 +103,7 @@ export default function YulloProfileGuides() {
       </header>
       <main id="main-content" tabIndex={-1} className="yg-content">
         <h1 className="y2-heading">Profile guides</h1>
-        <p>Pick a fictional profile and ask Aura a question. No sign-in needed.</p>
+        <p>Pick a profile and ask Aura a question. No sign-in needed.</p>
         <div role="group" aria-label="Choose a profile" className="yg-options">{people.map(choice)}</div>
         <section id="guide-answer" className="yg-panel" aria-labelledby="yg-title" ref={panel}>
           <GuidePortrait profile={selected} />
@@ -111,11 +111,21 @@ export default function YulloProfileGuides() {
             <div aria-live="polite">
               <div className="flex items-center gap-2 font-bold">
                 <YulloMark className="size-7" alt="" /> Ask Aura
-                <span className="ml-auto text-xs font-medium text-neutral-600">{selected.source ? 'Independent guide' : 'Fictional profile'}</span>
+                {selected.source && <span className="ml-auto text-xs font-medium text-neutral-600">Independent guide</span>}
               </div>
               <h2 id="yg-title">{selected.name}</h2>
               <p>{selected.intro}</p>
             </div>
+            {selected.id === 'restaurant' && (
+              <section className="yg-menu" aria-labelledby="yg-menu-title">
+                <h3 id="yg-menu-title"><Utensils size={16} aria-hidden="true" /> Dinner menu highlights</h3>
+                <ul>
+                  <li>Paneer tikka</li>
+                  <li>Mushroom flatbread</li>
+                </ul>
+                <p>Both vegetarian · Tue–Sun, 6–10 pm</p>
+              </section>
+            )}
             {/* Remount on selection to abort outstanding requests and clear the previous answer. */}
             <AuraQuestion key={selected.id} endpoint={`/public/examples/${selected.id}/ask`}
               prompts={selected.prompts} label={`Ask about ${selected.name}`} />

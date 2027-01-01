@@ -38,25 +38,25 @@ EXAMPLES = {
     "creator": SpaceChatProfile(
         name="Nia Kapoor", category="Street style",
         description=(
-            "Nia is a fictional street style creator. In her city reel she wears the Cherry Racer Jacket "
+            "Nia is a street style creator. In her city reel she wears the Cherry Racer Jacket "
             "from Rue Nine, a red leather jacket with cream racing stripes, a white T-shirt and loose blue jeans. "
             "Nia lists the jacket under Shop my look. Watch the reel opens Yullo's Instagram video. "
-            "The shop and jacket are fictional. There is no purchase link or real stock."
+            "The guide has no purchase link or stock information."
         ),
     ),
     "restaurant": SpaceChatProfile(
         name="Olive Terrace", category="Restaurant",
         description=(
-            "Olive Terrace is a fictional restaurant in Lucknow. It has open-air rooftop seating and an "
+            "Olive Terrace is a restaurant in Lucknow. It has open-air rooftop seating and an "
             "indoor dining room. Dinner runs from 6 pm to 10 pm Tuesday through Sunday. It closes on Mondays. "
-            "The rooftop has tables for two and four. Vegetarian options include paneer tikka and mushroom "
-            "flatbread. Seating requests need confirmation from the restaurant."
+            "The rooftop has tables for two and four. The dinner menu highlights two vegetarian dishes, paneer tikka and mushroom "
+            "flatbread. The full menu and prices are not listed. Seating requests need confirmation from the restaurant."
         ),
     ),
     "traveller": SpaceChatProfile(
         name="Kai", category="Travel",
         description=(
-            "Kai is a fictional travel photographer. His white rocky beach photo was taken at Sarakiniko "
+            "Kai is a travel photographer. His white rocky beach photo was taken at Sarakiniko "
             "Beach on Milos, Greece. His travel guide links to the location under View map. He spent "
             "three days on Milos, visiting Sarakiniko on the first morning, the fishing village of Klima "
             "on day two and Plaka at sunset on day three. He took the beach photo with a 35 mm lens."
@@ -64,7 +64,7 @@ EXAMPLES = {
     ),
     # https://en.wikipedia.org/wiki/Scrooge_McDuck
     "scrooge-mcduck": SpaceChatProfile(
-        name="Scrooge McDuck", category="Fictional character",
+        name="Scrooge McDuck", category="Comic book character",
         description=(
             "Carl Barks created Scrooge McDuck for Disney. His debut was in the 1947 comic "
             "Christmas on Bear Mountain. He got his own series, Uncle Scrooge, in 1952. "
@@ -112,15 +112,15 @@ EXAMPLES = {
     ),
     "studio": SpaceChatProfile(
         name="Northstar Studio", category="Photography",
-        description="Northstar is a fictional portrait studio in London. A 45-minute outdoor session for one person costs £160 and includes six edited digital photos. A 90-minute team session for up to four people costs £420 and includes twelve edited photos. Delivery takes seven working days. Dates must be confirmed with the studio.",
+        description="Northstar is a portrait studio in London. A 45-minute outdoor session for one person costs £160 and includes six edited digital photos. A 90-minute team session for up to four people costs £420 and includes twelve edited photos. Delivery takes seven working days. Dates must be confirmed with the studio.",
     ),
     "student": SpaceChatProfile(
         name="Mira Chen", category="Student",
-        description="Mira is a fictional computer science student looking for a summer internship in accessibility. For a campus navigation project, she interviewed wheelchair users and built a step-free route planner in Python using OpenStreetMap data. Two teammates built the mobile interface. She also runs a weekly beginner Python study group.",
+        description="Mira is a computer science student looking for a summer internship in accessibility. For a campus navigation project, she interviewed wheelchair users and built a step-free route planner in Python using OpenStreetMap data. Two teammates built the mobile interface. She also runs a weekly beginner Python study group.",
     ),
     "designer": SpaceChatProfile(
         name="Alex Rivera", category="Product design",
-        description="Alex is a fictional freelance product designer working remotely with small teams. For a library app, Alex interviewed readers, prototyped a simpler book renewal flow in Figma and tested it with five readers. Alex offers a one-week usability review with an annotated prototype and a prioritized list of fixes. Development is outside the scope.",
+        description="Alex is a freelance product designer working remotely with small teams. For a library app, Alex interviewed readers, prototyped a simpler book renewal flow in Figma and tested it with five readers. Alex offers a one-week usability review with an annotated prototype and a prioritized list of fixes. Development is outside the scope.",
     ),
 }
 
@@ -212,7 +212,7 @@ async def example_answer(example: str, question: str):
                 "claim to browse Wikipedia or give climbing advice."
             )
         else:
-            scope = "This is a fictional profile."
+            scope = "Answer directly about this example profile. Do not introduce or label the guide."
         prepared["messages"].append({"role": "system", "content": scope + (
             " Answer only from the description. Say when it lacks the requested information. "
             "Keep replies under 80 words. Never claim to check availability, book or contact anyone."

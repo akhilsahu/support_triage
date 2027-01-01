@@ -48,7 +48,7 @@ export function AuraQuestion({ endpoint, prompts, promptIcon, label, disabled, b
       setQuestion('')
     } catch (err) {
       if (!controller.signal.aborted) setError(isAxiosError(err) && err.response?.status === 429
-        ? 'This preview has reached its limit. Try again later.'
+        ? 'Too many questions. Try again later.'
         : 'We couldn’t get an answer. Try again in a moment.')
     } finally {
       pending.current = undefined
@@ -97,6 +97,6 @@ export function AuraQuestion({ endpoint, prompts, promptIcon, label, disabled, b
         {loading ? <Loader2 className="h-5 w-5 motion-safe:animate-spin" /> : <ArrowUp className="h-5 w-5" />}
       </button>
     </div>
-    <p className="text-xs text-[var(--text-secondary)]">AI preview · Each question starts fresh. Leave out sensitive details.</p>
+    <p className="text-xs text-[var(--text-secondary)]">Each question starts fresh. Leave out sensitive details.</p>
   </form>
 }

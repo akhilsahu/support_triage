@@ -122,7 +122,7 @@ const guides = {
     },
     sections: [
       { title: 'Write the two sentences a recruiter needs', body: 'Start with “Our team built ___ for ___.” Follow it with “I owned ___ and chose ___ because ___.” If you worked on the same screen as a classmate, name the part you each handled. Research, writing and testing count too.' },
-      { title: 'Pick one thing someone can check', body: 'Open More options in your Yullo Space and add a project. Pair the summary with a screenshot, a public demo or a short write-up. Point to the exact screen or section that shows your decision. Remove student IDs and get permission before sharing team materials.' },
+      { title: 'Pick one thing someone can check', body: 'Open More options in your Yullo Space and add a project. Pair the summary with a screenshot, a live project or a short write-up. Point to the exact screen or section that shows your decision. Remove student IDs and get permission before sharing team materials.' },
       { title: 'Try a practice interview', body: 'Add your project notes to Knowledge. Ask “What did you personally build?” and “Has anyone used it yet?” If the project is a prototype, say so. Check the published link while signed out before you put it on your CV.' },
     ],
   },
@@ -132,7 +132,7 @@ const guides = {
     description: 'Pair a photo series with a sample brief, package details and an enquiry message you can copy. See what to include before you send a client your link.',
     demo: { id: 'studio', label: 'Ask a sample London studio what a shoot for four costs' },
     example: {
-      title: 'Graduation portraits in Pune · fictional client brief',
+      title: 'Graduation portraits in Pune · client brief',
       rows: [
         ['Client request', 'Three friends want individual portraits and a group picture in one session.'],
         ['Portfolio sequence', 'Open with the group, show one solo portrait, then a candid frame between poses.'],
@@ -153,7 +153,7 @@ const guides = {
     description: 'Turn a camera roll into a travel page friends can use. Copy a three-day Jaipur itinerary format with photo captions, shared costs and a route summary.',
     demo: { id: 'traveller', label: 'Try “What was Kai’s itinerary?” on a sample trip to Milos' },
     example: {
-      title: 'Three days in Jaipur · fictional trip diary for two',
+      title: 'Three days in Jaipur · trip diary for two',
       rows: [
         ['Day 1 · Old City', 'Morning walk near Hawa Mahal. Caption the street photo with the time of day. Shared expenses ₹1,200.'],
         ['Day 2 · Amer', 'Fort visit, then lunch on the way back. Put the courtyard photo beside the route. Shared expenses ₹2,400.'],

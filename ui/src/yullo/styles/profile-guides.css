@@ -37,6 +37,13 @@
 .yg-panel .y2-aura { border: 0; box-shadow: none; }
 .yg-panel h2 { margin-top: 1.5rem; font-weight: 900; letter-spacing: -.045em; font-size: clamp(1.8rem, 3.2vw, 2.8rem); line-height: 1.1; }
 .yg-panel h2 + p { margin: .6rem 0 1.25rem; font-size: 1.05rem; }
+.yg-menu { padding: .9rem 1rem; background: #f6f6f2; border-radius: 1rem; text-align: left; }
+.yg-menu h3 { display: flex; align-items: center; gap: .5rem; font-size: .95rem; font-weight: 800; }
+.yg-menu ul { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin: .6rem 0; font-size: .94rem; }
+.yg-menu li { display: flex; align-items: center; gap: .45rem; }
+.yg-menu li::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: #32754c; }
+.yg-menu p { font-size: .82rem; color: #50534b; }
+.yg-panel .yg-menu + form { margin-top: 1rem; }
 .yg-panel form { margin-top: 1.5rem; }
 .yg-photo {
   position: relative;
