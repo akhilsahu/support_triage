@@ -31,6 +31,8 @@ export function YulloInfoContent({ page, children }: { page: YulloPublicPage; ch
       {content.sections.map(section => <section key={section.title}>
         <h2 className="font-satoshi text-xl font-bold">{section.title}</h2>
         <p className="mt-3 text-base leading-7 text-slate-600">{section.body}</p>
+        {'sample' in section && <a className="mt-2 inline-flex min-h-11 items-center underline underline-offset-4"
+          href={`${profileGuidePath}?profile=${section.sample.id}`}>{section.sample.label}</a>}
       </section>)}
     </div>
     {page === 'contact' && <section className="mt-10" id="press">

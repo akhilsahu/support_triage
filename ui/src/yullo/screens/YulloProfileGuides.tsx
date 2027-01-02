@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowUpRight, Instagram, MapPin, Utensils, X } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Instagram, Utensils, X } from 'lucide-react'
 import { YulloLogo, YulloMark } from '../components/YulloLogo'
 import { AuraQuestion } from '../components/AuraQuestion'
-import { profiles, topics, type Example } from '../config/auraExamples'
+import { guideProfiles, topics, type Example } from '../config/auraExamples'
 import { yulloLandingPath } from '../config'
-import { guideLinks } from '../config/publicPages'
+import { guideLinks, profileGuideIntro } from '../config/publicPages'
 import jacket from '../assets/landing/jacket.webp'
 import cove from '../assets/landing/cove.webp'
 import '../styles/public.css'
@@ -13,18 +13,6 @@ import '../styles/landing2.css'
 import '../styles/profile-guides.css'
 
 const reel = 'https://www.instagram.com/yulloco/reel/DhlbNbcpiqi/'
-const people: Example[] = [
-  { id: 'creator', name: 'Nia Kapoor', role: 'Creator', icon: Instagram,
-    intro: 'Nia shares street style reels and links to the pieces she wears.',
-    prompts: ['Where’s that jacket from?', 'How did Nia style it?'] },
-  { id: 'restaurant', name: 'Olive Terrace', role: 'Restaurant', icon: Utensils,
-    intro: 'Rooftop and indoor dining in Lucknow.',
-    prompts: ['What’s on the menu?', 'Can we sit on the rooftop?'] },
-  ...profiles,
-  { id: 'traveller', name: 'Kai', role: 'Traveller', icon: MapPin,
-    intro: 'Kai shares the places and photographs from his three days on Milos.',
-    prompts: ['Where’s that rocky beach?', 'What was Kai’s itinerary?'] },
-]
 
 function Outfit() {
   const details = useRef<HTMLDialogElement>(null)
@@ -79,7 +67,7 @@ function GuideActions({ profile }: { profile: Example }) {
 export default function YulloProfileGuides() {
   const [params, setParams] = useSearchParams()
   const panel = useRef<HTMLElement>(null)
-  const selected = [...people, ...topics].find(item => item.id === params.get('profile')) ?? people[0]
+  const selected = [...guideProfiles, ...topics].find(item => item.id === params.get('profile')) ?? guideProfiles[0]
   useEffect(() => { window.scrollTo(0, 0) }, [])
 
   function choice(item: Example) {
@@ -103,8 +91,8 @@ export default function YulloProfileGuides() {
       </header>
       <main id="main-content" tabIndex={-1} className="yg-content">
         <h1 className="y2-heading">Profile guides</h1>
-        <p>Pick a profile and ask Aura a question. No sign-in needed.</p>
-        <div role="group" aria-label="Choose a profile" className="yg-options">{people.map(choice)}</div>
+        <p>{profileGuideIntro}</p>
+        <div role="group" aria-label="Choose a profile" className="yg-options">{guideProfiles.map(choice)}</div>
         <section id="guide-answer" className="yg-panel" aria-labelledby="yg-title" ref={panel}>
           <GuidePortrait profile={selected} />
           <div className="y2-aura">

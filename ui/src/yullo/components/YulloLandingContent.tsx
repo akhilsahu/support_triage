@@ -51,7 +51,7 @@ export function YulloLandingContent({ claim, ask, branding }: {
               <path d="M2 18C81 2 293-8 415 9c19 3 22 15-1 13C267 8 135 12 7 25c-8 1-9-5-5-7Z" />
             </svg>
           </span></h1>
-          <p>Yullo is a social network where you share your stories, projects and interests. People can ask about what you share.</p>
+          <p>{yulloHome.description}</p>
           {claim ?? <a href="/yullo/auth?intent=claim" id="claim" className="y2-button">Claim my link <ArrowRight aria-hidden="true" /></a>}
         </div>
         <YulloPhone branding={branding} />
@@ -65,7 +65,7 @@ export function YulloLandingContent({ claim, ask, branding }: {
               </svg>
             </span></h2>
             <p>Aura is Yullo’s AI guide. Pick a question or type your own to see how it works.</p>
-            <Link className="y2-link" to={profileGuidePath}>Try the profile guides <ArrowUpRight aria-hidden="true" /></Link>
+            <Link className="y2-link" to={profileGuidePath}>Try a sample Yullo profile <ArrowUpRight aria-hidden="true" /></Link>
           </div>
           <div className="y2-ask-aura">
             {ask ?? <a className="y2-button" href="#faq">Read the FAQs <ArrowRight aria-hidden="true" /></a>}
@@ -74,7 +74,7 @@ export function YulloLandingContent({ claim, ask, branding }: {
       </section>
       <section id="how-it-works" className="y2-width y2-how">
         <div>
-          <h2 className="y2-heading">How it works</h2>
+          <h2 className="y2-heading">How Yullo works</h2>
           <ol>
             {yulloHome.steps.map(([title, body], index) => <li key={title}>
               <span>0{index + 1}</span><div><h3>{title}</h3><p>{body}</p></div>

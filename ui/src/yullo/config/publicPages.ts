@@ -7,6 +7,7 @@ export const yulloSocialProfiles = {
 } as const
 
 export const yulloHome = {
+  description: 'Yullo is a social network where you share projects, trips and stories on one profile. Visitors can ask about what you share without signing in.',
   heroLead: 'A world of things',
   heroEnding: 'you can talk to',
   subtitle: 'Discover people, places, businesses and ideas through conversation. Create your own Space and let others discover yours.',
@@ -174,6 +175,7 @@ export const guideLinks = (Object.keys(guides) as (keyof typeof guides)[]).map(k
 }))
 
 export const profileGuidePath = '/yullo/features/profile-guides'
+export const profileGuideIntro = 'Pick a sample Yullo profile and ask Aura a question. No sign-in needed.'
 export const landingGuides = [{ key: 'profiles', path: profileGuidePath, label: 'Interactive profile guides' }, ...guideLinks]
 
 export const yulloPublicPages = {
@@ -183,9 +185,9 @@ export const yulloPublicPages = {
     label: 'About Yullo',
     description: 'Yullo is a social network where people can ask about the stories, projects and interests you share. Give them one profile link in your bio, portfolio or résumé.',
     sections: [
-      { title: 'Give followers a way back to an old post', body: 'Someone remembers the rain on your mountain ride but can’t remember the route. Add your ride notes and the original post to your profile so they can ask, “Where was that waterfall?”' },
-      { title: 'Show what you did on a team project', body: 'Add a project to your portfolio and describe the part you built. Put your Yullo link on your résumé so a recruiter can ask, “Which parts did you design yourself?”' },
-      { title: 'Answer a client’s first question', body: 'A photographer can share a price list and explain what each package includes. A client can then ask, “What would a shoot for four people cost?” without signing in.' },
+      { title: 'Give followers a way back to an old post', sample: { id: 'traveller', label: 'Ask where Kai took a beach photo' }, body: 'Someone remembers the rain on your mountain ride but can’t remember the route. Add your ride notes and the original post to your profile so they can ask, “Where was that waterfall?”' },
+      { title: 'Show what you did on a team project', sample: { id: 'student', label: 'Ask which part of the app Mira built' }, body: 'Add a project to your portfolio and describe the part you built. Put your Yullo link on your résumé so a recruiter can ask, “Which parts did you design yourself?”' },
+      { title: 'Answer a client’s first question', sample: { id: 'studio', label: 'Ask Northstar Studio about a shoot for four' }, body: 'A photographer can share a price list and explain what each package includes. A client can then ask, “What would a shoot for four people cost?” without signing in.' },
       { title: 'Choose who can find you', body: 'Try a question before publishing. Anyone with your live link can visit. Turn on Discoverable to appear in Explore and let search engines find your page, or keep it off to share the link yourself.' },
     ],
   },

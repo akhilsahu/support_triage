@@ -1,4 +1,4 @@
-import { Camera, Coins, Disc3, GraduationCap, Mountain, PenTool, Search, type LucideIcon } from 'lucide-react'
+import { Camera, Coins, Disc3, GraduationCap, Instagram, MapPin, Mountain, PenTool, Search, Utensils, type LucideIcon } from 'lucide-react'
 
 export type Example = {
   id: string
@@ -20,6 +20,19 @@ export const profiles: Example[] = [
   { id: 'designer', name: 'Alex Rivera', role: 'Designer', icon: PenTool,
     intro: 'Alex redesigned how readers renew books in a library app.',
     prompts: ['How did Alex test the design?', 'What’s in a usability review?'] },
+]
+
+export const guideProfiles: Example[] = [
+  { id: 'creator', name: 'Nia Kapoor', role: 'Creator', icon: Instagram,
+    intro: 'Nia shares street style reels and links to the pieces she wears.',
+    prompts: ['Where’s that jacket from?', 'How did Nia style it?'] },
+  { id: 'restaurant', name: 'Olive Terrace', role: 'Restaurant', icon: Utensils,
+    intro: 'Rooftop and indoor dining in Lucknow.',
+    prompts: ['What’s on the menu?', 'Can we sit on the rooftop?'] },
+  ...profiles,
+  { id: 'traveller', name: 'Kai', role: 'Traveller', icon: MapPin,
+    intro: 'Kai shares the places and photographs from his three days on Milos.',
+    prompts: ['Where’s that rocky beach?', 'What was Kai’s itinerary?'] },
 ]
 
 export const topics: Example[] = [

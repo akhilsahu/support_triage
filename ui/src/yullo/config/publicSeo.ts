@@ -1,4 +1,4 @@
-import { guideLinks, profileGuidePath, yulloExplore, yulloOrigin, yulloPublicPages, yulloSocialProfiles, type YulloPublicPage } from './publicPages'
+import { guideLinks, profileGuidePath, yulloExplore, yulloHome, yulloOrigin, yulloPublicPages, yulloSocialProfiles, type YulloPublicPage } from './publicPages'
 
 type PageKey = 'home' | 'explore' | 'profile-guides' | YulloPublicPage
 
@@ -6,8 +6,8 @@ export const yulloSocialPath = 'yullo/yullo-social.png'
 export const yulloSocialImage = `${yulloOrigin}/${yulloSocialPath}`
 
 const titles: Record<PageKey, string> = {
-  home: 'Yullo — Create. Share. Tell Your Story.',
-  'profile-guides': 'Profile Guides | Yullo',
+  home: 'Yullo | A Social Network for Interactive Profiles',
+  'profile-guides': 'Yullo Profile Guides | Try Six Interactive Examples',
   explore: 'Explore Public Profiles | Yullo',
   'custom-spaces': 'Custom Spaces | Set Up a Branded Profile on Yullo',
   'service-pricing': 'How to Set Custom Prices for Service Packages | Yullo',
@@ -29,7 +29,7 @@ function pageMeta(key: PageKey) {
   const canonical = yulloOrigin + path
   const title = titles[key]
   const description = key === 'home'
-    ? 'Yullo is a social network where you can share your world, discover people and ideas, and start conversations through interactive profiles.'
+    ? yulloHome.description
     : key === 'profile-guides' ? 'Ask Aura about a restaurant’s menu, a student’s project or a photographer’s prices. No sign-in needed.'
     : key === 'explore' ? yulloExplore.description : yulloPublicPages[key].description
   const type = key === 'explore' ? 'CollectionPage' : key === 'about' ? 'AboutPage' : key === 'contact' ? 'ContactPage' : 'WebPage'
@@ -40,7 +40,7 @@ function pageMeta(key: PageKey) {
     '@graph': [
       { '@type': 'Organization', '@id': organization, name: 'Yullo', url: `${yulloOrigin}/`,
         logo: `${yulloOrigin}/yullo/apple-touch-icon.png`, sameAs: Object.values(yulloSocialProfiles) },
-      { '@type': 'WebSite', '@id': website, name: 'Yullo', alternateName: 'yullo.co', url: `${yulloOrigin}/`, publisher: { '@id': organization } },
+      { '@type': 'WebSite', '@id': website, name: 'Yullo', description: yulloHome.description, alternateName: 'yullo.co', url: `${yulloOrigin}/`, publisher: { '@id': organization } },
       { '@type': type, '@id': `${canonical}#webpage`, url: canonical, name: title, description, isPartOf: { '@id': website } },
     ],
   }
