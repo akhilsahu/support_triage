@@ -1,3 +1,4 @@
+import { ProductManager } from '../../../../forms/products/ProductManager'
 import { SectionBuilder } from './SectionBuilder'
 import { StudioNavigation, type StudioPanel } from './StudioNavigation'
 import type { PreviewTarget } from '../../preview/SubspaceSample'
@@ -42,8 +43,9 @@ function SectionRow({ onCardAction, section, index, config, update, moveSection,
   const [expanded, setExpanded] = useState(false)
   const previewSection = previewContent?.sections.find((s: any) => s.type === section.type)
   const items = (previewSection?.items || []).filter((i: any) => i.source !== 'example')
-  const hasData = items.length > 0
-  const editable = editablePreviewTypes.includes(section.type as PreviewSectionType)
+  const catalog = config.chatStyle === "products" && section.type === "products"
+  const hasData = !catalog && items.length > 0
+  const editable = !catalog && editablePreviewTypes.includes(section.type as PreviewSectionType)
 
   return (
     <div className="appearance-section-container">
@@ -174,6 +176,10 @@ export function AppearanceInspector({
         </Section>
         </div>
         <div className="inspector-panel" hidden={!!studioSpace && panel !== 'Content'}>
+        {studioSpace && config.chatStyle === 'products' && <ProductManager key={spaceId} spaceId={spaceId}
+          live={studioSpace.status === 'live'} assets={assets} uploading={assetUploading} onUpload={onSectionUpload}
+          enabled={config.sections.some(s => s.type === 'products' && s.visible)}
+          show={() => update('sections', config.sections.map(s => s.type === 'products' ? {...s, visible:true} : s))} />}
         {studioSpace && <SectionBuilder space={studioSpace} config={config} assets={assets} onChange={onChange}
           onLocate={onLocate} onTableSelection={panel === 'Content' ? onTableSelection : undefined} onUpload={onSectionUpload} uploading={assetUploading} />}
         <Section title="Document and photo reader">
@@ -183,6 +189,8 @@ export function AppearanceInspector({
         <div className="inspector-panel" hidden={!!studioSpace && panel !== 'Design'}>
         {studioSpace && <ChatStylePicker isSubspace={isSubspace} hasBooking={!!studioSpace.bookingLinks?.length} config={config} onChange={onChange} onCover={onOpenAssetPicker}
           onPreview={() => onPreview('Chat', true)} />}
+        {studioSpace && config.chatStyle === 'products' && <button type="button" className="studio-chat-palette"
+          onClick={e => { setPanel('Content'); e.currentTarget.closest('aside')?.scrollTo({top:0}) }}>Manage products →</button>}
         <Section title="Theme"><ThemePresetPicker purpose={purpose} value={config.themePreset} onChange={(value) => update('themePreset', value)} /></Section>
         {studioSpace && <StudioCanvasStyle config={config} onChange={onChange} />}
         <Section title="Content layout"><ContentLayoutPicker value={config.contentLayout || 'center'} onChange={(value) => update('contentLayout', value)} /></Section>

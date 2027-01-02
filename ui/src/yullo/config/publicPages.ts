@@ -12,7 +12,7 @@ export const yulloHome = {
   subtitle: 'Discover people, places, businesses and ideas through conversation. Create your own Space and let others discover yours.',
   steps: [
     ['Choose what to share', 'Add a project, a price list or a link to your work. You choose which files visitors can open.'],
-    ['Preview the answers', 'Choose what Aura, your AI assistant, can use. Ask a question a client or recruiter would ask and review the answer before you publish.'],
+    ['Check Aura’s answers', 'Choose what Aura, your AI assistant, can use. Ask a question a client or recruiter would ask and review the answer before you publish.'],
     ['Share your link', 'Add your Yullo link to your résumé, bio or email signature. Visitors can ask questions as guests.'],
   ],
 } as const
@@ -39,7 +39,7 @@ const guides = {
     sections: [
       { title: 'Choose a name and profile link', body: 'Start with the name people already know you by. Choose an available handle for your yullo.co link. Add a short introduction that tells a visitor what you do and what they can ask. If you already have a portfolio, add it as your official website or channel.' },
       { title: 'Give each offer its own page', body: 'Use Add to your Space to create a service or event. For a project, open More options. Put the details and files for each item on its own page. A follower coming from a photo walk announcement can go straight to the meeting point, while a client can open your portfolio review.' },
-      { title: 'Match your brand', body: 'Add a logo to your Space. In Appearance, pick an accent color and preview the design on mobile and desktop. Check that visitors can read the introduction and find the next step on a small screen.' },
+      { title: 'Match your brand', body: 'Add a logo to your Space. In Appearance, pick an accent color and check how it looks on mobile and desktop. Check that visitors can read the introduction and find the next step on a small screen.' },
       { title: 'Decide how people find it', body: 'Publish the main Space and the items you want people to visit. Put the main link in your bio and share individual pages in posts. Anyone with a live link can open it. Turn on Discoverable if you also want the profile listed in Explore and the search sitemap.' },
     ],
   },
@@ -109,7 +109,7 @@ const guides = {
     label: 'Student portfolios',
     title: 'How to show your part of a group project in a student portfolio',
     description: 'Use a short project summary, a decision you made and one piece of evidence to show a recruiter exactly what you contributed. Includes a worked example.',
-    demo: { id: 'student', label: 'Try “Which part did Mira build?” on a sample student profile' },
+    profileGuide: { id: 'student', label: 'Ask which part of the project Mira built' },
     example: {
       title: 'Campus lost and found · sample portfolio entry',
       rows: [
@@ -130,7 +130,7 @@ const guides = {
     label: 'Photography portfolios',
     title: 'How to build a photography portfolio that helps clients choose a shoot',
     description: 'Pair a photo series with a sample brief, package details and an enquiry message you can copy. See what to include before you send a client your link.',
-    demo: { id: 'studio', label: 'Ask a sample London studio what a shoot for four costs' },
+    profileGuide: { id: 'studio', label: 'Ask Northstar what a shoot for four costs' },
     example: {
       title: 'Graduation portraits in Pune · client brief',
       rows: [
@@ -151,7 +151,7 @@ const guides = {
     label: 'Travel itineraries',
     title: 'How to share a trip itinerary with photos and a day-by-day budget',
     description: 'Turn a camera roll into a travel page friends can use. Copy a three-day Jaipur itinerary format with photo captions, shared costs and a route summary.',
-    demo: { id: 'traveller', label: 'Try “What was Kai’s itinerary?” on a sample trip to Milos' },
+    profileGuide: { id: 'traveller', label: 'Ask about Kai’s three days on Milos' },
     example: {
       title: 'Three days in Jaipur · trip diary for two',
       rows: [

@@ -313,6 +313,13 @@ async def archive_asset(
     yullo_space = await db.scalar(
         select(YulloSpace).where(YulloSpace.space_id == space_id)
     )
+    from app.models.yullo_space_entity import YulloSpaceEntity
+    photos = await db.scalars(select(YulloSpaceEntity.payload_json).where(
+        YulloSpaceEntity.space_id == space_id, YulloSpaceEntity.entity_type == "offering",
+        YulloSpaceEntity.schema_version == 3, YulloSpaceEntity.is_active.is_(True),
+    ))
+    if any(str(asset_id) in product.get("photos", []) for product in photos):
+        raise HTTPException(409, "Remove this photo from the product first")
     if yullo_space and config_references_asset(yullo_space.appearance_config, asset_id):
         raise HTTPException(status_code=409, detail="Remove this image from the saved appearance first")
     if yullo_space:

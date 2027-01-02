@@ -51,7 +51,7 @@ from app.yullo.schemas.appearance_preview import (
 )
 from app.yullo.services.entities.service import public_entity_predicates
 from app.yullo.services.entities.payloads import public_entity_summary
-from app.yullo.services.entities.presentation import managed_page_records, filter_extracted_cards, public_page_details, owner_preview_booking_links, owner_preview_page_details
+from app.yullo.services.entities.presentation import product_catalog, managed_page_records, filter_extracted_cards, public_page_details, owner_preview_booking_links, owner_preview_page_details
 from app.yullo.services.entities.service import get_public_entities
 from app.orchestra.ai.prompts.yullo.industry import with_guidance
 from app.orchestra.ai.appearance_preview.prompts import PREVIEW_SYSTEM_PROMPT as SYSTEM_PROMPT
@@ -185,12 +185,13 @@ async def get_appearance(
     managed, overridden = await managed_page_records(db, space_id)
     if draft:
         draft.preview_content = filter_extracted_cards(draft.preview_content, managed, overridden)
-    public_records = await get_public_entities(db, space_id, entity_types=("action", "event", "location"))
+    public_records = await get_public_entities(db, space_id, entity_types=("action", "event", "location", "offering"))
     summary = _space_summary(space, yullo_space, yullo_config,
                              [row for row in public_records if str(row.id) not in overridden],
                              [row for row in owner_entities if str(row.id) not in overridden])
     from app.yullo.services.sources.providers.socials.avatar import space_logo
     identity = ((yullo_config.settings or {}).get("identity") or {}) if yullo_config else {}
+    summary.catalog = await product_catalog(db, space_id, public_records, preview=True)
     summary.social_links = await public_profile_links(db, space_id, identity)
     summary.profile_link_labels = public_link_labels(identity, summary.social_links)
     summary.logo_url = await space_logo(db, space, summary.purpose)

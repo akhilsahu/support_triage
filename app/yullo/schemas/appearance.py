@@ -248,7 +248,7 @@ class SpacePresentationConfig(StrictModel):
     halo_color: str | None = Field(default=None, alias="haloColor", pattern=r"^#[0-9a-fA-F]{6}$")
     artwork_source: Literal["auto", "instagram", "uploads", "links", "none"] = Field(default="auto", alias="artworkSource")
     reviews_enabled: bool = Field(default=False, alias="reviewsEnabled")
-    chat_style: Literal["classic", "bubbles", "showcase", "profile", "profile2"] = Field(default="classic", alias="chatStyle")
+    chat_style: Literal["classic", "bubbles", "showcase", "profile", "profile2", "products"] = Field(default="classic", alias="chatStyle")
     profile_cover_mode: Literal["auto", "cover", "portrait", "graphic"] = Field(default="auto", alias="profileCoverMode")
     profile_action: Literal["auto", "link", "booking", "ask", "reel"] = Field(default="auto", alias="profileAction")
     profile_reel: ProfileReel | None = Field(default=None, alias="profileReel")
@@ -296,6 +296,8 @@ class SpacePresentationConfig(StrictModel):
             raise ValueError("Presentation sections must be unique")
         if SectionType.identity not in section_types:
             raise ValueError("Identity section is required")
+        if self.chat_style == "products" and SectionType.products not in section_types:
+            self.sections.insert(section_types.index(SectionType.identity) + 1, PresentationSection(type=SectionType.products))
         if SectionType.upcoming_events not in section_types:
             index = section_types.index(SectionType.identity) + 1
             self.sections.insert(index, PresentationSection(type=SectionType.upcoming_events))
@@ -387,7 +389,20 @@ class ReaderResource(StrictModel):
     href: str
 
 
+class CatalogProduct(StrictModel):
+    id: UUID
+    name: str
+    category: str | None = None
+    description: str | None = None
+    price: str | None = None
+    currency: str | None = None
+    photos: list[str]
+    buy_url: str = Field(alias="buyUrl")
+    similar: bool = False
+
+
 class AppearanceSpaceSummary(StrictModel):
+    catalog: list[CatalogProduct] = Field(default_factory=list)
     dining_media: dict = Field(default_factory=dict, alias="diningMedia")
     reader_resources: list[ReaderResource] = Field(default_factory=list, alias="readerResources")
     gallery_videos: list[GalleryVideo] = Field(default_factory=list, alias="galleryVideos")

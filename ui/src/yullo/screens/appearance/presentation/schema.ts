@@ -59,7 +59,7 @@ export const presentationConfigSchema = z.object({
   haloColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
   artworkSource: z.enum(['auto', 'instagram', 'uploads', 'links', 'none']).optional(),
   reviewsEnabled: z.boolean().optional(),
-  chatStyle: z.enum(['classic', 'bubbles', 'showcase', 'profile', 'profile2']).optional(),
+  chatStyle: z.enum(['classic', 'bubbles', 'showcase', 'profile', 'profile2', 'products']).optional(),
   profileCoverMode: z.enum(['auto', 'cover', 'portrait', 'graphic']).optional(),
   profileAction: z.enum(['auto', 'link', 'booking', 'ask', 'reel']).optional(),
   profileReel: z.object({ url: z.string().url().max(2083), caption: z.string().trim().min(1).max(140) }).nullish(),

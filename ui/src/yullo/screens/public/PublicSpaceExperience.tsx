@@ -69,8 +69,8 @@ export function PublicSpaceExperience({ space: source, presentationOverride, pre
     : space.isSubspace || presentation.hero.layout !== 'centered' || presentation.backgroundTreatment === 'image' ? space.avatarUrl : undefined
   const showcase = presentation.chatStyle === 'showcase'
   const profile2 = presentation.chatStyle === 'profile2' && !space.isSubspace
-  const profile = presentation.chatStyle === 'profile' || profile2
-  const usesBackgroundImage = !profile2 && !space.isSubspace && Boolean(heroAssetUrl) && (presentation.backgroundTreatment === 'image' || presentation.hero.layout === 'image_background')
+  const profile = presentation.chatStyle === 'profile' || profile2 || presentation.chatStyle === 'products'
+  const usesBackgroundImage = presentation.chatStyle !== 'products' && !profile2 && !space.isSubspace && Boolean(heroAssetUrl) && (presentation.backgroundTreatment === 'image' || presentation.hero.layout === 'image_background')
   const editor = useSectionEditor()
   const hasPrivateBookings = space.purpose === 'creator' && editor?.bookingPreview?.some(link => !link.visibleOnPage)
   const headerIdentity = !profile && !hasPrivateBookings && !space.isSubspace && !assetId && !usesBackgroundImage

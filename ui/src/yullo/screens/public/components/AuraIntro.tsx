@@ -24,6 +24,7 @@ import { PreviewSection } from '../../appearance/preview/PreviewSection'
 import { SectionItemImage } from './SectionItemImage'
 import { ProfileLinks } from './ProfileLinks'
 import './aura-intro.css'
+import { ProductCatalog } from './ProductCatalog'
 
 export const PortfolioReviewSlot = createContext<((node: HTMLSpanElement | null) => void) | null>(null)
 const SectionHeadingControls = createContext<ReactNode>(null)
@@ -933,7 +934,8 @@ export function AuraIntro({ enquiry, space, presentation, headerIdentity, heroAs
     visual: ['identity', 'portfolio', 'featured'],
     local: ['identity', 'location', 'featured'],
   }
-  const priority = presentation.manualSectionOrder ? [] : priorityByEmphasis[presentation.landingEmphasis] || []
+  const shop = presentation.chatStyle === 'products'
+  const priority = shop && !presentation.manualSectionOrder ? ['identity', 'products'] : presentation.manualSectionOrder ? [] : priorityByEmphasis[presentation.landingEmphasis] || []
   const interactive = !space.isSubspace && presentation.chatStyle === 'profile2'
     && presentation.sections.some(row => row.type === 'identity' && row.visible)
   const profileLinks = space.socialLinks?.length ? <ProfileLinks links={space.socialLinks} labels={space.profileLinkLabels} enquiry={enquiry} compact={interactive} /> : null
@@ -1014,7 +1016,7 @@ export function AuraIntro({ enquiry, space, presentation, headerIdentity, heroAs
 
       if (section.type === 'identity') {
         if (headerIdentity || interactive) return null
-        if (space.isSubspace) return <div key={section.type} ref={identityRef} className={`w-full ${sectionAlignSelf}`} style={{ maxWidth: 'var(--presentation-content-width)' }}><SubspaceLanding key={space.id || space.handle} space={space} presentation={presentation} artworkUrl={heroAssetUrl} artworkAlt={heroAssetAltText} /></div>
+        if (space.isSubspace || shop) return <div key={section.type} ref={identityRef} className={`w-full ${sectionAlignSelf}`} style={{ maxWidth: 'var(--presentation-content-width)' }}><SubspaceLanding key={space.id || space.handle} space={space} presentation={presentation} artworkUrl={heroAssetUrl} artworkAlt={heroAssetAltText} /></div>
         const hasSideImage = heroAssetUrl && presentation.hero.layout !== 'centered'
         const profileCover = presentation.chatStyle === 'profile' && presentation.hero.layout === 'centered'
         const artwork = heroAssetUrl && !profileCover ? <img src={heroAssetUrl} alt={heroAssetAltText} className="max-h-[min(440px,45vh)] w-auto max-w-full justify-self-center rounded-[var(--presentation-radius)] object-contain" /> : null
@@ -1047,6 +1049,10 @@ export function AuraIntro({ enquiry, space, presentation, headerIdentity, heroAs
         )
       }
       if (section.type === 'upcoming_events') return !space.isSubspace ? <UpcomingEvents key={section.type} onAsk={onSelectPrompt} events={space.upcomingEvents || []} /> : null
+      if (shop && section.type === 'products') {
+        return <ProductCatalog key={section.type} products={space.catalog || []} title={title} editing={!!sectionEditor}
+          controls={sectionEditor && <button type="button" aria-label="Hide products" className="p-2" onClick={() => sectionEditor.toggle('products')}><EyeOff size={16} /></button>} />
+      }
       if (previewSection && items?.length && items.every(item => item.key.startsWith('dining:'))) {
         const type = previewSection.type
         return <Fragment key={type}>
@@ -1075,6 +1081,7 @@ export function AuraIntro({ enquiry, space, presentation, headerIdentity, heroAs
       if (section.type === 'prompt_starters') return <PromptStarters key={section.type} prompts={space.isSubspace ? subspacePrompts(space) : prompts} onSelect={onSelectPrompt} align={space.isSubspace ? 'left' : contentLayout} />
       return null
     }
+    if (shop && section.type === 'products' && section.visible) return renderSection()
     if (sectionEditor && editableTypes.includes(section.type)) {
       const type = section.type as PreviewSectionType
       const label = type === 'portfolio' ? 'Selected work' : type
@@ -1113,7 +1120,7 @@ export function AuraIntro({ enquiry, space, presentation, headerIdentity, heroAs
       {!diningMenu && <CollectionReader space={space} />}
   </>
   return (
-    <div ref={intro} data-identity-layout={space.isSubspace || interactive ? undefined : visibleSections.find(section => section.type === 'identity')?.variant} data-header-identity={headerIdentity || undefined} data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : headerIdentity ? 'pt-4' : openingPadding}`}>
+    <div ref={intro} data-shop={shop || undefined} data-identity-layout={space.isSubspace || shop || interactive ? undefined : visibleSections.find(section => section.type === 'identity')?.variant} data-header-identity={headerIdentity || undefined} data-gallery-layout={presentation.galleryLayout} data-heading-font={presentation.headingFont} className={`aura-intro w-full min-w-0 flex flex-col ${containerAlignClass} px-[clamp(16px,4vw,48px)] pb-8 ${space.isSubspace ? 'pt-6 sm:pt-10' : headerIdentity ? 'pt-4' : openingPadding}`}>
       {!interactive && profileLinks}
       {!interactive && <CollectionReader space={space} leading />}
       {!visibleSections.some(section => section.type === 'identity') && <>{manualSections}{recentPosts}</>}

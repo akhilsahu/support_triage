@@ -290,9 +290,9 @@
   background: linear-gradient(120deg, var(--studio-sun) 50%, white 50%);
 }
 
-.studio-chat-options:has([data-style=profile2]) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.studio-chat-options:has([data-style=products]) { grid-template-columns: repeat(3,minmax(0,1fr)); }
 @container (max-width: 285px) {
-  .studio-chat-options:has([data-style=profile2]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .studio-chat-options:has([data-style=products]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 .yp-cover-picker { width: 100%; display: flex; flex-wrap: wrap; gap: 5px; }
 .yp-action-heading { flex-basis: 100%; font-size: 14px; }

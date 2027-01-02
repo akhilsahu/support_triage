@@ -20,7 +20,7 @@ const messages: AuraMessage[] = [
 
 export function ChatStyleSample({ config }: { config: SpacePresentationConfig }) {
   const showcase = config.chatStyle === 'showcase'
-  const profile = (config.chatStyle === 'profile' || config.chatStyle === 'profile2')
+  const profile = (config.chatStyle === 'profile' || config.chatStyle === 'profile2' || config.chatStyle === 'products')
   const space: PublicSpace = {
     id: 'chat-example', handle: profile ? 'niakapoor' : 'chat-example',
     displayName: profile ? 'Nia Kapoor' : 'Nia’s outfits', description: profile ? 'Outfits & accessories' : '',

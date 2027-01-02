@@ -7,7 +7,7 @@ export const yulloSocialImage = `${yulloOrigin}/${yulloSocialPath}`
 
 const titles: Record<PageKey, string> = {
   home: 'Yullo — Create. Share. Tell Your Story.',
-  'profile-guides': 'Interactive Profile Examples | Yullo',
+  'profile-guides': 'Profile Guides | Yullo',
   explore: 'Explore Public Profiles | Yullo',
   'custom-spaces': 'Custom Spaces | Set Up a Branded Profile on Yullo',
   'service-pricing': 'How to Set Custom Prices for Service Packages | Yullo',

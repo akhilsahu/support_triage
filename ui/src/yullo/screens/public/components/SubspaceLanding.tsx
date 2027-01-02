@@ -107,7 +107,8 @@ export function SubspaceLanding({ space, presentation, artworkUrl, artworkAlt = 
   const compact = presentation.visualDensity === 'minimal'
   const alignment = presentation.contentLayout === 'center' ? 'text-center' : presentation.contentLayout === 'right' ? 'text-right' : 'text-left'
 
-  const overlapping = Boolean(hasArtwork && panelHasContent && split)
+  const shop = presentation.chatStyle === 'products'
+  const overlapping = Boolean(!shop && hasArtwork && panelHasContent && split)
   const overview = hasOverview ? <section className={`order-3 min-w-0 space-y-4 ${overlapping ? imageRight ? 'min-[800px]:pl-6' : 'min-[800px]:pr-6' : 'max-w-3xl'}`}>
     <h2 className="text-xl font-semibold">Overview</h2>
     <OverviewMarkdown text={description} className={`text-base text-[var(--presentation-text)] ${longDescription && !expanded ? 'max-h-80 overflow-hidden' : ''}`} />
@@ -115,21 +116,27 @@ export function SubspaceLanding({ space, presentation, artworkUrl, artworkAlt = 
   </section> : null
 
   return <article className={`w-full ${compact ? 'space-y-5' : 'space-y-7'}`}>
-    <header className={`space-y-3 ${alignment}`}>
+    {shop ? <header className="yc-cover">
+      {hasArtwork && <img src={artworkUrl} referrerPolicy="no-referrer" alt={artworkAlt} onError={() => setFailedImage(artworkUrl)}
+        style={{objectPosition: 'center ' + (presentation.profileImagePosition ?? 35) + '%'}} />}
+      <span>@{space.handle}</span>
+      <h1>{space.displayName}</h1>
+      {description && !hasOverview && <p>{description}</p>}
+    </header> : <header className={`space-y-3 ${alignment}`}>
       <span className="inline-flex rounded-full bg-[var(--presentation-accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--presentation-accent-ink)]">{label}</span>
       <h1 className="break-words text-[clamp(30px,4.5vw,48px)] leading-tight" style={{ fontFamily: 'var(--presentation-heading-font)', fontWeight: 'var(--presentation-heading-weight)', letterSpacing: 'var(--presentation-heading-tracking)' }}>{space.displayName}</h1>
       {description && !hasOverview && <OverviewMarkdown text={description} className="max-w-3xl text-base text-[var(--presentation-text)]" />}
-    </header>
+    </header>}
 
-    <div className={`grid items-start gap-6 ${overlapping ? imageRight ? 'min-[800px]:grid-cols-[minmax(260px,0.7fr)_minmax(0,1.3fr)]' : 'min-[800px]:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]' : ''}`}>
+    {(!shop || hasOverview || panelHasContent) && <div className={`grid items-start gap-6 ${overlapping ? imageRight ? 'min-[800px]:grid-cols-[minmax(260px,0.7fr)_minmax(0,1.3fr)]' : 'min-[800px]:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]' : ''}`}>
       {/* Desktop keeps overview under artwork; mobile inserts details between them. */}
       <div className={`contents ${overlapping ? `min-[800px]:block min-[800px]:space-y-7 ${imageRight ? 'min-[800px]:order-2' : 'min-[800px]:order-1'}` : ''}`}>
-        {hasArtwork && <figure className="order-1 min-w-0">
+        {!shop && hasArtwork && <figure className="order-1 min-w-0">
           <img src={artworkUrl} alt={artworkAlt || `${space.displayName} artwork`} onError={() => setFailedImage(artworkUrl)} className={`${compact ? 'max-h-[360px]' : presentation.visualDensity === 'expressive' ? 'max-h-[600px]' : 'max-h-[520px]'} h-auto w-full rounded-[var(--presentation-radius)] object-contain object-left-top`} />
         </figure>}
         {overview}
       </div>
-      {!!panelHasContent && <aside aria-label={`${label} details`} className={`relative z-10 order-2 space-y-5 rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] bg-[var(--presentation-surface)] p-5 text-left shadow-[0_12px_40px_-24px_rgba(0,0,0,0.35)] sm:p-6 ${hasArtwork ? '-mt-10 mx-3 min-[800px]:mx-0' : ''} ${overlapping ? imageRight ? 'min-[800px]:order-1 min-[800px]:-mr-10 min-[800px]:mt-8' : 'min-[800px]:order-2 min-[800px]:-ml-10 min-[800px]:mt-8' : hasArtwork ? 'min-[800px]:-mt-10 min-[800px]:mx-5' : ''}`}>
+      {!!panelHasContent && <aside aria-label={`${label} details`} className={`relative z-10 order-2 space-y-5 rounded-[var(--presentation-radius)] border border-[var(--presentation-border)] bg-[var(--presentation-surface)] p-5 text-left shadow-[0_12px_40px_-24px_rgba(0,0,0,0.35)] sm:p-6 ${hasArtwork && !shop ? '-mt-10 mx-3 min-[800px]:mx-0' : ''} ${overlapping ? imageRight ? 'min-[800px]:order-1 min-[800px]:-mr-10 min-[800px]:mt-8' : 'min-[800px]:order-2 min-[800px]:-ml-10 min-[800px]:mt-8' : hasArtwork ? 'min-[800px]:-mt-10 min-[800px]:mx-5' : ''}`}>
         <h2 className="text-base font-semibold">{label} details</h2>
         {(privateStart || privateEnd) && <p className="rounded-lg border border-[var(--presentation-border)] bg-[var(--presentation-surface)] px-3 py-2 text-xs leading-relaxed text-[var(--presentation-muted)]">Studio preview only · Details marked private stay hidden from visitors.</p>}
         {(validStart || validEnd || details?.locationLabel) && <dl className="grid gap-5 text-sm min-[420px]:grid-cols-2">
@@ -149,6 +156,6 @@ export function SubspaceLanding({ space, presentation, artworkUrl, artworkAlt = 
         </div>}
         {!!otherActions.length && <div className="flex flex-wrap gap-4 text-sm">{otherActions.map(link => <div key={link.id}><a href={link.url} target="_blank" rel="noopener noreferrer" className="text-[var(--presentation-accent-ink)] underline underline-offset-4">{link.label}</a>{!link.visibleOnPage && <p className="mt-1 text-xs text-[var(--presentation-muted)]">Studio preview only</p>}</div>)}</div>}
       </aside>}
-    </div>
+    </div>}
   </article>
 }

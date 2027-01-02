@@ -13,7 +13,7 @@ export type PreviewTarget = 'Chat' | 'Upcoming events' | 'Recent posts' | 'More 
 export function SampleCanvas({ config, children }: { config: SpacePresentationConfig; children: ReactNode }) {
   return (
     <div className="yullo-public relative h-full bg-[var(--presentation-canvas)] text-[var(--presentation-text)]"
-      data-profile-chat={(config.chatStyle === 'profile' || config.chatStyle === 'profile2') || undefined}
+      data-profile-chat={(config.chatStyle === 'profile' || config.chatStyle === 'profile2' || config.chatStyle === 'products') || undefined}
       data-showcase={config.chatStyle === 'showcase' || undefined} style={presentationThemeStyle(config)}>
       <PresentationBackdrop presentation={config} preview />
       <div className="relative z-10 h-full overflow-auto">{children}</div>

@@ -30,7 +30,7 @@ EXAMPLES = {
             "choose an available handle and add a short introduction. Keep existing social, portfolio, store "
             "or booking links. Add notes, FAQs, website links or documents in Knowledge. Select Use as knowledge "
             "to allow answers from a source. A file can supply answers even if downloading it is disabled. "
-            "Keep private details out of shared knowledge. Preview answers, then publish and put the link "
+            "Keep private details out of shared knowledge. Check the answers, then publish and put the link "
             "in a bio, email signature or résumé. Anyone with a published link can visit. Discoverable "
             "also lists a profile in Explore. Profile guides show how different people use Yullo."
         ),
@@ -185,7 +185,8 @@ async def preview_answer(question: str, *, context: YulloExecutionContext, prepa
         raise ValueError("No complete reply")
     except Exception as error:
         logger.warning("yullo.preview.failed", extra={"demo": demo, "error_type": type(error).__name__})
-        raise HTTPException(503, "A preview is unavailable right now.") from None
+        detail = "Aura couldn’t answer right now. Please try again." if demo else "A preview is unavailable right now."
+        raise HTTPException(503, detail) from None
 
 
 async def example_answer(example: str, question: str):
@@ -214,7 +215,8 @@ async def example_answer(example: str, question: str):
         else:
             scope = "Answer directly about this example profile. Do not introduce or label the guide."
         prepared["messages"].append({"role": "system", "content": scope + (
-            " Answer only from the description. Say when it lacks the requested information. "
+            " Answer directly without labeling the experience as a demo, fictional or an AI preview. "
+            "If asked about authenticity, explain that this is a guide. Answer only from the description. Say when it lacks the requested information. "
             "Keep replies under 80 words. Never claim to check availability, book or contact anyone."
         )})
         return prepared

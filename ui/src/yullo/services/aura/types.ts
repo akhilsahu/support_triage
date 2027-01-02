@@ -15,7 +15,20 @@ export interface GalleryVideo {
   sourceUrl: string
 }
 
+export interface CatalogProduct {
+  id: string
+  name: string
+  category?: string | null
+  description?: string | null
+  photos: string[]
+  price?: string | null
+  currency?: string | null
+  buyUrl: string
+  similar: boolean
+}
+
 export interface PublicSpace {
+  catalog?: CatalogProduct[]
   discoverable?: boolean
   readerResources?: { id: string; title: string; kind: "pdf" | "image"; pageCount?: number | null; href: string }[]
   ownerPreview?: boolean

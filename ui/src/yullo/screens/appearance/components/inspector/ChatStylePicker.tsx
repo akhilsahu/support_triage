@@ -7,6 +7,7 @@ const styles = [
   ['bubbles', 'Bubbles', 'Two-sided bubbles in your Space colors.'],
   ['showcase', 'Showcase', 'Bold headers, question bubbles and link cards in your accent color.'],
   ['profile', 'Profile', 'A cover photo, headline questions and compact replies.'],
+  ['products', 'Products', 'A photo catalog with swipeable galleries and direct shop links.'],
   ['profile2', 'Profile 2.0', 'A flexible cover, pinned questions and featured sections.'],
 ] as const
 
@@ -18,6 +19,15 @@ export function ChatStylePicker({ config, onChange, onPreview, onCover, isSubspa
   hasBooking?: boolean
   onCover?: () => void
 }) {
+  const choose = (id: typeof styles[number][0]) => {
+    if (value === id) return
+    if (id !== 'products') return onChange({ ...config, chatStyle: id })
+    const products = config.sections.find(row => row.type === 'products')
+    const sections = config.sections.map(row => row === products ? { ...row, visible: true } : row)
+    if (!products) sections.splice(sections.findIndex(row => row.type === 'identity') + 1, 0,
+      { type: 'products', visible: true })
+    onChange({ ...config, chatStyle: id, sections })
+  }
   const value = config.chatStyle ?? 'classic'
   const hasLink = config.customSections?.some(section => section.visible && section.items.some(item => item.type === 'link'))
   const theme = presentationThemeStyle(config)
@@ -30,8 +40,17 @@ export function ChatStylePicker({ config, onChange, onPreview, onCover, isSubspa
       <div className="studio-chat-options">
         {styles.filter(([id]) => id !== 'profile2' || !isSubspace || value === id).map(([id, label, description]) => (
           <button key={id} type="button" data-style={id} aria-pressed={value === id} title={description}
-            onClick={() => { if (value !== id) onChange({ ...config, chatStyle: id }) }}>
-            {id === 'profile2' ? <svg viewBox="0 0 90 60" aria-hidden="true">
+            onClick={() => choose(id)}>
+            {id === 'products' ? <svg viewBox="0 0 90 60" aria-hidden="true">
+              <rect width="90" height="60" rx="8" fill="#17171a" />
+              {[0, 1].map(i => <g key={i} transform={'translate(' + (5 + 41*i) + ' 5)'}>
+                <rect width="38" height="34" rx="5" fill={i ? '#c4bafb' : '#efece6'} />
+                {i ? <path fill="#444877" d="M12 6h14l4 23H21l-2-15-2 15H8Z" />
+                  : <path fill="#be3e35" d="M13 6l-9 5 4 8 4-2v12h14V17l4 2 4-8-9-5q-6 8-12 0" />}
+                <rect y="38" width="26" height="3" rx="1" fill="white" />
+                <rect y="44" width="38" height="6" rx="3" fill={accent} />
+              </g>)}
+            </svg> : id === 'profile2' ? <svg viewBox="0 0 90 60" aria-hidden="true">
               <rect width="90" height="60" rx="8" fill="#17171a" />
               <rect width="80" height="30" x="5" y="5" rx="5" fill="#9b9adf" />
               <circle cx="65" cy="16" r="7" fill="#ffe4c1"/>
@@ -62,7 +81,7 @@ export function ChatStylePicker({ config, onChange, onPreview, onCover, isSubspa
           </button>
         ))}
       </div>
-      {(value === 'profile' || value === 'profile2') && <div className="studio-profile-tools">
+      {(value === 'profile' || value === 'profile2' || value === 'products') && <div className="studio-profile-tools">
         {onCover && <button type="button" className="studio-chat-palette" onClick={onCover}>
           <Image size={15} />{config.hero.assetId ? 'Change cover' : 'Choose cover'}
         </button>}
@@ -89,7 +108,7 @@ export function ChatStylePicker({ config, onChange, onPreview, onCover, isSubspa
           <p>Use Edit profile on the preview to add a reel and caption or pin a question.</p>
         </>}
         <p>{config.sections.some(section => section.type === 'identity' && section.visible)
-          ? value === 'profile2' ? 'Move questions and change their order under Content.' : 'Your opening image doubles as the chat cover.'
+          ? value === 'products' ? 'Add photos and shopping links under Content.' : value === 'profile2' ? 'Move questions and change their order under Content.' : 'Your opening image doubles as the chat cover.'
           : 'Show Identity under Content to display your cover.'}</p>
       </div>}
       {value === 'showcase' && <div className="mt-3">

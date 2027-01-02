@@ -210,7 +210,7 @@
   text-wrap: pretty;
 }
 .y2-ask-copy .y2-link:hover { color: var(--accent); }
-.y2-ask-demo {
+.y2-ask-aura {
   --surface: white;
   --text-muted: #60606a;
   --text-secondary: #eeedff;
@@ -218,7 +218,7 @@
   min-width: 0;
   color: var(--ink);
 }
-.y2-ask-demo > img {
+.y2-ask-aura > img {
   position: absolute;
   width: 31%;
   right: 1%;
@@ -227,8 +227,8 @@
   filter: drop-shadow(.25rem .85rem .7rem #05005866);
   pointer-events: none;
 }
-.y2-ask-demo .aura-prompts { flex-direction: column; align-items: flex-start; gap: .7rem; padding-bottom: .75rem; }
-.y2-ask-demo .aura-prompts button {
+.y2-ask-aura .aura-prompts { flex-direction: column; align-items: flex-start; gap: .7rem; padding-bottom: .75rem; }
+.y2-ask-aura .aura-prompts button {
   display: flex;
   align-items: center;
   gap: .85rem;
@@ -244,31 +244,31 @@
   text-wrap: balance;
   transition: background-color .16s, transform .16s;
 }
-.y2-ask-demo .aura-prompts svg { flex: none; color: var(--cobalt); stroke-width: 2.5; }
-.y2-ask-demo .aura-prompts button:is(:hover, :focus-visible):enabled {
+.y2-ask-aura .aura-prompts svg { flex: none; color: var(--cobalt); stroke-width: 2.5; }
+.y2-ask-aura .aura-prompts button:is(:hover, :focus-visible):enabled {
   background: var(--accent);
   transform: translateX(.28rem);
 }
-.y2-ask-demo [aria-live]:not(:empty) {
+.y2-ask-aura [aria-live]:not(:empty) {
   border-radius: 1.5rem;
   background: white;
   padding: 1.25rem;
   font-size: 1rem;
   overflow-wrap: anywhere;
 }
-.y2-ask-demo [aria-live] a { color: var(--cobalt); }
-.y2-ask-demo .aura-composer {
+.y2-ask-aura [aria-live] a { color: var(--cobalt); }
+.y2-ask-aura .aura-composer {
   border: 0;
   border-radius: 999px;
   padding: .5rem .5rem .5rem 1rem;
 }
-.y2-ask-demo .aura-composer:focus-within { box-shadow: 0 0 0 3px var(--accent); }
-.y2-ask-demo .aura-composer input:focus-visible { outline: none; box-shadow: none; }
-.y2-ask-demo .aura-composer button { border-radius: 50%; border: 0; }
-.y2-ask-demo .aura-composer button:enabled { background: var(--ink); color: var(--accent); }
-.y2-ask-demo .aura-composer button:enabled:hover { background: var(--accent); color: var(--ink); }
-.y2-ask-demo .aura-composer svg { stroke-width: 2.5; }
-.y2-ask-demo form > p { font-size: .85rem; line-height: 1.4; text-wrap: balance; }
+.y2-ask-aura .aura-composer:focus-within { box-shadow: 0 0 0 3px var(--accent); }
+.y2-ask-aura .aura-composer input:focus-visible { outline: none; box-shadow: none; }
+.y2-ask-aura .aura-composer button { border-radius: 50%; border: 0; }
+.y2-ask-aura .aura-composer button:enabled { background: var(--ink); color: var(--accent); }
+.y2-ask-aura .aura-composer button:enabled:hover { background: var(--accent); color: var(--ink); }
+.y2-ask-aura .aura-composer svg { stroke-width: 2.5; }
+.y2-ask-aura form > p { font-size: .85rem; line-height: 1.4; text-wrap: balance; }
 .y2-aura {
   --surface: white;
   --border: #c7c7c7;
@@ -395,7 +395,7 @@
   .y2-ask-copy h2 { font-size: clamp(3rem, 16vw, 5.5rem); }
   .y2-ask-copy p { margin: 1.4rem auto 0; }
   .y2-ask-copy .y2-link { margin-top: .65rem; }
-  .y2-ask-demo form > p { text-align: center; }
+  .y2-ask-aura form > p { text-align: center; }
   .y2-how ol { grid-template-columns: 1fr; gap: 1.4rem; }
   .y2-pitch { text-align: center; }
   .y2-pitch h1 { font-size: clamp(3.75rem, 14vw, 5.7rem); }
@@ -428,8 +428,8 @@
   .y2-claim .y2-button { padding-inline: .95rem; font-size: .92rem; }
   .y2-claim .y2-button svg:not(.animate-spin) { display: none; }
   .y2-split, .y2-ask { gap: 2rem; }
-  .y2-ask-demo > img { right: 0; top: -.7rem; }
-  .y2-ask-demo .aura-prompts button { padding: .7rem .95rem; gap: .5rem; font-size: .93rem; }
+  .y2-ask-aura > img { right: 0; top: -.7rem; }
+  .y2-ask-aura .aura-prompts button { padding: .7rem .95rem; gap: .5rem; font-size: .93rem; }
   .y2-how li p, .y2-split details p { font-size: 1rem; }
   .y2-footer { font-size: .925rem; }
 }

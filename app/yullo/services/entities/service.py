@@ -122,6 +122,21 @@ async def get_source_entities(
     ]
 
 
+async def _validate_product_photos(db, space_id, payload):
+    from app.yullo.models.appearance_asset import YulloAppearanceAsset
+
+    ids = {uuid.UUID(value) for value in payload["photos"] if not value.startswith("https://")}
+    if not ids:
+        return
+    found = await db.scalars(select(YulloAppearanceAsset.id).where(
+        YulloAppearanceAsset.space_id == space_id,
+        YulloAppearanceAsset.status == "active",
+        YulloAppearanceAsset.id.in_(ids),
+    ).with_for_update())
+    if set(found) != ids:
+        raise HTTPException(422, "Choose photos uploaded to this Space")
+
+
 async def create_owner_entity(
     db: AsyncSession,
     *,
@@ -138,6 +153,9 @@ async def create_owner_entity(
         )
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
+
+    if command.entity_type == "offering" and command.schema_version == 3:
+        await _validate_product_photos(db, space_id, normalized_payload)
 
     existing = None
     if entity_id:
@@ -223,16 +241,27 @@ async def update_entity(
     was_eligible = _is_eligible(entity)
     changed = False
 
+    version = entity.schema_version if patch.schema_version is None else patch.schema_version
+    if version != entity.schema_version and not (
+        entity.entity_type == "offering" and entity.schema_version == 2 and version == 3
+        and entity.origin_type == "owner" and patch.payload_json is not None
+        and patch.expected_revision is not None
+    ):
+        raise HTTPException(422, "Unsupported product update")
+
     if patch.payload_json is not None:
         try:
             # Validate patch as full merged payload (assuming patch.payload_json is the full new payload in this context)
             normalized_payload = validate_entity_payload(
-                entity.entity_type, entity.schema_version, patch.payload_json
+                entity.entity_type, version, patch.payload_json
             )
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
 
-        if normalized_payload != entity.payload_json:
+        if entity.entity_type == "offering" and version == 3:
+            await _validate_product_photos(db, space_id, normalized_payload)
+        if normalized_payload != entity.payload_json or version != entity.schema_version:
+            entity.schema_version = version
             entity.payload_json = normalized_payload
             changed = True
 

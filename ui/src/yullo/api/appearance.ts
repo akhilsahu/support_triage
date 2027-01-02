@@ -12,6 +12,7 @@ import {
 } from '../screens/appearance/preview/types'
 
 export interface AppearanceSpaceSummary {
+  catalog?: PublicSpace['catalog']
   readerResources?: (NonNullable<PublicSpace['readerResources']>[number] & { public_resource?: boolean; resource_revision?: number; source_version?: number })[]
   previewPageDetails?: PublicSpace['pageDetails']
   diningMedia?: PublicSpace['diningMedia']

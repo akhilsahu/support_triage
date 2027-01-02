@@ -113,7 +113,7 @@ export function AuraExperience({ questions, reviews, space, presentation, header
       }`} style={{ paddingInline: 'var(--profile-gutter, clamp(16px, 4vw, 48px))' }}>
         <div className="w-full mx-auto pointer-events-auto" style={{ maxWidth: 'var(--presentation-content-width)' }}>
           <AuraComposer
-            placeholder={presentation.chatStyle === 'profile2' ? 'Ask Aura about ' + space.displayName.split(' · ')[0].slice(0, 32) + '…' : undefined}
+            placeholder={presentation.chatStyle === 'products' ? 'Ask about these products…' : presentation.chatStyle === 'profile2' ? 'Ask Aura about ' + space.displayName.split(' · ')[0].slice(0, 32) + '…' : undefined}
             photos={recentPhotos(space, chat.messages)}
             onSend={handleSend}
             disabled={chat.isSending}

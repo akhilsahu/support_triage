@@ -7,7 +7,13 @@ Date: 2026-09-22. Self-contained form plan. Shared requirements are embedded bel
 - [x] Added opt-in offering v2 in `app/yullo/services/entities/payloads.py` for products with name, category, optional description and optional paired amount/currency. Kept v1 services. Existing `POST /yullo/spaces/{space_id}/entities` uses the same owner service. No migration or new route.
 - [x] Updated `ui/src/yullo/screens/public/components/AuraIntro.tsx` to keep category and price visible in lists and feature a single lead photo in 3–4 item two-column grids.
 - [x] Created Nia Kapoor’s local draft “The Red Jacket Edit” through owner services with four sample products and one jacket photo. Verified reload, mobile and desktop previews and exclusion from public subspace cards. No publication or checkout. UI build and Python compilation passed. One existing ESLint warning and 48 existing Ruff findings. No automated tests run.
-- [ ] Owner-facing product creation and management remain pending. The automatic landing preview shows up to four products. Larger catalogs need a way to browse the rest.
+
+## Products storefront — 2027-01-02
+
+- [x] Added the Products style and owner management under Appearance → Content in `ui/src/yullo/forms/products/` and `api/entities.ts`. Products save independently of layout changes. Existing owner v2 products can be upgraded by adding photos and a shopping link. Other styles retain their highlight limits.
+- [x] Existing POST and PATCH under `/yullo/spaces/{space_id}/entities` use offering v3 in `app/yullo/services/entities/{contracts,payloads,service}.py`. Require 1–8 distinct photos and an HTTPS buy or similar-item URL. Validate active local uploads in the same Space and protect referenced photos in `app/orchestra/ai/appearance_preview/asset_persistence.py`. No migration.
+- [x] Updated four products and added one via local owner services. Verified five cards with three photos each in both catalog projections for the private Red Jacket Edit. The original jacket is fictional and links to a similar item. Retailer images are external and prices are manually entered.
+- [ ] Browser checks covered opening Add and Edit, without submitting the form. Check a full UI save and a published branch in isolation before release. No checkout, publication, deployment or automated suite run.
 
 ## Offering descriptions in Aura chat
 

@@ -121,6 +121,7 @@ export function PublicLinkPreview({
     }))],
     ownerPreview: true,
     purpose: space.purpose,
+    catalog: space.catalog,
     bookingLinks: space.bookingLinks,
     diningMedia: space.diningMedia,
     galleryVideos: space.galleryVideos,

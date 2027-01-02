@@ -57,6 +57,7 @@ class EntityCommand(BaseModel):
 
 
 class EntityPatch(BaseModel):
+    schema_version: int | None = None
     payload_json: dict[str, Any] | None = None
     is_active: bool | None = None
     is_public: bool | None = None

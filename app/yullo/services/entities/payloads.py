@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal, Optional, List
 from datetime import datetime
+from uuid import UUID
 from copy import deepcopy
 import re
 
@@ -47,6 +48,25 @@ class ProductPayload(PriceFields):
     category: str = Field(min_length=1, max_length=100)
     description: str | None = Field(None, max_length=4000)
     price_amount: str | None = Field(None, pattern=r'^\d{1,10}(\.\d{1,2})?$')
+
+
+class ShopProductPayload(ProductPayload):
+    buy_url: HttpUrl
+    link_kind: Literal["buy", "similar"] = "buy"
+    photos: list[UUID | HttpUrl] = Field(min_length=1, max_length=8)
+
+    @model_validator(mode="after")
+    def validate_links(self) -> ShopProductPayload:
+        if len(set(map(str, self.photos))) != len(self.photos):
+            raise ValueError("Choose different photos")
+        for link in [self.buy_url, *self.photos]:
+            if isinstance(link, UUID):
+                continue
+            _ensure_https_url(link)
+            if link.username or link.password:
+                raise ValueError("Use a public URL without credentials")
+        return self
+
 
 class LocationPayload(BaseEntityPayload):
     name: str = Field(..., min_length=1, max_length=200)
@@ -188,6 +208,7 @@ class ActionPayload(BaseEntityPayload):
 PAYLOAD_SCHEMAS = {
     ('offering', 1): OfferingPayload,
     ('offering', 2): ProductPayload,
+    ('offering', 3): ShopProductPayload,
     ('location', 1): LocationPayload,
     ('portfolio_item', 1): PortfolioItemPayload,
     ('contact_channel', 1): ContactChannelPayload,
@@ -216,6 +237,10 @@ def _payload_title(payload: dict[str, Any]) -> str:
 
 def _remove_payload_path(payload: dict[str, Any], path: str) -> None:
     parts = [part for part in path.split(".") if part]
+    if parts and parts[0] == "photos" and isinstance(payload.get("photos"), list):
+        # A restricted gallery entry cannot be safely projected by a dictionary-only path.
+        payload.pop("photos", None)
+        return
     current: Any = payload
     for part in parts[:-1]:
         if not isinstance(current, dict):

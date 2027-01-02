@@ -19,7 +19,7 @@ export function AuraMessage({ spaceId, space, message, onRetry }: { space?: Publ
     <div className="chat-answer flex gap-4 w-full mx-auto py-6">
       {space?.presentationConfig?.chatStyle === 'showcase'
         ? <div className="showcase-byline"><YulloMark className="size-5" alt="" /> Yullo AI</div>
-        : (space?.presentationConfig?.chatStyle === 'profile' || space?.presentationConfig?.chatStyle === 'profile2')
+        : (space?.presentationConfig?.chatStyle === 'profile' || space?.presentationConfig?.chatStyle === 'profile2' || space?.presentationConfig?.chatStyle === 'products')
           ? <YulloMark className="size-6 mt-0.5" alt="Yullo AI" />
           : <AuraMark />}
       <div className="chat-answer-body flex-1 min-w-0 space-y-4">

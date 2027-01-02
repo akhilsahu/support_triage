@@ -10,6 +10,14 @@
 
 **Spec:** The approved contract is embedded below so this plan works without chat history.
 
+## Products style — 2027-01-02
+
+- [x] Added opt-in Products in Appearance2 via `ChatStylePicker`, `AppearanceInspector`, `appearance2.css`, presentation schema, preview samples and `PublicLinkPreview`. Manage products opens Content. Existing custom sections and manual ordering remain available.
+- [x] `ProductCatalog.tsx` and `product-catalog.css` render all listed products, category filters, search above five items, swipeable photo galleries, reduced-motion support and the shared immersive viewer. Integrated with `SubspaceLanding`, `AuraIntro`, public chat components and Aura types.
+- [x] `app/yullo/schemas/appearance.py`, `services/entities/presentation.py`, `app/orchestra/ai/appearance_preview/persistence.py` and `app/yullo/api/public.py` share a disclosure-filtered catalog for owner appearance and public Space/path reads. Public product image access requires a live branch and visible storefront.
+- [x] Private local mobile and desktop preview, five products, Jewellery filter, photo navigation and opening the selected second photo checked. UI build, Python compilation and diff checks passed. Focused ESLint reported three existing refresh warnings. No new Ruff findings.
+- [ ] Verify search with six or more products and live asset access in an isolated environment. See `06-offering-forms.md` for draft details.
+
 ## Global constraints
 
 - Aura v1 is isolated to the selected Space. No cross-Space context, assets, or configuration.

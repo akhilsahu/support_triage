@@ -183,3 +183,57 @@ def owner_preview_booking_links(entities):
         if link:
             links.append({**link, "visibleOnPage": link["id"] in public_ids})
     return links
+
+
+def has_storefront(config):
+    return config.chat_style == "products" and any(
+        row.type == "products" and row.visible for row in config.sections
+    )
+
+
+async def product_catalog(db, space_id, entities, *, preview=False):
+    """Project the complete approved catalog independently of the four highlight slots."""
+    from uuid import UUID
+
+    from sqlalchemy import select
+
+    from app.yullo.models.appearance_asset import YulloAppearanceAsset
+    from app.yullo.schemas.appearance import CatalogProduct
+
+    rows = []
+    ids = set()
+    for entity in entities:
+        if entity.space_id != space_id or entity.entity_type != "offering" or entity.schema_version != 3:
+            continue
+        payload = _page_payload(entity)
+        if not (payload.get("kind") == "product" and payload.get("photos")
+                and payload.get("buy_url") and payload.get("name")):
+            continue
+        # A restricted alternative must never be presented as an exact match.
+        if "link_kind" not in payload:
+            continue
+        rows.append((entity, payload))
+        ids.update(UUID(value) for value in payload["photos"] if not value.startswith("https://"))
+    active = set()
+    if ids:
+        active = {str(value) for value in await db.scalars(select(YulloAppearanceAsset.id).where(
+            YulloAppearanceAsset.space_id == space_id, YulloAppearanceAsset.status == "active",
+            YulloAppearanceAsset.id.in_(ids),
+        ))}
+    result = []
+    for entity, payload in sorted(rows, key=lambda pair: (pair[0].sort_order, pair[0].created_at, str(pair[0].id))):
+        photos = []
+        for value in payload["photos"]:
+            if value.startswith("https://"):
+                photos.append(value)
+            elif value in active:
+                photos.append(f"/api/v1/yullo/spaces/{space_id}/appearance/assets/{value}/content" if preview
+                              else f"/api/v1/yullo/public/assets/{value}")
+        if photos:
+            result.append(CatalogProduct(
+                id=entity.id, name=payload["name"], category=payload.get("category"),
+                description=payload.get("description"), price=payload.get("price_amount"),
+                currency=payload.get("currency"), photos=photos, buyUrl=payload["buy_url"],
+                similar=payload["link_kind"] == "similar",
+            ))
+    return result

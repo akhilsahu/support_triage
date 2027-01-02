@@ -40,7 +40,7 @@ function ShowcaseHeader({ space, cover }: Pick<MessageListProps, 'space' | 'cove
 
 export function MessageList({ space, cover, messages, isTyping, onRetry }: MessageListProps) {
   const style = space.presentationConfig?.chatStyle ?? 'classic'
-  const profile = style === 'profile' || style === 'profile2'
+  const profile = style === 'profile' || style === 'profile2' || style === 'products'
   const latestMessage = messages[messages.length - 1]
   // message.start reserves a reply before its first visible text/card arrives.
   const showLoading = isTyping || Boolean(latestMessage && isWaitingForContent(latestMessage))
@@ -50,7 +50,7 @@ export function MessageList({ space, cover, messages, isTyping, onRetry }: Messa
       <div className="chat-thread flex flex-col gap-2 w-full max-w-[900px] mx-auto pb-4">
         {profile && <div className="profile-masthead">
           <div className="profile-credit"><YulloWordmark className="block w-[70px]" /><span>@{space.handle}</span></div>
-          {style !== 'profile2' && space.presentationConfig?.sections.some(section => section.type === 'identity' && section.visible) &&
+          {style !== 'profile2' && style !== 'products' && space.presentationConfig?.sections.some(section => section.type === 'identity' && section.visible) &&
             <ProfileCover space={space} cover={cover} />}
         </div>}
         {style === 'showcase' && <ShowcaseHeader space={space} cover={cover} />}

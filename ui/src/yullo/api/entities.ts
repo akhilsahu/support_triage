@@ -1,6 +1,7 @@
 import { yulloApiClient } from './client';
 
 export interface SpaceEntity {
+  schema_version?: number;
   id: string;
   space_id: string;
   identity_key?: string;
@@ -30,6 +31,7 @@ export interface SourceEntity extends SpaceEntity {
 }
 
 export interface EntityCommand {
+  schema_version?: number;
   identity_key?: string;
   entity_type: string;
   payload_json: Record<string, any>;
@@ -38,6 +40,7 @@ export interface EntityCommand {
 }
 
 export interface EntityPatch {
+  schema_version?: number;
   payload_json?: Record<string, any>;
   field_policies?: Record<string, any>;
   is_active?: boolean;

@@ -67,7 +67,7 @@ export function YulloLandingContent({ claim, ask, branding }: {
             <p>Aura is Yullo’s AI guide. Pick a question or type your own to see how it works.</p>
             <Link className="y2-link" to={profileGuidePath}>Try the profile guides <ArrowUpRight aria-hidden="true" /></Link>
           </div>
-          <div className="y2-ask-demo">
+          <div className="y2-ask-aura">
             {ask ?? <a className="y2-button" href="#faq">Read the FAQs <ArrowRight aria-hidden="true" /></a>}
           </div>
         </div>

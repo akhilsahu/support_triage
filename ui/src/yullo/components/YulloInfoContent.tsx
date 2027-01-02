@@ -18,15 +18,15 @@ export function YulloInfoContent({ page, children }: { page: YulloPublicPage; ch
           <dd className="leading-relaxed text-slate-700">{value}</dd>
         </div>)}
       </dl>
-      {'demo' in content && <a className="mt-4 inline-flex min-h-11 items-center underline underline-offset-4"
-        href={`${profileGuidePath}?profile=${content.demo.id}`}>{content.demo.label}</a>}
+      {'profileGuide' in content && <a className="mt-4 inline-flex min-h-11 items-center underline underline-offset-4"
+        href={`${profileGuidePath}?profile=${content.profileGuide.id}`}>{content.profileGuide.label}</a>}
     </section>}
     {page === 'event-details' && <section id="photo-walk" className="mt-8">
       <h2 className="font-satoshi text-xl font-bold">Planning a photo walk?</h2>
       <p className="mt-3 leading-7 text-slate-600">Fill in the meeting point, route, gear and rain plan. Save a copy and share it with your group. No account needed.</p>
       <a href="/yullo/photo-walk-faq.pdf" download="Yullo-Photo-Walk-FAQ.pdf" className="inline-flex min-h-11 items-center underline underline-offset-4">Download the photo walk FAQ (fillable PDF)</a>
     </section>}
-    {page === 'about' && <a href={profileGuidePath} className="mt-4 inline-flex min-h-11 items-center underline underline-offset-4">Try a sample Yullo profile</a>}
+    {page === 'about' && <a href={profileGuidePath} className="mt-4 inline-flex min-h-11 items-center underline underline-offset-4">Explore Yullo profile guides</a>}
     <div className="mt-12 space-y-10 border-t border-slate-200 pt-10">
       {content.sections.map(section => <section key={section.title}>
         <h2 className="font-satoshi text-xl font-bold">{section.title}</h2>
@@ -37,7 +37,7 @@ export function YulloInfoContent({ page, children }: { page: YulloPublicPage; ch
       <h2 className="font-satoshi text-xl font-bold">Press and partnerships</h2>
       <p className="mt-3 leading-7 text-slate-600">Yullo is a social network where people can ask about the stories, projects and interests you share. For an interview or a community pilot, email our team.</p>
       <div className="mt-3 flex flex-wrap gap-x-5">
-        <a className="inline-flex min-h-11 items-center underline" href={profileGuidePath}>Try a sample profile</a>
+        <a className="inline-flex min-h-11 items-center underline" href={profileGuidePath}>Ask Aura about a profile</a>
         {Object.entries(yulloSocialProfiles).map(([name, url]) =>
           <a key={name} className="inline-flex min-h-11 items-center underline" href={url}>Yullo on {name}</a>)}
       </div>

@@ -9,7 +9,7 @@ import anyio
 from fastapi import APIRouter, Request, Response, Depends, HTTPException
 from pydantic import BaseModel, Field
 from fastapi import Path, Query
-from app.yullo.services.entities.presentation import public_link_labels, public_profile_links
+from app.yullo.services.entities.presentation import has_storefront, product_catalog, public_link_labels, public_profile_links
 from app.yullo.services.sources.resources import gallery_videos, reader_resources, menu_title
 from app.core.auth import current_user, optional_current_user
 from app.yullo.services.conversations.access import record_chat_access
@@ -493,6 +493,9 @@ async def get_public_space(
         from app.orchestra.ai.appearance_preview.renderengine.creator import creator_bio
         description = await creator_bio(db, space.id)
     page = public_page_details(public_entities, space_type=yullo_space.space_type, space_name=space.display_name, is_subspace=yullo_space.parent_space_id is not None)
+    if has_storefront(presentation):
+        page["catalog"] = [item.model_dump(mode="json", by_alias=True)
+                           for item in await product_catalog(db, space.id, public_entities)]
     page["pageDetails"]["typeLabel"] = saved_type_label(yullo_space.space_type, yullo_config.settings if yullo_config else None)
     reader = presentation.reader
     from app.orchestra.ai.appearance_preview.renderengine.dining import dining_media
@@ -580,6 +583,13 @@ async def get_public_appearance_asset(
     if yullo_space.parent_space_id and not await live_branch_path(db, _space, yullo_space):
         raise HTTPException(404, "Image not found")
     referenced = config_references_asset(yullo_space.appearance_config, asset_id, public=True)
+    if not referenced and (yullo_space.appearance_config or {}).get("chatStyle") == "products":
+        from app.yullo.services.entities.service import get_public_entities
+        config = SpacePresentationConfig.model_validate(yullo_space.appearance_config)
+        if has_storefront(config):
+            entities = await get_public_entities(db, _space.id, entity_types=("offering",))
+            referenced = any(f"/api/v1/yullo/public/assets/{asset_id}" in product.photos
+                             for product in await product_catalog(db, _space.id, entities))
     if not referenced:
         # Private saved editor drafts never authorize public asset access.
         content = await get_live_appearance_preview(db, user_id=_space.owner_user_id, space_id=_space.id, public=True)

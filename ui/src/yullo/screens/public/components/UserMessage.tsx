@@ -20,7 +20,7 @@ export function UserMessage({ message, space }: { message: AuraMessageType; spac
           ? <ReaderBook files={[source]} owner={space.ownerPreview} attachmentPage={selection.page}
               label={`Open ${source.kind === 'pdf' ? 'PDF' : 'image'}, page ${selection.page}`} />
           : <p className="mb-2 text-xs">Attachment unavailable</p>)}
-        {(space.presentationConfig?.chatStyle === 'profile' || space.presentationConfig?.chatStyle === 'profile2') && <span className="profile-asked">You asked</span>}
+        {(space.presentationConfig?.chatStyle === 'profile' || space.presentationConfig?.chatStyle === 'profile2' || space.presentationConfig?.chatStyle === 'products') && <span className="profile-asked">You asked</span>}
         <p className="chat-question-text text-[15px] leading-relaxed" data-long={message.text.length > 140 || undefined}>{message.text}</p>
       </div>
     </div>
